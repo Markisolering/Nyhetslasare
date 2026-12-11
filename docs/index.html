@@ -133,6 +133,13 @@
           <button type="submit" class="primary block">Spara inställningar</button>
           <p id="settings-msg" class="muted small"></p>
         </form>
+        <div class="card form" id="usage-card">
+          <h2>AI-kostnad</h2>
+          <div id="usage-body" class="usage"><p class="muted small">Laddar…</p></div>
+          <label>Växelkurs <input type="text" inputmode="decimal" id="s-sekPerUsd"> kr per dollar</label>
+          <p class="muted small">Räknat på Anthropics listpriser i dollar för varje anrop, inklusive webbsökningar (10 dollar per 1 000 sökningar). Det slutliga beloppet ser du på console.anthropic.com. Eventuell moms ingår inte.</p>
+          <button type="button" id="usage-reset" class="block">Nollställ räknaren</button>
+        </div>
         <div class="card form">
           <h2>Sortera om</h2>
           <p class="muted small">Låt AI:n bedöma alla artiklar på nytt, t.ex. efter att du ändrat profilen. Kostar API-anrop.</p>

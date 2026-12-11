@@ -11,6 +11,7 @@ En mobilvänlig webbapp (PWA) som samlar kultur- och nöjesnyheter från RSS-fl�
 - **Texttyper:** AI:n märker varje artikel som nyhet, analys, åsiktstext, recension eller reportage. Under Inställningar kan du välja att sortera bort till exempel analyser och åsiktstexter. Utan AI känns de igen med enkla regler, som "Krönika:" i rubriken eller /debatt/ i adressen.
 - **Sammanfatta:** en knapp på varje artikel och händelse. AI:n skriver en kort nyhetsingress på svenska, förklarar varför nyheten är viktig och ger bakgrund och turer (utfällbart), gärna med hjälp av webbsökning. Det görs bara när du trycker, och resultatet sparas.
 - **Visning:** under Inställningar → Visning väljer du Automatisk, Mobil eller Dator (sparas per enhet). I datorvyn blir artiklarna bredare och sammanfattningar visas i en egen kolumn till höger när du trycker på dem.
+- **AI-kostnad:** under Inställningar visas tokens och kostnad i kronor för idag, den här månaden och totalt, uppdelat på sortering och sammanfattningar. Räknas på listpriserna, och växelkursen går att ändra.
 - **Flödet:** filter för *Sorterat* (allt utom det bortsorterade), *Viktigt*, *Många medier*, *Allt*, *Bortsorterat* och *Sparat*, plus filter på region, kategori och fritextsökning.
 - Utan API-nyckel fungerar appen som en vanlig flödesläsare, och grupperingen av rubriker fungerar ändå.
 

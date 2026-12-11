@@ -143,7 +143,7 @@ body:not([data-mode="local"]) .local-only { display: none; }
 .sugg-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; }
 .sugg-head button { font-size: 13px; padding: 6px 10px; }
 .badge.type { border-color: var(--muted); font-style: italic; }
-.form label:has(> input[type=number]) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.form label:has(> input[type=number]), .form label:has(> #s-sekPerUsd) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .filter-bar.single { grid-template-columns: minmax(0, 240px); }
 .time-divider { display: flex; align-items: center; gap: 10px; margin: 10px 0 0; font-size: 13px; font-weight: 650;
   color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
@@ -213,3 +213,11 @@ body.desktop .tabbar button:hover { color: var(--text); }
 
 /* Skydd mot att något bredare än skärmen gör sidan sidledes skrollbar. */
 html, body { overflow-x: clip; }
+
+/* AI-kostnad */
+.usage { display: grid; gap: 10px; margin-bottom: 12px; }
+.usage-row { padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.usage-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.usage-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 15px; margin-bottom: 2px; }
+.usage-head strong { font-size: 17px; font-variant-numeric: tabular-nums; }
+#s-sekPerUsd { width: 90px; }

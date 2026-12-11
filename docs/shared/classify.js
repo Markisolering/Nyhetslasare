@@ -95,7 +95,7 @@ ${JSON.stringify(items, null, 1)}
 </artiklar>`;
 }
 
-async function classifyBatch(client, settings, batch, existingStories, feedback) {
+async function classifyBatch(client, settings, batch, existingStories, feedback, onUsage) {
   const params = {
     model: settings.model,
     max_tokens: 16000,
@@ -116,6 +116,7 @@ async function classifyBatch(client, settings, batch, existingStories, feedback)
         fallbacks: "default",
       })
     : await client.messages.create(params);
+  onUsage(response, "classify", settings.model);
 
   if (response.stop_reason === "refusal") {
     throw new Error("AI:n avböjde att bedöma en grupp artiklar");
@@ -142,7 +143,7 @@ function recentStories(db) {
     .map(([s]) => s);
 }
 
-export function createClassifier({ Anthropic, getDb, save, getApiKey, clientOptions = {} }) {
+export function createClassifier({ Anthropic, getDb, save, getApiKey, clientOptions = {}, onUsage = () => {} }) {
   let running = false;
   const status = { running: false, lastRun: null, lastError: null, lastClassified: 0 };
   const apiKey = () => getApiKey() || "";
@@ -164,7 +165,7 @@ export function createClassifier({ Anthropic, getDb, save, getApiKey, clientOpti
         .slice(0, MAX_PER_RUN);
       for (let k = 0; k < pending.length; k += BATCH_SIZE) {
         const batch = pending.slice(k, k + BATCH_SIZE);
-        const results = await classifyBatch(client, settings, batch, recentStories(db), db.feedback);
+        const results = await classifyBatch(client, settings, batch, recentStories(db), db.feedback, onUsage);
         const byId = new Map(batch.map((i) => [i.id, i]));
         for (const r of results) {
           const item = byId.get(r.id);

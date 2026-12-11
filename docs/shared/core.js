@@ -27,6 +27,7 @@ export const DEFAULT_SETTINGS = {
   corsProxy: "",
   briefWebSearch: true, // låt AI:n söka på webben när den sammanfattar
   hideTypes: [], // texttyper som sorteras bort, t.ex. ["analysis", "opinion"]
+  sekPerUsd: 9.5, // växelkurs för kostnadsräknaren
   settingsVersion: 2,
 };
 
@@ -368,5 +369,9 @@ export function updateSettings(db, b = {}) {
   if (typeof b.aiEnabled === "boolean") s.aiEnabled = b.aiEnabled;
   if (typeof b.corsProxy === "string") s.corsProxy = b.corsProxy.trim();
   if (typeof b.briefWebSearch === "boolean") s.briefWebSearch = b.briefWebSearch;
+  if (b.sekPerUsd !== undefined && b.sekPerUsd !== "") {
+    const r = Number(String(b.sekPerUsd).replace(",", "."));
+    if (r > 0 && r < 100) s.sekPerUsd = r;
+  }
   if (Array.isArray(b.hideTypes)) s.hideTypes = b.hideTypes.filter((t) => t in TEXT_TYPES && t !== "news");
 }

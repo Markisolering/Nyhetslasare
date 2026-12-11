@@ -5,6 +5,7 @@ import * as store from "./store.js";
 import * as fetcher from "./fetcher.js";
 import * as ai from "./ai.js";
 import * as core from "../docs/shared/core.js";
+import * as usage from "../docs/shared/usage.js";
 import { SUGGESTION_GROUPS } from "../docs/shared/suggestions.js";
 
 const PORT = process.env.PORT || 3000;
@@ -132,6 +133,14 @@ app.get("/api/status", handle(() => ({
   items: db.items.length,
   sources: db.sources.length,
 })));
+
+// ---------- AI-förbrukning ----------
+app.get("/api/usage", handle(() => usage.usageSummary(db, db.settings.sekPerUsd)));
+app.post("/api/usage/reset", handle(() => {
+  usage.resetUsage(db);
+  store.save();
+  return { ok: true };
+}));
 
 // ---------- Inställningar ----------
 app.get("/api/settings", handle(() =>

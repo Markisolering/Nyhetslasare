@@ -633,6 +633,8 @@ async function loadSettings() {
   $("#s-refreshMinutes").value = s.refreshMinutes;
   $("#s-hotThreshold").value = s.hotThreshold;
   $("#s-keepDays").value = s.keepDays;
+  $("#s-sekPerUsd").value = String(s.sekPerUsd ?? 9.5).replace(".", ",");
+  loadUsage();
   const st = await api("/api/status");
   $("#stats").textContent = `${st.sources} källor · ${st.items} artiklar · ${st.ai.pending} väntar på AI` +
     (st.ai.lastError ? ` · Senaste AI-fel: ${st.ai.lastError}` : "");
@@ -658,6 +660,47 @@ $("#settings-form").addEventListener("submit", async (e) => {
   pollStatus();
   setTimeout(() => ($("#settings-msg").textContent = ""), 2000);
   loadSettings();
+});
+
+// ---------- AI-kostnad ----------
+const kr = (v) => v.toLocaleString("sv-SE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " kr";
+const num = (v) => Math.round(v).toLocaleString("sv-SE");
+const PERIODS = [["today", "Idag"], ["month", "Den här månaden"], ["total", "Totalt"]];
+
+async function loadUsage() {
+  let u;
+  try {
+    u = await api("/api/usage");
+  } catch {
+    return;
+  }
+  const since = u.since ? new Date(u.since).toLocaleDateString("sv-SE", { day: "numeric", month: "short", year: "numeric" }) : null;
+  $("#usage-body").innerHTML = PERIODS.map(([key, label]) => {
+    const p = u[key];
+    const parts = Object.entries(u.kinds)
+      .filter(([k]) => p[k].calls)
+      .map(([k, name]) => `${name} ${kr(p[k].sek)}`)
+      .join(" · ");
+    return `<div class="usage-row">
+      <div class="usage-head"><span>${label}${key === "total" && since ? ` <span class="muted small">sedan ${esc(since)}</span>` : ""}</span><strong>${kr(p.all.sek)}</strong></div>
+      <div class="muted small">${p.all.calls
+        ? `${num(p.all.input)} tokens in · ${num(p.all.output)} ut · ${num(p.all.calls)} anrop` +
+          (p.all.searches ? ` · ${num(p.all.searches)} ${p.all.searches === 1 ? "webbsökning" : "webbsökningar"}` : "") +
+          (parts ? `<br>${parts}` : "")
+        : "Inga AI-anrop."}</div>
+    </div>`;
+  }).join("");
+}
+
+$("#s-sekPerUsd").addEventListener("change", async () => {
+  await api("/api/settings", { method: "PUT", body: { sekPerUsd: $("#s-sekPerUsd").value } });
+  loadUsage();
+});
+
+$("#usage-reset").addEventListener("click", async () => {
+  if (!confirm("Nollställa kostnadsräknaren?")) return;
+  await api("/api/usage/reset", { method: "POST" });
+  loadUsage();
 });
 
 $("#reclassify-btn").addEventListener("click", async () => {
@@ -730,6 +773,7 @@ async function pollStatus() {
     lastDone = done;
   }
 
+  if (state.tab === "settings") loadUsage();
   if (busy || st.ai.running) pollTimer = setTimeout(pollStatus, 2000);
 }
 

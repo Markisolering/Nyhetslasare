@@ -47,7 +47,7 @@ function collectSources(contents) {
   return [...seen.values()].slice(0, 5);
 }
 
-export function createBriefer({ Anthropic, getApiKey, clientOptions = {} }) {
+export function createBriefer({ Anthropic, getApiKey, clientOptions = {}, onUsage = () => {} }) {
   async function run(client, settings, prompt, webSearch) {
     const tools = webSearch ? [{ type: "web_search_20260318", name: "web_search", max_uses: 3 }] : undefined;
     const useFallback = !settings.model.startsWith("claude-haiku");
@@ -67,6 +67,7 @@ export function createBriefer({ Anthropic, getApiKey, clientOptions = {} }) {
       const res = useFallback
         ? await client.beta.messages.create({ ...params, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" })
         : await client.messages.create(params);
+      onUsage(res, "brief", settings.model);
       if (res.container?.id) container = res.container.id;
       contents.push(...res.content);
       if (res.stop_reason === "pause_turn") {

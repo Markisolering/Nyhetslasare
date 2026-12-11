@@ -6,6 +6,7 @@ import Anthropic from "../vendor/anthropic-sdk.js";
 import * as core from "../shared/core.js";
 import { createClassifier } from "../shared/classify.js";
 import { createBriefer } from "../shared/brief.js";
+import * as usage from "../shared/usage.js";
 import { SEED_SOURCES, SUGGESTION_GROUPS } from "../shared/suggestions.js";
 
 const KEY = "nyhetslasare-db-v1";
@@ -191,12 +192,18 @@ async function refreshSource(source) {
 // ---------- AI ----------
 // Testmiljöer kan peka om API-adressen; vanliga användare berörs inte.
 const baseURL = localStorage.getItem("nyhetslasare-api-base") || undefined;
+// Sparar tokens och kostnad för varje AI-anrop.
+function onUsage(res, kind, model) {
+  usage.recordUsage(db, res, kind, model);
+  save();
+}
 const ai = createClassifier({
   Anthropic,
   getDb: () => db,
   save,
   getApiKey: () => db.settings.apiKey,
   clientOptions: { dangerouslyAllowBrowser: true, ...(baseURL ? { baseURL } : {}) },
+  onUsage,
 });
 
 // Källorna hämtas en i taget med en kort paus emellan, så att gratistjänsterna
@@ -209,6 +216,7 @@ const briefer = createBriefer({
   Anthropic,
   getApiKey: () => db.settings.apiKey,
   clientOptions: { dangerouslyAllowBrowser: true, ...(baseURL ? { baseURL } : {}) },
+  onUsage,
 });
 
 let refreshing = false;
@@ -338,6 +346,11 @@ const routes = [
     schedule();
     ai.classifyPending();
     return { ok: true };
+  }],
+  ["GET", /^\/api\/usage$/, () => usage.usageSummary(db, db.settings.sekPerUsd)],
+  ["POST", /^\/api\/usage\/reset$/, () => {
+    usage.resetUsage(db);
+    return withSave({ ok: true });
   }],
   ["GET", /^\/api\/export$/, () => db],
 ];
