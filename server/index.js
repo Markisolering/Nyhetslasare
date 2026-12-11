@@ -5,7 +5,7 @@ import * as store from "./store.js";
 import * as fetcher from "./fetcher.js";
 import * as ai from "./ai.js";
 import * as core from "../docs/shared/core.js";
-import { SUGGESTIONS } from "../docs/shared/suggestions.js";
+import { SUGGESTION_GROUPS } from "../docs/shared/suggestions.js";
 
 const PORT = process.env.PORT || 3000;
 const APP_PASSWORD = process.env.APP_PASSWORD || "";
@@ -69,7 +69,13 @@ app.post("/api/items/:id/star", handle((req) => {
 
 // ---------- Källor ----------
 app.get("/api/sources", handle(() => db.sources.map((s) => core.publicSource(db, s))));
-app.get("/api/suggestions", handle(() => SUGGESTIONS));
+app.get("/api/suggestions", handle(() => SUGGESTION_GROUPS));
+app.post("/api/sources/bulk", handle((req) => {
+  const added = core.addSources(db, req.body?.sources);
+  store.save();
+  refreshAndClassify();
+  return { ok: true, added };
+}));
 app.post("/api/sources/test", handle(async (req) => {
   const items = await fetcher.fetchSourceItems(core.cleanSource(req.body, { type: "rss" }));
   return { ok: true, count: items.length, sample: items.slice(0, 5) };

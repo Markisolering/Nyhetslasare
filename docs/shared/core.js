@@ -151,6 +151,20 @@ export function cleanSource(body, existing = {}) {
   return s;
 }
 
+// Lägger till flera källor på en gång (hoppar över adresser som redan finns).
+export function addSources(db, list = []) {
+  const have = new Set(db.sources.map((s) => s.url));
+  let added = 0;
+  for (const body of list) {
+    const s = cleanSource(body, { id: newId(), type: "rss", region: "se", enabled: true });
+    if (!s.name || !/^https?:\/\//.test(s.url || "") || have.has(s.url)) continue;
+    have.add(s.url);
+    db.sources.push(s);
+    added++;
+  }
+  return added;
+}
+
 export function validateSource(s) {
   if (!s.name || !/^https?:\/\//.test(s.url || "")) {
     throw new Error("Namn och en giltig adress (http/https) krävs");
@@ -194,7 +208,7 @@ export function queryItems(db, query = {}) {
     if (view === "starred" && !i.starred) return false;
     if (view === "hot") {
       const s = itemToStory.get(i.id);
-      if (!s || s.sourceCount < hot) return false;
+      if (!s || s.independentCount < hot) return false;
     }
     if (region && i.region !== region) return false;
     if (source && i.sourceId !== source) return false;
@@ -209,7 +223,17 @@ export function queryItems(db, query = {}) {
     const s = itemToStory.get(i.id);
     return {
       ...i,
-      story: s ? { id: s.id, label: s.label, sourceCount: s.sourceCount, hot: s.sourceCount >= hot } : null,
+      story: s
+        ? {
+            id: s.id,
+            label: s.label,
+            sourceCount: s.sourceCount,
+            independentCount: s.independentCount,
+            copiedCount: s.copiedCount,
+            hot: s.independentCount >= hot,
+          }
+        : null,
+      copied: Boolean(s?.copiedIds.has(i.id)),
     };
   });
   const categories = [...new Set(db.items.map((i) => i.ai?.category).filter(Boolean))].sort();
@@ -217,7 +241,8 @@ export function queryItems(db, query = {}) {
 }
 
 export function queryStories(db) {
-  return { hotThreshold: db.settings.hotThreshold, stories: buildStories(db.items).stories };
+  const stories = buildStories(db.items).stories.map(({ copiedIds, ...rest }) => rest);
+  return { hotThreshold: db.settings.hotThreshold, stories };
 }
 
 export function setFeedback(db, id, rawVote) {

@@ -30,6 +30,46 @@ function similarity(a, b) {
   return common / Math.min(a.size, b.size);
 }
 
+// Byråer vars texter ofta publiceras oförändrade hos många medier.
+const WIRE_RE = /(^|[\s(\-–—\/])(TT|AP|Reuters|AFP|NTB|Ritzau|STT|dpa|ANSA|EFE|Bloomberg|PA Media)([\s)\-–—\/:,.]|$)/;
+
+export function looksLikeWire(item) {
+  return Boolean(item.ai?.wire) || WIRE_RE.test(`${item.summary || ""}`.slice(0, 160)) || WIRE_RE.test(item.title || "");
+}
+
+function textWords(item) {
+  return words(`${item.title} ${item.summary || ""}`);
+}
+
+function jaccard(a, b) {
+  if (!a.size || !b.size) return 0;
+  let common = 0;
+  for (const w of a) if (b.has(w)) common++;
+  return common / (a.size + b.size - common);
+}
+
+// Delar upp en händelse i grupper av (nästan) identisk text. Samma byråtext hos
+// fem medier blir en grupp, alltså en oberoende rapportering.
+function textGroups(group) {
+  const sets = group.map(textWords);
+  const parent = group.map((_, k) => k);
+  const find = (k) => (parent[k] === k ? k : (parent[k] = find(parent[k])));
+  for (let a = 0; a < group.length; a++) {
+    for (let b = a + 1; b < group.length; b++) {
+      const sameText = sets[a].size >= 6 && sets[b].size >= 6 && jaccard(sets[a], sets[b]) >= 0.7;
+      const bothWire = looksLikeWire(group[a]) && looksLikeWire(group[b]);
+      if (sameText || bothWire) parent[find(a)] = find(b);
+    }
+  }
+  const out = new Map();
+  group.forEach((item, k) => {
+    const r = find(k);
+    if (!out.has(r)) out.set(r, []);
+    out.get(r).push(item);
+  });
+  return [...out.values()];
+}
+
 export function buildStories(items, { windowHours = 48 } = {}) {
   const cutoff = Date.now() - windowHours * 3600e3;
   const recent = items.filter(
@@ -75,10 +115,28 @@ export function buildStories(items, { windowHours = 48 } = {}) {
     const labelCounts = new Map();
     for (const i of group) if (i.ai?.story) labelCounts.set(i.ai.story, (labelCounts.get(i.ai.story) || 0) + 1);
     const label = [...labelCounts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || group[0].title;
+    // Oberoende rapportering: varje grupp av samma text räknas en gång, och en
+    // källa räknas bara en gång.
+    const tg = textGroups(group);
+    const copied = new Set();
+    for (const g of tg) {
+      const srcs = [...new Set(g.map((i) => i.sourceName))];
+      if (srcs.length > 1) for (const i of g) copied.add(i.id);
+    }
+    const independentSources = new Set();
+    let independentCount = 0;
+    for (const g of tg) {
+      const srcs = g.map((i) => i.sourceName).filter((n) => !independentSources.has(n));
+      if (!srcs.length) continue;
+      independentCount++;
+      srcs.forEach((n) => independentSources.add(n));
+    }
     const story = {
       id: String(root) + "-" + group[0].id,
       label,
       sourceCount: sources.length,
+      independentCount,
+      copiedCount: sources.length - independentCount,
       sources,
       regions: [...new Set(group.map((i) => i.region))],
       latest: group[0].published,
@@ -89,11 +147,13 @@ export function buildStories(items, { windowHours = 48 } = {}) {
         link: i.link,
         sourceName: i.sourceName,
         published: i.published,
+        copied: copied.has(i.id),
       })),
     };
     stories.push(story);
+    story.copiedIds = copied;
     for (const i of group) itemToStory.set(i.id, story);
   }
-  stories.sort((a, b) => b.sourceCount - a.sourceCount || new Date(b.latest) - new Date(a.latest));
+  stories.sort((a, b) => b.independentCount - a.independentCount || b.sourceCount - a.sourceCount || new Date(b.latest) - new Date(a.latest));
   return { stories, itemToStory };
 }

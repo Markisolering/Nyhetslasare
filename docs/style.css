@@ -138,3 +138,7 @@ body:not([data-mode="local"]) .local-only { display: none; }
 .progress-text { font-size: 14px; }
 .progress-bar { height: 6px; border-radius: 3px; background: var(--card2); overflow: hidden; }
 .progress-bar div { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+.badge.wire { border-style: dashed; color: var(--muted); }
+.sugg-group { margin-top: 14px; }
+.sugg-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; }
+.sugg-head button { font-size: 13px; padding: 6px 10px; }

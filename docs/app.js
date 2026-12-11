@@ -180,12 +180,18 @@ $("#search").addEventListener("input", (e) => {
   searchTimer = setTimeout(() => { state.q = e.target.value; loadFeed(); }, 250);
 });
 
+// "5 medier" eller "5 medier · 3 samma text" när flera har publicerat samma byråtext.
+function mediaText(s) {
+  const base = `${s.sourceCount} medier`;
+  return s.copiedCount > 0 ? `${base} · ${s.copiedCount + 1} samma text` : base;
+}
+
 function itemHtml(i) {
   const verdict = i.feedback === "up" ? "relevant" : i.feedback === "down" ? "irrelevant" : i.ai?.verdict;
   const badges = [
     `<span class="badge region">${i.region === "se" ? "SE" : "INT"}</span>`,
-    i.story?.hot ? `<span class="badge hot" title="${esc(i.story.label)}">🔥 ${i.story.sourceCount} medier</span>` :
-      i.story ? `<span class="badge" title="${esc(i.story.label)}">${i.story.sourceCount} medier</span>` : "",
+    i.story ? `<span class="badge ${i.story.hot ? "hot" : ""}" title="${esc(i.story.label)}">${i.story.hot ? "🔥 " : ""}${mediaText(i.story)}</span>` : "",
+    i.copied || i.ai?.wire ? `<span class="badge wire" title="Samma text finns hos flera medier, troligen från en nyhetsbyrå">Byråtext</span>` : "",
     i.ai?.category ? `<span class="badge">${esc(i.ai.category)}</span>` : "",
     verdict ? `<span class="badge ${verdict}">${VERDICT_LABEL[verdict]}${i.ai && !i.feedback ? " · " + i.ai.score : ""}</span>` : `<span class="badge">Osorterad</span>`,
   ].join("");
@@ -235,20 +241,20 @@ async function loadStories() {
   $("#stories-list").innerHTML = stories.length
     ? stories.map((s) => `<article class="card story">
         <div class="item-meta">
-          <span class="badge ${s.sourceCount >= hotThreshold ? "hot" : ""}">${s.sourceCount >= hotThreshold ? "🔥 " : ""}${s.sourceCount} medier</span>
+          <span class="badge ${s.independentCount >= hotThreshold ? "hot" : ""}">${s.independentCount >= hotThreshold ? "🔥 " : ""}${mediaText(s)}</span>
           ${s.regions.map((r) => `<span class="badge region">${r === "se" ? "SE" : "INT"}</span>`).join("")}
           <span>senast ${ago(s.latest)}</span>
         </div>
         <h3>${esc(s.label)}</h3>
         <div class="muted small">${s.sources.map(esc).join(", ")}</div>
-        <ul>${s.items.slice(0, 8).map((i) => `<li><a href="${esc(i.link)}" target="_blank" rel="noopener">${esc(i.title)}</a> <span class="muted">– ${esc(i.sourceName)}</span></li>`).join("")}</ul>
+        <ul>${s.items.slice(0, 8).map((i) => `<li><a href="${esc(i.link)}" target="_blank" rel="noopener">${esc(i.title)}</a> <span class="muted">– ${esc(i.sourceName)}${i.copied ? " (samma text)" : ""}</span></li>`).join("")}</ul>
       </article>`).join("")
     : `<div class="empty">Inga händelser som flera källor rapporterar om just nu.</div>`;
 }
 
 // ---------- Källor ----------
 async function loadSources() {
-  const [sources, SUGGESTIONS] = await Promise.all([api("/api/sources"), api("/api/suggestions")]);
+  const [sources, GROUPS] = await Promise.all([api("/api/sources"), api("/api/suggestions")]);
   $("#sources-list").innerHTML = sources.length
     ? sources.map((s) => `<div class="card source ${s.enabled ? "" : "disabled"}" data-id="${s.id}">
         <div>
@@ -262,11 +268,33 @@ async function loadSources() {
   $$("[data-edit]").forEach((b) => b.addEventListener("click", () => openSource(sources.find((s) => s.id === b.dataset.edit))));
 
   const have = new Set(sources.map((s) => s.url));
-  $("#suggestions-list").innerHTML = SUGGESTIONS.map((s, k) => `<div class="suggestion">
-      <span>${esc(s.name)} <span class="badge region">${s.region === "se" ? "SE" : "INT"}</span></span>
-      ${have.has(s.url) ? `<span class="muted small">Tillagd</span>` : `<button data-sugg="${k}">Lägg till</button>`}
-    </div>`).join("");
-  $$("[data-sugg]").forEach((b) => b.addEventListener("click", () => openSource({ ...SUGGESTIONS[b.dataset.sugg], type: "rss", enabled: true, isNew: true })));
+  const regionOf = (g) => (g.name.startsWith("Sverige") ? "se" : "int");
+  $("#suggestions-list").innerHTML = GROUPS.map((g, gi) => {
+    const missing = g.sources.filter((s) => !have.has(s.url));
+    return `<div class="sugg-group">
+      <div class="sugg-head">
+        <strong>${esc(g.name)}</strong>
+        ${missing.length ? `<button data-group="${gi}">Lägg till alla (${missing.length})</button>` : `<span class="muted small">Alla tillagda</span>`}
+      </div>
+      ${g.sources.map((s, si) => `<div class="suggestion">
+        <span>${esc(s.name)}</span>
+        ${have.has(s.url) ? `<span class="muted small">Tillagd</span>` : `<button data-sugg="${gi}:${si}">Lägg till</button>`}
+      </div>`).join("")}
+    </div>`;
+  }).join("");
+  $$("[data-sugg]").forEach((b) => b.addEventListener("click", () => {
+    const [gi, si] = b.dataset.sugg.split(":").map(Number);
+    openSource({ ...GROUPS[gi].sources[si], region: regionOf(GROUPS[gi]), type: "rss", enabled: true, isNew: true });
+  }));
+  $$("[data-group]").forEach((b) => b.addEventListener("click", async () => {
+    const g = GROUPS[Number(b.dataset.group)];
+    const list = g.sources.filter((s) => !have.has(s.url)).map((s) => ({ ...s, region: regionOf(g), type: "rss" }));
+    b.disabled = true;
+    b.textContent = "Lägger till…";
+    await api("/api/sources/bulk", { method: "POST", body: { sources: list } });
+    await loadSources();
+    pollStatus();
+  }));
 }
 
 $("#add-source-btn").addEventListener("click", () => openSource(null));

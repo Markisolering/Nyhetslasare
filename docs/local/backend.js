@@ -5,7 +5,7 @@
 import Anthropic from "../vendor/anthropic-sdk.js";
 import * as core from "../shared/core.js";
 import { createClassifier } from "../shared/classify.js";
-import { SUGGESTIONS } from "../shared/suggestions.js";
+import { SEED_SOURCES, SUGGESTION_GROUPS } from "../shared/suggestions.js";
 
 const KEY = "nyhetslasare-db-v1";
 
@@ -32,7 +32,7 @@ function load() {
   } catch {}
   const fresh = {
     settings: { ...core.DEFAULT_SETTINGS },
-    sources: SUGGESTIONS.map((s) => ({ ...s, id: core.newId(), type: "rss", enabled: true })),
+    sources: SEED_SOURCES.map((s) => ({ ...s, id: core.newId(), type: "rss", enabled: true })),
     items: [],
     feedback: [],
     lastRefresh: null,
@@ -205,24 +205,41 @@ const RETRY_PAUSE_MS = 20000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let refreshing = false;
-let progress = null; // { total, done, current, failed, pass }
+let progress = null; // { total, done, index, current, failed, pass, waiting }
+let queue = []; // källor som väntar i pågående omgång
 
+// Startar en uppdatering i bakgrunden. Pågår redan en, ställs källor som inte
+// redan står i kön sist i den (t.ex. nyss tillagda).
 function refreshAll() {
-  if (refreshing) return false;
+  const wanted = db.sources.filter((s) => s.enabled);
+  if (refreshing) {
+    const queued = new Set(queue.map((s) => s.id));
+    const fresh = wanted.filter((s) => !queued.has(s.id) && !s.lastFetched);
+    queue.push(...fresh);
+    if (progress && progress.pass === 1) progress.total += fresh.length;
+    return false;
+  }
   refreshing = true;
-  runRefresh().finally(() => {
+  runRefresh(wanted).finally(() => {
     refreshing = false;
     progress = null;
+    queue = [];
   });
   return true;
 }
 
 async function runQueue(sources, pass) {
-  progress = { total: sources.length, done: 0, current: null, failed: 0, pass };
-  for (const [k, source] of sources.entries()) {
-    if (k > 0) await sleep(PAUSE_MS);
+  queue = [...sources, ...queue.filter((s) => !sources.includes(s))];
+  progress = { total: queue.length, done: 0, index: 0, current: null, failed: 0, pass };
+  while (queue.length) {
+    const source = queue.shift();
+    if (progress.done > 0) await sleep(PAUSE_MS);
+    if (!db.sources.includes(source)) {
+      progress.total--;
+      continue; // borttagen under tiden
+    }
     progress.current = source.name;
-    progress.index = k + 1;
+    progress.index = progress.done + 1;
     await refreshSource(source);
     if (source.lastError) progress.failed++;
     progress.done++;
@@ -230,8 +247,8 @@ async function runQueue(sources, pass) {
   }
 }
 
-async function runRefresh() {
-  await runQueue(db.sources.filter((s) => s.enabled), 1);
+async function runRefresh(sources) {
+  await runQueue(sources, 1);
   core.prune(db);
   db.lastRefresh = new Date().toISOString();
   save();
@@ -266,7 +283,13 @@ const routes = [
   ["POST", /^\/api\/items\/([^/]+)\/feedback$/, (m, q, b) => withSave(core.setFeedback(db, m[1], b?.vote))],
   ["POST", /^\/api\/items\/([^/]+)\/star$/, (m) => withSave(core.toggleStar(db, m[1]))],
   ["GET", /^\/api\/sources$/, () => db.sources.map((s) => core.publicSource(db, s))],
-  ["GET", /^\/api\/suggestions$/, () => SUGGESTIONS],
+  ["GET", /^\/api\/suggestions$/, () => SUGGESTION_GROUPS],
+  ["POST", /^\/api\/sources\/bulk$/, (m, q, b) => {
+    const added = core.addSources(db, b?.sources);
+    save();
+    refreshAll();
+    return { ok: true, added };
+  }],
   ["POST", /^\/api\/sources\/test$/, async (m, q, b) => {
     const items = await fetchSourceItems(core.cleanSource(b, { type: "rss" }));
     return { ok: true, count: items.length, sample: items.slice(0, 5) };

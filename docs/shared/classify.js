@@ -21,8 +21,9 @@ const OUTPUT_SCHEMA = {
           category: { type: "string" },
           story: { type: "string" },
           reason: { type: "string" },
+          wire: { type: "boolean" },
         },
-        required: ["id", "verdict", "score", "category", "story", "reason"],
+        required: ["id", "verdict", "score", "category", "story", "reason", "wire"],
         additionalProperties: false,
       },
     },
@@ -55,6 +56,9 @@ För varje artikel, returnera:
 - category: en kort kategori på svenska, t.ex. Film, TV & streaming, Musik, Scen, Litteratur, Konst, Spel, Kändisar, Media, Kulturpolitik, Dödsfall, Priser, Övrigt.
 - story: en kort etikett på svenska (3–7 ord) som beskriver den konkreta nyhetshändelsen, så att artiklar från olika medier om SAMMA händelse får EXAKT samma etikett. Återanvänd ordagrant en etikett från listan över befintliga etiketter om artikeln handlar om samma händelse. Hitta annars på en ny, saklig etikett (t.ex. "Avicii-museet stänger", "Oscarsnomineringarna 2027").
 - reason: en kort motivering på svenska, max 15 ord.
+- wire: true om artikeln ser ut att vara en nyhetsbyråtext (TT, AP, Reuters, AFP, NTB, Ritzau m.fl.) som publicerats i stort sett oförändrad, t.ex. med byrånamnet i ingressen eller med samma formuleringar som en artikel från en annan källa i listan. Annars false.
+
+Om nyhetsbyråer: samma byråtext publiceras ofta oförändrad hos många medier. Det betyder INTE att många redaktioner har bevakat händelsen självständigt. Höj alltså inte poängen för att samma text finns hos flera källor. Bedöm nyhetsvärdet i sig. Egna artiklar med egna uppgifter, intervjuer eller vinklar från flera medier är däremot en stark signal.
 
 Var hellre generös med "maybe" än att sortera bort något som kan vara en nyhet. Returnera alla artiklar du fått, med samma id.`;
 }
