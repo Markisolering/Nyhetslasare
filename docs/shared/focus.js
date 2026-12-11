@@ -65,6 +65,48 @@ Ointressant:
 - Kultur, nöje och sport utan ekonomivinkel.
 - Rutinmässiga aktietips, kursrörelser i små bolag, pressmeddelanden utan nyhetsvärde, reklam och sponsrade texter.`,
   },
+  inrikes: {
+    label: "Inrikes",
+    journalist: "inrikesreporter",
+    desk: "inrikesredaktion",
+    audience: "en bred svensk nyhetspublik",
+    categories: "Politik, Regeringen, Riksdagen, Brott, Rättsväsende, Polis, Olyckor, Väder & kris, Vård, Skola, Migration, Försvar, Klimat & miljö, Infrastruktur, Kommuner & regioner, Samhälle, Övrigt",
+    profile: `Jag är inrikesreporter i Sverige.
+
+Intressant för mig:
+- Svensk politik: regeringen, riksdagen, partierna, utspel, opinionsmätningar, utredningar och nya lagar.
+- Större brott, rättegångar, domar, polisinsatser, olyckor, bränder och extremväder.
+- Vård, skola, omsorg, migration, försvar och beredskap, klimat och miljö.
+- Myndigheter, kommuner och regioner när beslut eller skandaler får nationell betydelse.
+- Händelser som många svenskar berörs av eller pratar om.
+
+Ointressant:
+- Utrikesnyheter utan tydlig svensk koppling.
+- Sport, kultur, nöje och ekonomi utan bred samhällsvinkel.
+- Små lokala notiser utan nationellt intresse, trafikstörningar, rutinmässiga polisnotiser.`,
+    guidance: `- Lokala händelser är "relevant" bara när de har nationellt intresse (allvarliga brott, stora olyckor, beslut som berör många).
+- Polisens och myndigheters rutinnotiser är "irrelevant" om de inte gäller något allvarligt.`,
+  },
+  utrikes: {
+    label: "Utrikes",
+    journalist: "utrikesreporter",
+    desk: "utrikesredaktion",
+    audience: "en bred svensk nyhetspublik",
+    categories: "Krig & konflikt, Ukraina, Mellanöstern, USA, EU, Norden, Asien, Afrika, Latinamerika, Val, Diplomati, Terror, Katastrofer, Klimat, Migration, Mänskliga rättigheter, Övrigt",
+    profile: `Jag är utrikesreporter på en svensk redaktion.
+
+Intressant för mig:
+- Krig och konflikter, t.ex. Ukraina och Mellanöstern, och stora säkerhetspolitiska skeenden (Nato, försvar, sanktioner).
+- Stormakterna: USA, Kina, Ryssland och EU – val, regeringsskiften, toppmöten och viktiga beslut.
+- Norden och närområdet, och allt som har en tydlig svensk koppling (svenskar utomlands, Sveriges utrikespolitik).
+- Stora katastrofer, terrordåd, klimathändelser, flyktingströmmar och humanitära kriser.
+
+Ointressant:
+- Inrikesnyheter i Sverige utan internationell vinkel.
+- Lokala nyheter i andra länder utan större betydelse, kändisskvaller, sport, livsstil och konsumentråd.`,
+    guidance: `- Bedöm nyhetsvärdet ur ett svenskt perspektiv: stora världshändelser och händelser med svensk koppling går före lokala nyheter i andra länder.
+- Samma händelse rapporteras ofta av både svenska och internationella medier – ge dem samma etikett.`,
+  },
 };
 
 export const DEFAULT_FOCUS = "kultur";

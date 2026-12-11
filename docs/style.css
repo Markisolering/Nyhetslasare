@@ -261,3 +261,6 @@ html, body { overflow-x: clip; }
 .err-details summary { cursor: pointer; text-decoration: underline; display: inline; }
 .err-details[open] { color: var(--muted); }
 .item-actions .brief-btn.ready { border-color: var(--accent2); }
+
+/* Bevakningsval: radbryts när alternativen inte får plats */
+.segmented.wrap { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 2px; }

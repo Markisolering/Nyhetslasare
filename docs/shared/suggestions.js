@@ -88,6 +88,10 @@ const SPORT_GROUPS = [
       { name: "SvD Sport", url: "https://www.svd.se/feed/section/sport.rss" },
       { name: "GP Sport", url: "https://www.gp.se/rss/sport" },
       { name: "Fotbollskanalen", url: "https://www.fotbollskanalen.se/rss/" },
+      { name: "Sydsvenskan Sport", url: "https://www.sydsvenskan.se/rss/sport" },
+      { name: "Hockeysverige", url: "https://hockeysverige.se/feed/" },
+      { name: "Expressen Fotboll", url: "https://feeds.expressen.se/fotboll/" },
+      { name: "Expressen Hockey", url: "https://feeds.expressen.se/hockey/" },
     ],
   },
   {
@@ -108,6 +112,13 @@ const SPORT_GROUPS = [
       { name: "The Guardian Football", url: "https://www.theguardian.com/football/rss" },
       { name: "BBC Football", url: "https://feeds.bbci.co.uk/sport/football/rss.xml" },
       { name: "New York Times Sports", url: "https://rss.nytimes.com/services/xml/rss/nyt/Sports.xml" },
+      { name: "ESPN Fotboll", url: "https://www.espn.com/espn/rss/soccer/news" },
+      { name: "ESPN NHL", url: "https://www.espn.com/espn/rss/nhl/news" },
+      { name: "BBC Formel 1", url: "https://feeds.bbci.co.uk/sport/formula1/rss.xml" },
+      { name: "BBC Tennis", url: "https://feeds.bbci.co.uk/sport/tennis/rss.xml" },
+      { name: "The Guardian Tennis", url: "https://www.theguardian.com/sport/tennis/rss" },
+      { name: "Autosport", url: "https://www.autosport.com/rss/feed/all" },
+      { name: "Eurosport", url: "https://www.eurosport.com/rss.xml" },
     ],
   },
 ];
@@ -123,12 +134,18 @@ const EKONOMI_GROUPS = [
       { name: "Expressen Ekonomi", url: "https://feeds.expressen.se/ekonomi/" },
       { name: "Breakit", url: "https://www.breakit.se/feed/artiklar" },
       { name: "SR Ekot", url: "https://api.sr.se/api/rss/program/83" },
+      { name: "Aftonbladet Ekonomi", url: "https://rss.aftonbladet.se/rss2/small/pages/sections/minekonomi/" },
+      { name: "Affärsvärlden", url: "https://www.affarsvarlden.se/rss.xml" },
+      { name: "Realtid", url: "https://www.realtid.se/rss" },
+      { name: "Privata Affärer", url: "https://www.privataaffarer.se/rss" },
+      { name: "GP Ekonomi", url: "https://www.gp.se/rss/ekonomi" },
     ],
   },
   {
     name: "Norden – ekonomi",
     sources: [
       { name: "NRK Økonomi", url: "https://www.nrk.no/okonomi/toppsaker.rss" },
+      { name: "E24 (Norge)", url: "https://e24.no/rss" },
       { name: "Yle Ekonomi (svenska)", url: "https://svenska.yle.fi/rss/ekonomi" },
     ],
   },
@@ -142,12 +159,95 @@ const EKONOMI_GROUPS = [
       { name: "Bloomberg Markets", url: "https://feeds.bloomberg.com/markets/news.rss" },
       { name: "The Economist Finance", url: "https://www.economist.com/finance-and-economics/rss.xml" },
       { name: "New York Times Business", url: "https://rss.nytimes.com/services/xml/rss/nyt/Business.xml" },
+      { name: "Financial Times", url: "https://www.ft.com/rss/home" },
+      { name: "Wall Street Journal Markets", url: "https://feeds.content.dowjones.io/public/rss/RSSMarketsMain" },
+      { name: "The Economist Business", url: "https://www.economist.com/business/rss.xml" },
+      { name: "The Guardian Economics", url: "https://www.theguardian.com/business/economics/rss" },
+      { name: "Fortune", url: "https://fortune.com/feed/" },
+      { name: "Yahoo Finance", url: "https://finance.yahoo.com/news/rssindex" },
+    ],
+  },
+];
+
+const INRIKES_GROUPS = [
+  {
+    name: "Sverige – riksmedier",
+    sources: [
+      { name: "SVT Inrikes", url: "https://www.svt.se/nyheter/inrikes/rss.xml", seed: true },
+      { name: "SR Ekot", url: "https://api.sr.se/api/rss/program/83", seed: true },
+      { name: "DN Sverige", url: "https://www.dn.se/rss/sverige/", seed: true },
+      { name: "Aftonbladet Nyheter", url: "https://rss.aftonbladet.se/rss2/small/pages/sections/nyheter/", seed: true },
+      { name: "Expressen Nyheter", url: "https://feeds.expressen.se/nyheter/", seed: true },
+      { name: "SvD Sverige", url: "https://www.svd.se/feed/section/sverige.rss", seed: true },
+      { name: "SVT Nyheter (toppnyheter)", url: "https://www.svt.se/rss.xml" },
+      { name: "DN Politik", url: "https://www.dn.se/rss/politik/" },
+    ],
+  },
+  {
+    name: "Sverige – regionalt",
+    sources: [
+      { name: "GP Nyheter", url: "https://www.gp.se/rss/nyheter" },
+      { name: "Sydsvenskan", url: "https://www.sydsvenskan.se/rss" },
+      { name: "SVT Stockholm", url: "https://www.svt.se/nyheter/lokalt/stockholm/rss.xml" },
+      { name: "SVT Väst", url: "https://www.svt.se/nyheter/lokalt/vast/rss.xml" },
+      { name: "SVT Skåne", url: "https://www.svt.se/nyheter/lokalt/skane/rss.xml" },
+    ],
+  },
+  {
+    name: "Sverige – myndigheter",
+    sources: [
+      { name: "Polisen – händelser i hela landet", url: "https://polisen.se/aktuellt/rss/hela-landet/handelser-i-hela-landet/" },
+      { name: "Polisen – nyheter", url: "https://polisen.se/aktuellt/rss/hela-landet/nyheter-hela-landet/" },
+    ],
+  },
+];
+
+const UTRIKES_GROUPS = [
+  {
+    name: "Sverige – utrikes",
+    sources: [
+      { name: "SVT Utrikes", url: "https://www.svt.se/nyheter/utrikes/rss.xml", seed: true },
+      { name: "DN Världen", url: "https://www.dn.se/rss/varlden/", seed: true },
+      { name: "SvD Världen", url: "https://www.svd.se/feed/section/varlden.rss" },
+      { name: "Expressen Världen", url: "https://feeds.expressen.se/varlden/" },
+      { name: "Aftonbladet Utrikes", url: "https://rss.aftonbladet.se/rss2/small/pages/sections/nyheter/utrikes/" },
+    ],
+  },
+  {
+    name: "Norden – utrikes",
+    sources: [
+      { name: "NRK Urix", url: "https://www.nrk.no/urix/toppsaker.rss" },
+      { name: "DR Udland", url: "https://www.dr.dk/nyheder/service/feeds/udland" },
+    ],
+  },
+  {
+    name: "Internationellt – stora nyhetssajter",
+    sources: [
+      { name: "BBC World", url: "https://feeds.bbci.co.uk/news/world/rss.xml", seed: true },
+      { name: "The Guardian World", url: "https://www.theguardian.com/world/rss", seed: true },
+      { name: "New York Times World", url: "https://rss.nytimes.com/services/xml/rss/nyt/World.xml", seed: true },
+      { name: "Al Jazeera", url: "https://www.aljazeera.com/xml/rss/all.xml", seed: true },
+      { name: "Deutsche Welle", url: "https://rss.dw.com/rdf/rss-en-all", seed: true },
+      { name: "France 24", url: "https://www.france24.com/en/rss" },
+      { name: "NPR World", url: "https://feeds.npr.org/1004/rss.xml" },
+      { name: "Washington Post World", url: "https://feeds.washingtonpost.com/rss/world" },
+      { name: "CNN World", url: "https://rss.cnn.com/rss/edition_world.rss" },
+      { name: "Politico Europe", url: "https://www.politico.eu/feed/" },
+      { name: "Euronews", url: "https://www.euronews.com/rss" },
+      { name: "BBC Europe", url: "https://feeds.bbci.co.uk/news/world/europe/rss.xml" },
+      { name: "BBC Middle East", url: "https://feeds.bbci.co.uk/news/world/middle_east/rss.xml" },
     ],
   },
 ];
 
 // Källförslag per bevakningsområde (se focus.js).
-export const SUGGESTIONS_BY_FOCUS = { kultur: KULTUR_GROUPS, sport: SPORT_GROUPS, ekonomi: EKONOMI_GROUPS };
+export const SUGGESTIONS_BY_FOCUS = {
+  kultur: KULTUR_GROUPS,
+  sport: SPORT_GROUPS,
+  ekonomi: EKONOMI_GROUPS,
+  inrikes: INRIKES_GROUPS,
+  utrikes: UTRIKES_GROUPS,
+};
 // Bakåtkompatibelt namn: förslagen för kultur och nöje.
 export const SUGGESTION_GROUPS = KULTUR_GROUPS;
 
