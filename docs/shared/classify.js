@@ -22,8 +22,9 @@ const OUTPUT_SCHEMA = {
           story: { type: "string" },
           reason: { type: "string" },
           wire: { type: "boolean" },
+          type: { type: "string", enum: ["news", "analysis", "opinion", "review", "feature", "other"] },
         },
-        required: ["id", "verdict", "score", "category", "story", "reason", "wire"],
+        required: ["id", "verdict", "score", "category", "story", "reason", "wire", "type"],
         additionalProperties: false,
       },
     },
@@ -58,6 +59,16 @@ För varje artikel, returnera:
 - reason: en kort motivering på svenska, max 15 ord.
 - wire: true om artikeln ser ut att vara en nyhetsbyråtext (TT, AP, Reuters, AFP, NTB, Ritzau m.fl.) som publicerats i stort sett oförändrad, t.ex. med byrånamnet i ingressen eller med samma formuleringar som en artikel från en annan källa i listan. Annars false.
 
+- type: texttypen.
+  "news" = nyhetsartikel som rapporterar vad som har hänt eller ska hända (även korta notiser och pressmeddelandeartiklar).
+  "analysis" = analys, nyhetsanalys, bakgrund eller förklarande text där skribenten tolkar och värderar en händelse.
+  "opinion" = åsiktstext: krönika, ledare, debattartikel, kommentar, replik, kolumn, signerad text, kulturessä som argumenterar.
+  "review" = recension eller kritik av ett verk, en föreställning eller ett album.
+  "feature" = reportage, porträtt eller intervju utan tydlig nyhet.
+  "other" = annat, t.ex. listor, tävlingar, guider, quiz.
+  Ledtrådar: ord som "Krönika", "Ledare", "Debatt", "Analys", "Recension", "Review" eller "Opinion" i rubrik eller ingress, betyg (★, 4/5), jag-form med värderingar.
+  Bedöm verdict utifrån ämnet, inte texttypen – texttypen filtreras separat.
+
 Om nyhetsbyråer: samma byråtext publiceras ofta oförändrad hos många medier. Det betyder INTE att många redaktioner har bevakat händelsen självständigt. Höj alltså inte poängen för att samma text finns hos flera källor. Bedöm nyhetsvärdet i sig. Egna artiklar med egna uppgifter, intervjuer eller vinklar från flera medier är däremot en stark signal.
 
 Var hellre generös med "maybe" än att sortera bort något som kan vara en nyhet. Returnera alla artiklar du fått, med samma id.`;
@@ -72,6 +83,7 @@ function buildUser(batch, existingStories) {
     källa: i.sourceName,
     region: i.region === "se" ? "Sverige" : "Internationellt",
     rubrik: i.title,
+    länk: i.link,
     ingress: (i.summary || "").slice(0, 300),
   }));
   return `<befintliga_etiketter>
@@ -163,6 +175,8 @@ export function createClassifier({ Anthropic, getDb, save, getApiKey, clientOpti
             category: r.category,
             story: r.story.trim(),
             reason: r.reason,
+            wire: Boolean(r.wire),
+            type: r.type,
             model: settings.model,
             at: new Date().toISOString(),
           };

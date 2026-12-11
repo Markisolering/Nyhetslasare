@@ -187,12 +187,13 @@ function mediaText(s) {
 }
 
 function itemHtml(i) {
-  const verdict = i.feedback === "up" ? "relevant" : i.feedback === "down" ? "irrelevant" : i.ai?.verdict;
+  const verdict = i.verdict;
   const badges = [
     `<span class="badge region">${i.region === "se" ? "SE" : "INT"}</span>`,
     i.story ? `<span class="badge ${i.story.hot ? "hot" : ""}" title="${esc(i.story.label)}">${i.story.hot ? "🔥 " : ""}${mediaText(i.story)}</span>` : "",
     i.copied || i.ai?.wire ? `<span class="badge wire" title="Samma text finns hos flera medier, troligen från en nyhetsbyrå">Byråtext</span>` : "",
     i.ai?.category ? `<span class="badge">${esc(i.ai.category)}</span>` : "",
+    i.textType && i.textType !== "news" ? `<span class="badge type">${esc(i.textTypeLabel)}</span>` : "",
     verdict ? `<span class="badge ${verdict}">${VERDICT_LABEL[verdict]}${i.ai && !i.feedback ? " · " + i.ai.score : ""}</span>` : `<span class="badge">Osorterad</span>`,
   ].join("");
   return `<article class="card item ${verdict === "irrelevant" && state.view !== "hidden" ? "dim" : ""}" data-id="${i.id}">
@@ -200,7 +201,7 @@ function itemHtml(i) {
     <a class="item-title" href="${esc(i.link)}" target="_blank" rel="noopener">${esc(i.title)}</a>
     ${i.summary ? `<p class="item-summary">${esc(i.summary)}</p>` : ""}
     <div class="item-meta">${badges}</div>
-    ${i.ai?.reason ? `<div class="item-reason">AI: ${esc(i.ai.reason)}</div>` : ""}
+    ${i.hiddenReason ? `<div class="item-reason">${esc(i.hiddenReason)}</div>` : i.ai?.reason ? `<div class="item-reason">AI: ${esc(i.ai.reason)}</div>` : ""}
     <div class="item-actions">
       <button data-act="up" class="${i.feedback === "up" ? "on" : ""}" title="Intressant">👍</button>
       <button data-act="down" class="${i.feedback === "down" ? "on" : ""}" title="Ointressant">👎</button>
@@ -374,6 +375,7 @@ $("#source-form").addEventListener("submit", async (e) => {
 async function loadSettings() {
   const s = await api("/api/settings");
   $("#s-aiEnabled").checked = s.aiEnabled;
+  $$("[name=hideTypes]").forEach((c) => (c.checked = (s.hideTypes || []).includes(c.value)));
   $("#s-apiKey").value = "";
   $("#s-apiKey-hint").textContent = (s.apiKeyFromEnv
     ? "Nyckeln är satt på servern (ANTHROPIC_API_KEY)."
@@ -395,6 +397,7 @@ $("#settings-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const body = {
     aiEnabled: $("#s-aiEnabled").checked,
+    hideTypes: $$("[name=hideTypes]:checked").map((c) => c.value),
     model: $("#s-model").value,
     effort: $("#s-effort").value,
     profile: $("#s-profile").value,

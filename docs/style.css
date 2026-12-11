@@ -142,3 +142,5 @@ body:not([data-mode="local"]) .local-only { display: none; }
 .sugg-group { margin-top: 14px; }
 .sugg-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; }
 .sugg-head button { font-size: 13px; padding: 6px 10px; }
+.badge.type { border-color: var(--muted); font-style: italic; }
+.form label:has(> input[type=number]) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

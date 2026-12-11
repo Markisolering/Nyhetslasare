@@ -25,6 +25,7 @@ export const DEFAULT_SETTINGS = {
   keepDays: 7,
   aiEnabled: true,
   corsProxy: "",
+  hideTypes: [], // texttyper som sorteras bort, t.ex. ["analysis", "opinion"]
 };
 
 export const MODELS = [
@@ -190,18 +191,64 @@ export function deleteSource(db, id) {
 }
 
 // ---------- Artiklar ----------
-function effectiveVerdict(i) {
-  return i.feedback === "up" ? "relevant" : i.feedback === "down" ? "irrelevant" : i.ai?.verdict;
+// ---------- Texttyper ----------
+export const TEXT_TYPES = {
+  news: "Nyhet",
+  analysis: "Analys",
+  opinion: "Åsikt",
+  review: "Recension",
+  feature: "Reportage/intervju",
+  other: "Övrigt",
+};
+
+// Enkel igenkänning när AI saknas (eller för artiklar som bedömdes innan
+// texttyper fanns). Tittar på rubrikens början och på adressen.
+const TYPE_RULES = [
+  ["opinion", /^(krönika|kronika|ledare|debatt|kommentar|replik|slutreplik|insändare|signerat|opinion|column|comment|op-ed|editorial)\b/i,
+    /\/(kronika|kronikor|ledare|ledarsidan|debatt|asikt|opinion|opinions|commentisfree|kommentar|signerat)(\/|$|-)/i],
+  ["analysis", /^(analys|nyhetsanalys|analysis|explainer|bakgrund|fördjupning)\b/i, /\/(analys|analysis|nyhetsanalys)(\/|$|-)/i],
+  ["review", /^(recension|review|betyg|kritik)\b|\breview\b|★|\d\s*\/\s*5\b/i, /\/(recension|recensioner|reviews?|kritik)(\/|$|-)/i],
+];
+
+export function guessType(item) {
+  const title = (item.title || "").trim();
+  let path = "";
+  try {
+    path = new URL(item.link).pathname;
+  } catch {}
+  for (const [type, titleRe, pathRe] of TYPE_RULES) {
+    if (titleRe.test(title) || pathRe.test(path)) return type;
+  }
+  return null;
+}
+
+export function textType(item) {
+  return item.ai?.type || guessType(item) || null;
+}
+
+// Omdöme med hänsyn till 👍/👎 och bortvalda texttyper.
+// Returnerar { verdict, hiddenType } där hiddenType är satt när texttypen avgjorde.
+function effectiveVerdict(i, settings) {
+  if (i.feedback === "up") return { verdict: "relevant" };
+  if (i.feedback === "down") return { verdict: "irrelevant" };
+  const type = textType(i);
+  if (type && (settings.hideTypes || []).includes(type)) return { verdict: "irrelevant", hiddenType: type };
+  return { verdict: i.ai?.verdict };
+}
+
+function storyOptions(db) {
+  const hide = db.settings.hideTypes || [];
+  return { exclude: (i) => hide.includes(textType(i)) };
 }
 
 export function queryItems(db, query = {}) {
   const { view = "sorted", region = "", q = "", source = "", category = "" } = query;
-  const { itemToStory } = buildStories(db.items);
+  const { itemToStory } = buildStories(db.items, storyOptions(db));
   const hot = db.settings.hotThreshold;
   const needle = String(q).toLowerCase();
 
   let items = db.items.filter((i) => {
-    const verdict = effectiveVerdict(i);
+    const { verdict } = effectiveVerdict(i, db.settings);
     if (view === "sorted" && verdict === "irrelevant") return false;
     if (view === "relevant" && verdict !== "relevant") return false;
     if (view === "hidden" && verdict !== "irrelevant") return false;
@@ -221,8 +268,14 @@ export function queryItems(db, query = {}) {
   const total = items.length;
   items = items.slice(0, Number(query.limit) || 300).map((i) => {
     const s = itemToStory.get(i.id);
+    const { verdict, hiddenType } = effectiveVerdict(i, db.settings);
+    const type = textType(i);
     return {
       ...i,
+      verdict,
+      textType: type,
+      textTypeLabel: type ? TEXT_TYPES[type] : null,
+      hiddenReason: hiddenType ? `Texttypen ${TEXT_TYPES[hiddenType].toLowerCase()} är bortvald` : null,
       story: s
         ? {
             id: s.id,
@@ -241,7 +294,7 @@ export function queryItems(db, query = {}) {
 }
 
 export function queryStories(db) {
-  const stories = buildStories(db.items).stories.map(({ copiedIds, ...rest }) => rest);
+  const stories = buildStories(db.items, storyOptions(db)).stories.map(({ copiedIds, ...rest }) => rest);
   return { hotThreshold: db.settings.hotThreshold, stories };
 }
 
@@ -282,4 +335,5 @@ export function updateSettings(db, b = {}) {
   if (b.keepDays) s.keepDays = Math.max(1, Math.min(60, Number(b.keepDays) || 7));
   if (typeof b.aiEnabled === "boolean") s.aiEnabled = b.aiEnabled;
   if (typeof b.corsProxy === "string") s.corsProxy = b.corsProxy.trim();
+  if (Array.isArray(b.hideTypes)) s.hideTypes = b.hideTypes.filter((t) => t in TEXT_TYPES && t !== "news");
 }
