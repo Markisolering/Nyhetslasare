@@ -70,7 +70,7 @@ function textGroups(group) {
   return [...out.values()];
 }
 
-export function buildStories(items, { windowHours = 48, exclude = () => false } = {}) {
+export function buildStories(items, { windowHours = 72, exclude = () => false } = {}) {
   const cutoff = Date.now() - windowHours * 3600e3;
   const recent = items.filter(
     (i) => new Date(i.published).getTime() > cutoff && i.ai?.verdict !== "irrelevant" && !exclude(i),

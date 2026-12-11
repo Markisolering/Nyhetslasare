@@ -144,3 +144,11 @@ body:not([data-mode="local"]) .local-only { display: none; }
 .sugg-head button { font-size: 13px; padding: 6px 10px; }
 .badge.type { border-color: var(--muted); font-style: italic; }
 .form label:has(> input[type=number]) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.filter-bar.single { grid-template-columns: minmax(0, 240px); }
+.time-divider { display: flex; align-items: center; gap: 10px; margin: 10px 0 0; font-size: 13px; font-weight: 650;
+  color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.time-divider::after { content: ""; flex: 1; height: 2px; background: var(--border); border-radius: 1px; }
+.time-divider.first { margin-top: 0; color: var(--accent); }
+.time-divider.first::after { background: var(--accent); opacity: .4; }
+.empty.small { padding: 12px 10px; font-size: 14px; }
+.story details.more summary { cursor: pointer; font-size: 14px; color: var(--accent2); margin-top: 6px; }

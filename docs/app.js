@@ -6,7 +6,10 @@ const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const VERDICT_LABEL = { relevant: "Viktigt", maybe: "Kanske", irrelevant: "Ointressant" };
 const TAB_TITLE = { feed: "Flöde", stories: "Stort nu", sources: "Källor", settings: "Inställningar" };
 
-const state = { tab: "feed", view: "sorted", region: "", category: "", q: "", editing: null };
+const state = {
+  tab: "feed", view: "sorted", region: "", category: "", q: "", editing: null,
+  time: localStorage.getItem("nyhetslasare-time") || "1",
+};
 
 // Läge: "server" om appen körs med Node-servern, annars "local" där allt
 // sker i webbläsaren (t.ex. på GitHub Pages).
@@ -117,8 +120,19 @@ const FILTERS = {
     ],
   },
   category: { label: "Kategori", options: [{ value: "", label: "Alla" }] },
+  time: {
+    label: "Visa först",
+    options: [
+      { value: "1", label: "Senaste timmen" },
+      { value: "3", label: "Senaste 3 timmarna" },
+      { value: "6", label: "Senaste 6 timmarna" },
+      { value: "12", label: "Senaste 12 timmarna" },
+      { value: "24", label: "Senaste dygnet" },
+      { value: "48", label: "Senaste 2 dygnen" },
+    ],
+  },
 };
-const DEFAULTS = { view: "sorted", region: "", category: "" };
+const DEFAULTS = { view: "sorted", region: "", category: "", time: "1" };
 
 function renderDropdown(key) {
   const f = FILTERS[key];
@@ -152,7 +166,10 @@ $$(".dd").forEach((el) => {
       state[key] = opt.dataset.value;
       setOpen(el, false);
       renderDropdown(key);
-      loadFeed();
+      if (key === "time") {
+        localStorage.setItem("nyhetslasare-time", state.time);
+        loadStories();
+      } else loadFeed();
     } else if (e.target.closest(".dd-btn")) {
       closeDropdowns(el);
       setOpen(el, !el.classList.contains("open"));
@@ -237,20 +254,67 @@ $("#feed-list").addEventListener("click", async (e) => {
 });
 
 // ---------- Stort nu ----------
+// Tidsintervall i timmar. Det valda visas först, därefter resten i tur och ordning
+// med en avdelare emellan.
+const TIME_STEPS = [1, 3, 6, 12, 24, 48];
+
+function hoursText(h) {
+  if (h === 1) return "1 timme";
+  if (h < 24) return `${h} timmar`;
+  return h === 24 ? "1 dygn" : `${h / 24} dygn`;
+}
+
+function stepHeading(from, to, first) {
+  if (first) return FILTERS.time.options.find((o) => Number(o.value) === to).label;
+  const unit = to < 24 ? "timmar" : "dygn";
+  const n = (h) => (to < 24 ? h : h / 24);
+  return `${n(from)}–${n(to)} ${unit} sedan`;
+}
+
+function storyHtml(s, hotThreshold) {
+  const MAX = 8;
+  const li = (i) => `<li><a href="${esc(i.link)}" target="_blank" rel="noopener">${esc(i.title)}</a>
+    <span class="muted">– ${esc(i.sourceName)} · ${ago(i.published)}${i.copied ? " · samma text" : ""}</span></li>`;
+  const hot = s.independentCount >= hotThreshold;
+  return `<article class="card story">
+    <div class="item-meta">
+      <span class="badge ${hot ? "hot" : ""}">${hot ? "🔥 " : ""}${mediaText(s)}</span>
+      ${s.regions.map((r) => `<span class="badge region">${r === "se" ? "SE" : "INT"}</span>`).join("")}
+      <span>senast ${ago(s.latest)}</span>
+    </div>
+    <h3>${esc(s.label)}</h3>
+    <div class="muted small">${s.sources.map(esc).join(", ")}</div>
+    <ul>${s.items.slice(0, MAX).map(li).join("")}</ul>
+    ${s.items.length > MAX ? `<details class="more"><summary>Visa alla ${s.items.length} artiklar</summary><ul>${s.items.slice(MAX).map(li).join("")}</ul></details>` : ""}
+  </article>`;
+}
+
 async function loadStories() {
+  renderDropdown("time");
   const { stories, hotThreshold } = await api("/api/stories");
-  $("#stories-list").innerHTML = stories.length
-    ? stories.map((s) => `<article class="card story">
-        <div class="item-meta">
-          <span class="badge ${s.independentCount >= hotThreshold ? "hot" : ""}">${s.independentCount >= hotThreshold ? "🔥 " : ""}${mediaText(s)}</span>
-          ${s.regions.map((r) => `<span class="badge region">${r === "se" ? "SE" : "INT"}</span>`).join("")}
-          <span>senast ${ago(s.latest)}</span>
-        </div>
-        <h3>${esc(s.label)}</h3>
-        <div class="muted small">${s.sources.map(esc).join(", ")}</div>
-        <ul>${s.items.slice(0, 8).map((i) => `<li><a href="${esc(i.link)}" target="_blank" rel="noopener">${esc(i.title)}</a> <span class="muted">– ${esc(i.sourceName)}${i.copied ? " (samma text)" : ""}</span></li>`).join("")}</ul>
-      </article>`).join("")
-    : `<div class="empty">Inga händelser som flera källor rapporterar om just nu.</div>`;
+  if (!stories.length) {
+    $("#stories-list").innerHTML = `<div class="empty">Inga händelser som flera källor rapporterar om just nu.</div>`;
+    return;
+  }
+  const start = Number(state.time) || 1;
+  const steps = [start, ...TIME_STEPS.filter((h) => h > start)];
+  const age = (s) => (Date.now() - new Date(s.latest)) / 3600e3;
+  const parts = [];
+  steps.forEach((to, k) => {
+    const from = k === 0 ? 0 : steps[k - 1];
+    const inStep = stories.filter((s) => age(s) >= from && age(s) < to);
+    if (k > 0 && !inStep.length) return;
+    parts.push(`<div class="time-divider ${k === 0 ? "first" : ""}"><span>${stepHeading(from, to, k === 0)}</span></div>`);
+    parts.push(inStep.length
+      ? inStep.map((s) => storyHtml(s, hotThreshold)).join("")
+      : `<div class="empty small">Inget som flera källor rapporterar om de senaste ${hoursText(to)}.</div>`);
+  });
+  const older = stories.filter((s) => age(s) >= steps[steps.length - 1]);
+  if (older.length) {
+    parts.push(`<div class="time-divider"><span>Äldre</span></div>`);
+    parts.push(older.map((s) => storyHtml(s, hotThreshold)).join(""));
+  }
+  $("#stories-list").innerHTML = parts.join("");
 }
 
 // ---------- Källor ----------
