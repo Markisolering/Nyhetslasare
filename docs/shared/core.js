@@ -1,6 +1,6 @@
 // Logik som delas av serverversionen (Node) och den fristående webbläsarversionen.
 // Ingen kod här får använda Node- eller webbläsarspecifika API:er.
-import { buildStories } from "./stories.js";
+import { buildStories, outletOf } from "./stories.js";
 import { FOCUSES, DEFAULT_FOCUS, focusOf, itemFocus, profileFor } from "./focus.js";
 import { seedSources } from "./suggestions.js";
 
@@ -263,10 +263,10 @@ export const TEXT_TYPES = {
 // Enkel igenkänning när AI saknas (eller för artiklar som bedömdes innan
 // texttyper fanns). Tittar på rubrikens början och på adressen.
 // Rubriker som nästan alltid är topplistor eller redaktionens val.
-const LIST_RE = /^.{0,40}? (väljer|tipsar|rankar)\s*:|(?:^|\s)(årets|veckans|månadens|decenniets|seklets) \d+ (bästa|sämsta|viktigaste)\b|^(topp|top) ?\d+\b|\b(the )?\d+ best\b|^(de|\d+) (\d+ )?(bästa|sämsta)\b|\brankning\b/i;
+const LIST_RE = /^.{0,40}? (väljer|tipsar|rankar)\s*:|(?:^|\s)(årets|veckans|månadens|decenniets|seklets) (\d+ )?(bästa|sämsta|viktigaste)\b|^(topp|top) ?\d+\b|\b(the )?\d+ best\b|\bbest\b.{0,50}\bof (the year|the decade|the century|20\d\d)\b|^(the )?best\b[^:]{0,40}\b20\d\d\b|\b(year|20\d\d) in review\b|^(de|\d+) (\d+ )?(bästa|sämsta)\b|\brankning\b|\branked\b/i;
 // Ord som tyder på en prisnyhet ("utsett till årets bästa spel", "vann pris").
-const AWARD_RE = /\b(utsedd|utsett|utsedda|utsågs|vann|vinner|vinnare|prisad|prisas|pris|priset|award|awards|gala|galan|nominerad|nominerade|nominering|tilldelas|belönas|hedras)\b/i;
-const isList = (title = "") => LIST_RE.test(title) && !AWARD_RE.test(title);
+const AWARD_RE = /\b(utsedd|utsett|utsedda|utsågs|vann|vinner|vinnare|prisad|prisas|pris|priset|award|awards|gala|galan|nominerad|nominerade|nominering|tilldelas|belönas|hedras|winners?|wins|won|prize|prizes|honou?red|nominated|nominations?|oscars?|grammys?|emmys?|golden globes?|baftas?|guldbagge\w*|grammis\w*)\b/i;
+export const isList = (title = "") => LIST_RE.test(title) && !AWARD_RE.test(title);
 
 const TYPE_RULES = [
   ["opinion", /^(krönika|kronika|ledare|debatt|kommentar|replik|slutreplik|insändare|signerat|opinion|column|comment|op-ed|editorial)\b/i,
@@ -309,7 +309,7 @@ function effectiveVerdict(i, settings) {
 
 function storyOptions(db) {
   const hide = db.settings.hideTypes || [];
-  return { exclude: (i) => hide.includes(textType(i)) };
+  return { exclude: (i) => hide.includes(textType(i)) || isList(i.title) };
 }
 
 // Lästa artiklar ligger kvar i flödet, grönmarkerade, i fem minuter.
@@ -420,7 +420,7 @@ export async function getBrief(db, id, generateBrief, refresh = false) {
   if (briefsInFlight.has(id)) return briefsInFlight.get(id);
   const job = (async () => {
     const brief = await generateBrief({ ...db.settings, profile: profileFor(db.settings) }, item, related);
-    brief.sourceCount = Math.max(1, new Set(related.map((r) => r.sourceName)).size);
+    brief.sourceCount = Math.max(1, new Set(related.map(outletOf)).size);
     item.brief = brief;
     return brief;
   })();

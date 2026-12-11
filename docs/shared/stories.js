@@ -37,6 +37,21 @@ export function looksLikeWire(item) {
   return Boolean(item.ai?.wire) || WIRE_RE.test(`${item.summary || ""}`.slice(0, 160)) || WIRE_RE.test(item.title || "");
 }
 
+// Vilket medium en artikel kommer från: sajtens domän, så att flera flöden från
+// samma tidning (t.ex. NYT Arts och NYT Movies) räknas som ett medium.
+const ALIASES = { "bbci.co.uk": "bbc.co.uk", "bbc.com": "bbc.co.uk", "nyti.ms": "nytimes.com" };
+const SECOND_LEVEL = new Set(["co", "com", "org", "net", "ac", "gov", "or", "ne"]);
+export function outletOf(item) {
+  try {
+    const parts = new URL(item.link).hostname.replace(/^www\./, "").split(".");
+    const n = parts.length >= 3 && SECOND_LEVEL.has(parts[parts.length - 2]) && parts[parts.length - 1].length === 2 ? 3 : 2;
+    const domain = parts.slice(-n).join(".");
+    return ALIASES[domain] || domain;
+  } catch {
+    return item.sourceName;
+  }
+}
+
 function textWords(item) {
   return words(`${item.title} ${item.summary || ""}`);
 }
@@ -92,7 +107,7 @@ export function buildStories(items, { windowHours = 72, exclude = () => false } 
   const wordSets = recent.map((i) => words(i.title));
   for (let a = 0; a < recent.length; a++) {
     for (let b = a + 1; b < recent.length; b++) {
-      if (recent[a].sourceName === recent[b].sourceName) continue;
+      if (outletOf(recent[a]) === outletOf(recent[b])) continue;
       if (wordSets[a].size >= 3 && wordSets[b].size >= 3 && similarity(wordSets[a], wordSets[b]) >= 0.6) {
         union(a, b);
       }
@@ -110,7 +125,8 @@ export function buildStories(items, { windowHours = 72, exclude = () => false } 
   const itemToStory = new Map();
   for (const [root, group] of groups) {
     const sources = [...new Set(group.map((i) => i.sourceName))];
-    if (sources.length < 2) continue;
+    const outlets = new Set(group.map(outletOf));
+    if (outlets.size < 2) continue;
     group.sort((a, b) => new Date(b.published) - new Date(a.published));
     const labelCounts = new Map();
     for (const i of group) if (i.ai?.story) labelCounts.set(i.ai.story, (labelCounts.get(i.ai.story) || 0) + 1);
@@ -120,13 +136,13 @@ export function buildStories(items, { windowHours = 72, exclude = () => false } 
     const tg = textGroups(group);
     const copied = new Set();
     for (const g of tg) {
-      const srcs = [...new Set(g.map((i) => i.sourceName))];
+      const srcs = [...new Set(g.map(outletOf))];
       if (srcs.length > 1) for (const i of g) copied.add(i.id);
     }
     const independentSources = new Set();
     let independentCount = 0;
     for (const g of tg) {
-      const srcs = g.map((i) => i.sourceName).filter((n) => !independentSources.has(n));
+      const srcs = g.map(outletOf).filter((n) => !independentSources.has(n));
       if (!srcs.length) continue;
       independentCount++;
       srcs.forEach((n) => independentSources.add(n));
@@ -134,9 +150,9 @@ export function buildStories(items, { windowHours = 72, exclude = () => false } 
     const story = {
       id: String(root) + "-" + group[0].id,
       label,
-      sourceCount: sources.length,
+      sourceCount: outlets.size,
       independentCount,
-      copiedCount: sources.length - independentCount,
+      copiedCount: outlets.size - independentCount,
       sources,
       regions: [...new Set(group.map((i) => i.region))],
       latest: group[0].published,
