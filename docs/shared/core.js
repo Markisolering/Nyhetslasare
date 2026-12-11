@@ -262,7 +262,11 @@ export const TEXT_TYPES = {
 
 // Enkel igenkänning när AI saknas (eller för artiklar som bedömdes innan
 // texttyper fanns). Tittar på rubrikens början och på adressen.
-const LIST_RE = /^.{0,40}? (väljer|tipsar|rankar)\s*:|(?:^|\s)(årets|veckans|månadens|decenniets|seklets) (\d+ )?(bästa|sämsta|viktigaste)\b|^(topp|top) ?\d+\b|\b(the )?\d+ best\b|\bbest (\w+ )?of (the year|20\d\d)\b|^(de|\d+) (\d+ )?(bästa|sämsta)\b|\branking\b|\brankning\b/i;
+// Rubriker som nästan alltid är topplistor eller redaktionens val.
+const LIST_RE = /^.{0,40}? (väljer|tipsar|rankar)\s*:|(?:^|\s)(årets|veckans|månadens|decenniets|seklets) \d+ (bästa|sämsta|viktigaste)\b|^(topp|top) ?\d+\b|\b(the )?\d+ best\b|^(de|\d+) (\d+ )?(bästa|sämsta)\b|\brankning\b/i;
+// Ord som tyder på en prisnyhet ("utsett till årets bästa spel", "vann pris").
+const AWARD_RE = /\b(utsedd|utsett|utsedda|utsågs|vann|vinner|vinnare|prisad|prisas|pris|priset|award|awards|gala|galan|nominerad|nominerade|nominering|tilldelas|belönas|hedras)\b/i;
+const isList = (title = "") => LIST_RE.test(title) && !AWARD_RE.test(title);
 
 const TYPE_RULES = [
   ["opinion", /^(krönika|kronika|ledare|debatt|kommentar|replik|slutreplik|insändare|signerat|opinion|column|comment|op-ed|editorial)\b/i,
@@ -270,7 +274,7 @@ const TYPE_RULES = [
   ["analysis", /^(analys|nyhetsanalys|analysis|explainer|bakgrund|fördjupning)\b/i, /\/(analys|analysis|nyhetsanalys)(\/|$|-)/i],
   ["review", /^(recension|review|betyg|kritik)\b|\breview\b|★|\d\s*\/\s*5\b/i, /\/(recension|recensioner|reviews?|kritik)(\/|$|-)/i],
   // Topplistor och val där redaktionen eller kritiker rangordnar ("DN väljer", "Årets 15 bästa").
-  ["opinion", LIST_RE, /\/(topplista|basta|best-of|bast)(\/|$|-)/i],
+  ["opinion", { test: isList }, /\/(topplista|basta|best-of|bast)(\/|$|-)/i],
 ];
 
 export function guessType(item) {
@@ -289,7 +293,7 @@ export function textType(item) {
   const ai = item.ai?.type;
   // Topplistor ("DN väljer: årets bästa ...") räknas som åsiktstexter även om
   // AI:n kallade dem nyhet eller övrigt.
-  if ((!ai || ai === "other" || ai === "news") && LIST_RE.test(item.title || "")) return "opinion";
+  if ((!ai || ai === "other" || ai === "news") && isList(item.title)) return "opinion";
   return ai || guessType(item) || null;
 }
 

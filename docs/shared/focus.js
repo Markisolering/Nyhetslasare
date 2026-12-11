@@ -8,13 +8,19 @@ export const FOCUSES = {
     journalist: "kultur- och nöjesjournalist",
     desk: "kultur- och nöjesredaktion",
     audience: "en svensk kultur- och nöjespublik",
-    categories: "Film, TV & streaming, Musik, Scen, Litteratur, Konst, Spel, Kändisar, Media, Kulturpolitik, Dödsfall, Priser, Övrigt",
+    categories: "Film, TV & streaming, Musik, Scen, Litteratur, Konst, Spel, Kändisar, Influencers, Media, Reklam, Kulturpolitik, Dödsfall, Priser, Övrigt",
+    // Extra regler till AI:n, oavsett om profilen är ändrad.
+    guidance: `- Nyheter om mediebranschen, reklambranschen och mediebyråer (personal, ägare, affärer, etableringar) är "relevant" eller "maybe", aldrig "irrelevant", eftersom journalisten bevakar mediefrågor.
+- Influencers och kändisar är nöje, även när nyheten handlar om brott, rättegångar eller pengar.
+- Priser, galor och utmärkelser är nyheter (type "news"), även när rubriken säger "årets bästa".`,
     profile: `Jag är kultur- och nöjesjournalist i Sverige.
 
 Intressant för mig:
 - Kultur och nöje i Sverige: film, tv, serier, musik, scen, litteratur, konst, design, spel, populärkultur, kändisar och medieindustrin.
 - Stora internationella kultur- och nöjesnyheter som svensk publik bryr sig om (Hollywood, streamingtjänster, stora artister, prisgalor, festivaler).
 - Kulturpolitik, finansiering, bransch- och mediefrågor, avlidna kulturprofiler, priser och utmärkelser.
+- Mediebranschen i bred mening: chefsbyten, rekryteringar, ägarförändringar, uppköp, etableringar och nedskärningar hos medieföretag, förlag, mediebyråer och reklambranschen – även när det är affärsnyheter.
+- Influencers, kändisar och kända personer i skandaler, rättsfall och bråk.
 - Svenska namn som syns internationellt.
 
 Ointressant:

@@ -63,7 +63,7 @@ För varje artikel, returnera:
 - reason: en kort motivering på svenska, max 15 ord.
 - wire: true om artikeln ser ut att vara en nyhetsbyråtext (TT, AP, Reuters, AFP, NTB, Ritzau m.fl.) som publicerats i stort sett oförändrad, t.ex. med byrånamnet i ingressen eller med samma formuleringar som en artikel från en annan källa i listan. Annars false.
 
-- type: texttypen.
+- type: texttypen. Bedöm vad texten är, inte vilka ord rubriken innehåller: "GTA VI utsett till årets bästa spel" är en nyhet om ett pris, inte en recension eller topplista.
   "news" = nyhetsartikel som rapporterar vad som har hänt eller ska hända (även korta notiser och pressmeddelandeartiklar).
   "analysis" = analys, nyhetsanalys, bakgrund eller förklarande text där skribenten tolkar och värderar en händelse.
   "opinion" = åsiktstext: krönika, ledare, debattartikel, kommentar, replik, kolumn, signerad text, kulturessä som argumenterar.
@@ -78,7 +78,7 @@ För varje artikel, returnera:
 
 Om nyhetsbyråer: samma byråtext publiceras ofta oförändrad hos många medier. Det betyder INTE att många redaktioner har bevakat händelsen självständigt. Höj alltså inte poängen för att samma text finns hos flera källor. Bedöm nyhetsvärdet i sig. Egna artiklar med egna uppgifter, intervjuer eller vinklar från flera medier är däremot en stark signal.
 
-Var hellre generös med "maybe" än att sortera bort något som kan vara en nyhet. Returnera alla artiklar du fått, med samma id.`;
+${focus.guidance ? `Särskilt för den här bevakningen:\n${focus.guidance}\n\n` : ""}Använd "irrelevant" bara när artikeln tydligt ligger utanför journalistens bevakning. Var hellre generös med "maybe" än att sortera bort något som kan vara en nyhet. Returnera alla artiklar du fått, med samma id.`;
 }
 
 function buildUser(batch, existingStories) {

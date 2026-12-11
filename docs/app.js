@@ -378,7 +378,7 @@ function itemHtml(i, ctx = "feed") {
   const readBtn = ctx === "saved" && i.read
     ? `<button data-act="unread" class="restore-btn" title="Återställ till flödet">Återställ</button>`
     : `<button data-act="${i.read ? "unread" : "read"}" class="icon-act ${i.read ? "on read-on" : ""}" title="${i.read ? "Markera som oläst" : "Läst"}" aria-label="Läst">${ICON_READ}</button>`;
-  return `<article class="card item ${dim ? "dim" : ""} ${i.read ? "read" : ""}" data-id="${i.id}">
+  return `<article class="card item ${dim ? "dim" : ""} ${i.read ? "read" : i.starred ? "saved" : ""}" data-id="${i.id}">
     ${flagsHtml(i.countries)}
     <div class="item-meta head"><strong>${esc(i.sourceName)}</strong> · ${ago(i.published)}${i.read && ctx === "feed" ? ` · <span class="read-note">Läst</span>` : ""}</div>
     <a class="item-title" href="${esc(i.link)}" target="_blank" rel="noopener">${esc(i.title)}</a>

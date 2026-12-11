@@ -247,3 +247,10 @@ html, body { overflow-x: clip; }
 
 /* Sammanfattning som blivit inaktuell */
 .brief-stale { font-size: 13px; padding: 8px 10px; border-radius: 8px; background: var(--card); border: 1px dashed var(--border); }
+
+/* Sparade inlägg tonas gula (lästa gröna har företräde) */
+:root { --saved: #f5c542; }
+.item.saved { background: color-mix(in srgb, var(--saved) 18%, var(--card)); border-color: color-mix(in srgb, var(--saved) 60%, var(--border)); }
+.item.saved.dim { opacity: 1; }
+.item-actions .icon-act.saved-on { color: #8a6500; border-color: var(--saved); background: color-mix(in srgb, var(--saved) 35%, var(--card)); }
+@media (prefers-color-scheme: dark) { .item-actions .icon-act.saved-on { color: var(--saved); } }
