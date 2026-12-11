@@ -211,7 +211,7 @@ async function loadFeed() {
   $("#feed-count").textContent = `${data.total} artiklar` + (data.total > data.items.length ? ` (visar ${data.items.length})` : "");
   $("#feed-list").innerHTML = data.items.length
     ? data.items.map(itemHtml).join("")
-    : `<div class="empty">Inga artiklar här än.<br>Lägg till källor under Källor.</div>`;
+    : `<div class="empty">Inga artiklar här än.<br>Tryck på uppdateringsknappen eller lägg till källor under Källor.</div>`;
 }
 
 $("#feed-list").addEventListener("click", async (e) => {
@@ -253,7 +253,7 @@ async function loadSources() {
     ? sources.map((s) => `<div class="card source ${s.enabled ? "" : "disabled"}" data-id="${s.id}">
         <div>
           <div class="name">${esc(s.name)} <span class="badge region">${s.region === "se" ? "SE" : "INT"}</span> <span class="badge">${s.type.toUpperCase()}</span></div>
-          <div class="muted small">${s.itemCount} artiklar${s.lastFetched ? " · hämtad " + ago(s.lastFetched) + " sedan" : ""}</div>
+          <div class="muted small">${s.itemCount} ${s.itemCount === 1 ? "artikel" : "artiklar"}${s.lastFetched ? " · hämtad " + ago(s.lastFetched) + " sedan" : ""}</div>
           ${s.lastError ? `<div class="error small">Fel: ${esc(s.lastError)}</div>` : ""}
         </div>
         <button data-edit="${s.id}">Ändra</button>
@@ -390,43 +390,78 @@ $("#reclassify-btn").addEventListener("click", async () => {
 });
 
 // ---------- Uppdatera & status ----------
-$("#refresh-btn").addEventListener("click", async () => {
-  const b = $("#refresh-btn");
-  b.classList.add("spin");
+// ---------- Uppdatera & status ----------
+async function startRefresh() {
+  $("#refresh-btn").classList.add("spin");
+  $("#refresh-all-btn").disabled = true;
   try {
+    // I serverläget väntar anropet tills allt är hämtat; i webbläsarläget
+    // startar det en kö i bakgrunden som vi följer via status.
     await api("/api/refresh", { method: "POST" });
-    render();
-    pollStatus();
   } finally {
-    b.classList.remove("spin");
+    pollStatus();
   }
-});
+}
+$("#refresh-btn").addEventListener("click", startRefresh);
+$("#refresh-all-btn").addEventListener("click", startRefresh);
+
+function progressText(p) {
+  if (p.pass === 2 && p.waiting) return `${p.total === 1 ? "1 källa" : p.total + " källor"} misslyckades. Försöker igen om en stund…`;
+  const what = p.pass === 2 ? "Försöker igen" : "Hämtar";
+  return `${what} ${p.index || 1} av ${p.total}${p.current ? ": " + p.current : ""}`;
+}
 
 let pollTimer;
+let lastDone = null;
 async function pollStatus() {
   clearTimeout(pollTimer);
+  let st;
   try {
-    const st = await api("/api/status");
-    const el = $("#ai-status");
-    if (!st.ai.configured) el.textContent = "AI av – lägg in nyckel";
-    else if (st.ai.running) el.textContent = `🤖 sorterar… (${st.ai.pending} kvar)`;
-    else if (st.ai.lastError) el.textContent = "⚠️ AI-fel";
-    else el.textContent = st.ai.pending ? `🤖 ${st.ai.pending} väntar` : "🤖 klar";
-    el.title = st.ai.lastError || "";
-    if (st.ai.running) {
-      pollTimer = setTimeout(async () => {
-        await pollStatus();
-        if (state.tab === "feed") loadFeed();
-      }, 4000);
+    st = await api("/api/status");
+  } catch {
+    return;
+  }
+  const busy = st.refreshing;
+  $("#refresh-btn").classList.toggle("spin", busy);
+  $("#refresh-all-btn").disabled = busy;
+  $("#refresh-all-btn").textContent = busy ? "Uppdaterar…" : "Uppdatera alla";
+
+  const box = $("#refresh-progress");
+  box.classList.toggle("hidden", !st.progress);
+  if (st.progress) {
+    $(".progress-text", box).textContent = progressText(st.progress);
+    const pct = st.progress.waiting ? 0 : (st.progress.done / Math.max(1, st.progress.total)) * 100;
+    $(".progress-bar div", box).style.width = pct + "%";
+  }
+
+  const el = $("#ai-status");
+  if (st.progress) el.textContent = st.progress.waiting ? "Väntar…" : `Hämtar ${st.progress.done}/${st.progress.total}`;
+  else if (busy) el.textContent = "Hämtar…";
+  else if (!st.ai.configured) el.textContent = "AI av – lägg in nyckel";
+  else if (st.ai.running) el.textContent = `Sorterar… (${st.ai.pending} kvar)`;
+  else if (st.ai.lastError) el.textContent = "AI-fel";
+  else el.textContent = st.ai.pending ? `${st.ai.pending} väntar på AI` : "AI klar";
+  el.title = st.ai.lastError || "";
+
+  // Visa nya artiklar och källstatus allteftersom de kommer in.
+  const done = `${st.progress?.pass}-${st.progress?.done}-${st.items}-${st.ai.pending}`;
+  if (done !== lastDone) {
+    if (lastDone !== null) {
+      if (state.tab === "feed") loadFeed();
+      if (state.tab === "sources") loadSources();
     }
-  } catch {}
+    lastDone = done;
+  }
+
+  if (busy || st.ai.running) pollTimer = setTimeout(pollStatus, 2000);
 }
 
 async function start() {
   $("#app").classList.remove("hidden");
   render();
   pollStatus();
-  setInterval(() => { if (state.tab === "feed" && document.visibilityState === "visible") loadFeed(); pollStatus(); }, 120000);
+  setInterval(pollStatus, 30000);
+  setInterval(() => { if (state.tab === "feed" && document.visibilityState === "visible") loadFeed(); }, 120000);
 }
 
 (async () => {

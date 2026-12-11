@@ -77,16 +77,24 @@ function describeError(err) {
 
 // Hämtar och tolkar en källa. Provar varje väg tills en ger artiklar, och kommer
 // ihåg vilken som fungerade så att den provas först nästa gång.
+// Gratistjänster som nyss svarat "för många anrop" får vila en stund.
+const cooldown = {};
+
 async function fetchVia(source, parse, headers = {}) {
   const methods = [customMethod(), ...METHODS].filter((m) => m && !(m.rssOnly && source.type === "json"));
   methods.sort((a, b) => (b.id === source.via) - (a.id === source.via));
   const errors = [];
   for (const m of methods) {
+    if ((cooldown[m.id] || 0) > Date.now()) {
+      errors.push(`${m.id}: vilar (för många anrop)`);
+      continue;
+    }
     try {
       const res = await fetch(m.url(source.url), {
         headers: m.id === "direkt" || m.id === "egen proxy" ? headers : {},
         signal: AbortSignal.timeout(15000),
       });
+      if (res.status === 429 || res.status === 503) cooldown[m.id] = Date.now() + 3 * 60e3;
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       let items;
       if (m.kind === "rss2json") {
@@ -190,24 +198,52 @@ const ai = createClassifier({
   clientOptions: { dangerouslyAllowBrowser: true, ...(baseURL ? { baseURL } : {}) },
 });
 
+// Källorna hämtas en i taget med en kort paus emellan, så att gratistjänsterna
+// inte överbelastas. De som misslyckas provas igen efter en längre paus.
+const PAUSE_MS = 1500;
+const RETRY_PAUSE_MS = 20000;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
 let refreshing = false;
-async function refreshAll() {
-  if (refreshing) return 0;
+let progress = null; // { total, done, current, failed, pass }
+
+function refreshAll() {
+  if (refreshing) return false;
   refreshing = true;
-  try {
-    // Högst tre källor åt gången, för att inte överbelasta gratisproxyerna.
-    const queue = db.sources.filter((s) => s.enabled);
-    const results = [];
-    await Promise.all([0, 1, 2].map(async () => {
-      while (queue.length) results.push(await refreshSource(queue.shift()));
-    }));
-    core.prune(db);
-    db.lastRefresh = new Date().toISOString();
+  runRefresh().finally(() => {
+    refreshing = false;
+    progress = null;
+  });
+  return true;
+}
+
+async function runQueue(sources, pass) {
+  progress = { total: sources.length, done: 0, current: null, failed: 0, pass };
+  for (const [k, source] of sources.entries()) {
+    if (k > 0) await sleep(PAUSE_MS);
+    progress.current = source.name;
+    progress.index = k + 1;
+    await refreshSource(source);
+    if (source.lastError) progress.failed++;
+    progress.done++;
+    save();
+  }
+}
+
+async function runRefresh() {
+  await runQueue(db.sources.filter((s) => s.enabled), 1);
+  core.prune(db);
+  db.lastRefresh = new Date().toISOString();
+  save();
+  ai.classifyPending();
+
+  const failed = db.sources.filter((s) => s.enabled && s.lastError);
+  if (failed.length) {
+    progress = { total: failed.length, done: 0, current: null, failed: 0, pass: 2, waiting: true };
+    await sleep(RETRY_PAUSE_MS);
+    await runQueue(failed, 2);
     save();
     ai.classifyPending();
-    return results.reduce((a, b) => a + b, 0);
-  } finally {
-    refreshing = false;
   }
 }
 
@@ -249,7 +285,7 @@ const routes = [
     core.deleteSource(db, m[1]);
     return withSave({ ok: true });
   }],
-  ["POST", /^\/api\/refresh$/, async () => ({ ok: true, added: await refreshAll() })],
+  ["POST", /^\/api\/refresh$/, () => ({ ok: true, started: refreshAll(), background: true })],
   ["POST", /^\/api\/reclassify$/, () => {
     for (const i of db.items) i.ai = null;
     save();
@@ -259,6 +295,7 @@ const routes = [
   ["GET", /^\/api\/status$/, () => ({
     ai: { ...ai.status, configured: ai.isConfigured(), pending: db.items.filter((i) => !i.ai).length },
     refreshing,
+    progress,
     items: db.items.length,
     sources: db.sources.length,
   })],

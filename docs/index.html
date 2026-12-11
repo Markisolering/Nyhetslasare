@@ -27,7 +27,7 @@
       <h1 id="view-title">Flöde</h1>
       <div class="topbar-actions">
         <span id="ai-status" class="ai-status" title="AI-status"></span>
-        <button id="refresh-btn" class="icon-btn" aria-label="Uppdatera">⟳</button>
+        <button id="refresh-btn" class="icon-btn" aria-label="Uppdatera"><span>⟳</span></button>
       </div>
     </header>
 
@@ -55,7 +55,14 @@
 
       <!-- KÄLLOR -->
       <section id="tab-sources" class="tab hidden">
-        <button id="add-source-btn" class="primary block">+ Lägg till källa</button>
+        <div class="btn-pair">
+          <button id="refresh-all-btn" class="primary">Uppdatera alla</button>
+          <button id="add-source-btn">+ Lägg till källa</button>
+        </div>
+        <div id="refresh-progress" class="card progress hidden">
+          <div class="progress-text"></div>
+          <div class="progress-bar"><div></div></div>
+        </div>
         <div id="sources-list" class="list"></div>
         <details class="card suggestions">
           <summary>Förslag på källor</summary>
