@@ -409,13 +409,38 @@ export function briefContext(db, id) {
 // Hämtar sparad sammanfattning eller ber AI:n skriva en ny.
 // sourceCount sparas, så att appen kan se när fler medier har rapporterat
 // sedan sammanfattningen skrevs.
+// Pågående sammanfattningar, så att samma nyhet inte sammanfattas två gånger
+// samtidigt (t.ex. i bakgrunden efter Spara och när man trycker Sammanfatta).
+const briefsInFlight = new Map();
+export const briefsRunning = () => briefsInFlight.size;
+
 export async function getBrief(db, id, generateBrief, refresh = false) {
   const { item, related } = briefContext(db, id);
   if (item.brief && !refresh) return item.brief;
-  const brief = await generateBrief({ ...db.settings, profile: profileFor(db.settings) }, item, related);
-  brief.sourceCount = Math.max(1, new Set(related.map((r) => r.sourceName)).size);
-  item.brief = brief;
-  return item.brief;
+  if (briefsInFlight.has(id)) return briefsInFlight.get(id);
+  const job = (async () => {
+    const brief = await generateBrief({ ...db.settings, profile: profileFor(db.settings) }, item, related);
+    brief.sourceCount = Math.max(1, new Set(related.map((r) => r.sourceName)).size);
+    item.brief = brief;
+    return brief;
+  })();
+  briefsInFlight.set(id, job);
+  try {
+    return await job;
+  } finally {
+    briefsInFlight.delete(id);
+  }
+}
+
+// När en artikel sparas sammanfattas den direkt i bakgrunden, så att
+// sammanfattningen är klar när man vill läsa. Fel ignoreras: knappen
+// Sammanfatta fungerar som vanligt efteråt.
+export function briefInBackground(db, id, generateBrief, save) {
+  const item = db.items.find((i) => i.id === id);
+  if (!item || !item.starred || item.brief || !db.settings.apiKey && !generateBrief.keyFromEnv) return;
+  getBrief(db, id, generateBrief)
+    .then(() => save())
+    .catch((err) => console.error("[sammanfatta i bakgrunden]", err.message || err));
 }
 
 export function queryStories(db) {

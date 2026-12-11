@@ -247,10 +247,11 @@ function briefHtml(id, ctx = "feed") {
 function briefButton(id, ctx = "feed") {
   if (isDesktop()) {
     const shown = panel && panel.id === id && panel.ctx === ctx;
-    return `<button data-act="brief" class="brief-btn ${shown ? "on" : ""}">${shown ? "Visas till höger" : "Sammanfatta"}</button>`;
+    return `<button data-act="brief" class="brief-btn ${shown ? "on" : ""}">${shown ? "Visas till höger" : briefs.has(id) ? "Visa sammanfattning" : "Sammanfatta"}</button>`;
   }
   const open = briefOpen.has(ctx + ":" + id);
-  return `<button data-act="brief" class="brief-btn ${open ? "on" : ""}">${open ? "Dölj sammanfattning" : "Sammanfatta"}</button>`;
+  const label = open ? "Dölj sammanfattning" : briefs.has(id) ? "Visa sammanfattning" : "Sammanfatta";
+  return `<button data-act="brief" class="brief-btn ${open ? "on" : ""} ${briefs.has(id) && !open ? "ready" : ""}">${label}</button>`;
 }
 
 // ---------- Sidopanel (datorvyn) ----------
@@ -433,6 +434,7 @@ function itemClicks(listEl, ctx, rerender, reload) {
     }
     if (act === "star") {
       await api(`/api/items/${id}/star`, { method: "POST" });
+      pollStatus(); // följ sammanfattningen som startar i bakgrunden
     } else if (act === "read" || act === "unread") {
       await api(`/api/items/${id}/read`, { method: "POST", body: { read: act === "read" } });
       // Läst-markerade ligger kvar en stund i flödet och försvinner sedan.
@@ -873,17 +875,18 @@ async function pollStatus() {
   el.title = st.ai.lastError || "";
 
   // Visa nya artiklar och källstatus allteftersom de kommer in.
-  const done = `${st.progress?.pass}-${st.progress?.done}-${st.items}-${st.ai.pending}`;
+  const done = `${st.progress?.pass}-${st.progress?.done}-${st.items}-${st.ai.pending}-${st.briefsRunning}`;
   if (done !== lastDone) {
     if (lastDone !== null) {
       if (state.tab === "feed") loadFeed();
+      if (state.tab === "saved") loadSaved();
       if (state.tab === "sources") loadSources();
     }
     lastDone = done;
   }
 
   if (state.tab === "settings") loadUsage();
-  if (busy || st.ai.running) pollTimer = setTimeout(pollStatus, 2000);
+  if (busy || st.ai.running || st.briefsRunning) pollTimer = setTimeout(pollStatus, 2000);
 }
 
 async function start() {

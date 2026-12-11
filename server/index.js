@@ -74,6 +74,7 @@ app.post("/api/items/:id/read", handle((req) => {
 }));
 app.post("/api/items/:id/star", handle((req) => {
   const r = core.toggleStar(db, req.params.id);
+  if (r.starred) core.briefInBackground(db, req.params.id, ai.generateBrief, store.save);
   store.save();
   return r;
 }));
@@ -134,6 +135,7 @@ app.post("/api/reclassify", handle(() => {
 }));
 app.get("/api/status", handle(() => ({
   ai: { ...ai.status, configured: ai.isConfigured(), pending: core.focusItems(db).filter((i) => !i.ai).length },
+  briefsRunning: core.briefsRunning(),
   refreshing,
   items: db.items.length,
   sources: db.sources.length,

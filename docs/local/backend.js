@@ -321,7 +321,11 @@ const routes = [
   ["POST", /^\/api\/items\/([^/]+)\/feedback$/, (m, q, b) => withSave(core.setFeedback(db, m[1], b?.vote))],
   ["POST", /^\/api\/items\/([^/]+)\/brief$/, async (m, q, b) =>
     withSave(await core.getBrief(db, m[1], briefer.generateBrief, Boolean(b?.refresh)))],
-  ["POST", /^\/api\/items\/([^/]+)\/star$/, (m) => withSave(core.toggleStar(db, m[1]))],
+  ["POST", /^\/api\/items\/([^/]+)\/star$/, (m) => {
+    const r = core.toggleStar(db, m[1]);
+    if (r.starred) core.briefInBackground(db, m[1], briefer.generateBrief, save);
+    return withSave(r);
+  }],
   ["POST", /^\/api\/items\/([^/]+)\/read$/, (m, q, b) => withSave(core.setRead(db, m[1], b?.read !== false))],
   ["GET", /^\/api\/sources$/, () => core.focusSources(db).map((s) => core.publicSource(db, s))],
   ["GET", /^\/api\/suggestions$/, () => SUGGESTIONS_BY_FOCUS[db.settings.focus] || SUGGESTIONS_BY_FOCUS.kultur],
@@ -358,6 +362,7 @@ const routes = [
   }],
   ["GET", /^\/api\/status$/, () => ({
     ai: { ...ai.status, configured: ai.isConfigured(), pending: core.focusItems(db).filter((i) => !i.ai).length },
+    briefsRunning: core.briefsRunning(),
     refreshing,
     progress,
     items: db.items.length,

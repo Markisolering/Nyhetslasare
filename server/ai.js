@@ -19,8 +19,12 @@ export const { status, classifyPending, isConfigured } = createClassifier({
   onUsage,
 });
 
-export const { generateBrief } = createBriefer({
+const briefer = createBriefer({
   Anthropic,
   getApiKey: () => process.env.ANTHROPIC_API_KEY || store.get().settings.apiKey,
   onUsage,
 });
+
+export const generateBrief = briefer.generateBrief;
+// Nyckeln kan ligga i miljövariabeln i stället för i inställningarna.
+generateBrief.keyFromEnv = Boolean(process.env.ANTHROPIC_API_KEY);

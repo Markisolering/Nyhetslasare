@@ -260,3 +260,4 @@ html, body { overflow-x: clip; }
 @media (prefers-color-scheme: dark) { .warn { color: #f0b54a; } }
 .err-details summary { cursor: pointer; text-decoration: underline; display: inline; }
 .err-details[open] { color: var(--muted); }
+.item-actions .brief-btn.ready { border-color: var(--accent2); }
