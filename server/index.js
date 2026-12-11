@@ -6,7 +6,7 @@ import * as fetcher from "./fetcher.js";
 import * as ai from "./ai.js";
 import * as core from "../docs/shared/core.js";
 import * as usage from "../docs/shared/usage.js";
-import { SUGGESTION_GROUPS } from "../docs/shared/suggestions.js";
+import { SUGGESTIONS_BY_FOCUS } from "../docs/shared/suggestions.js";
 
 const PORT = process.env.PORT || 3000;
 const APP_PASSWORD = process.env.APP_PASSWORD || "";
@@ -67,6 +67,11 @@ app.post("/api/items/:id/brief", handle(async (req) => {
   store.save();
   return brief;
 }));
+app.post("/api/items/:id/read", handle((req) => {
+  const r = core.setRead(db, req.params.id, req.body?.read !== false);
+  store.save();
+  return r;
+}));
 app.post("/api/items/:id/star", handle((req) => {
   const r = core.toggleStar(db, req.params.id);
   store.save();
@@ -74,8 +79,8 @@ app.post("/api/items/:id/star", handle((req) => {
 }));
 
 // ---------- Källor ----------
-app.get("/api/sources", handle(() => db.sources.map((s) => core.publicSource(db, s))));
-app.get("/api/suggestions", handle(() => SUGGESTION_GROUPS));
+app.get("/api/sources", handle(() => core.focusSources(db).map((s) => core.publicSource(db, s))));
+app.get("/api/suggestions", handle(() => SUGGESTIONS_BY_FOCUS[db.settings.focus] || SUGGESTIONS_BY_FOCUS.kultur));
 app.post("/api/sources/bulk", handle((req) => {
   const added = core.addSources(db, req.body?.sources);
   store.save();
@@ -87,7 +92,7 @@ app.post("/api/sources/test", handle(async (req) => {
   return { ok: true, count: items.length, sample: items.slice(0, 5) };
 }));
 app.post("/api/sources", handle(async (req) => {
-  const s = core.cleanSource(req.body, { id: core.newId(), type: "rss", region: "se", enabled: true });
+  const s = core.cleanSource(req.body, core.newSourceDefaults(db));
   core.validateSource(s);
   db.sources.push(s);
   await fetcher.refreshSource(s);
@@ -122,13 +127,13 @@ async function refreshAndClassify() {
 
 app.post("/api/refresh", handle(async () => ({ ok: true, added: await refreshAndClassify() })));
 app.post("/api/reclassify", handle(() => {
-  for (const i of db.items) i.ai = null;
+  for (const i of core.focusItems(db)) i.ai = null;
   store.save();
   ai.classifyPending();
   return { ok: true };
 }));
 app.get("/api/status", handle(() => ({
-  ai: { ...ai.status, configured: ai.isConfigured(), pending: db.items.filter((i) => !i.ai).length },
+  ai: { ...ai.status, configured: ai.isConfigured(), pending: core.focusItems(db).filter((i) => !i.ai).length },
   refreshing,
   items: db.items.length,
   sources: db.sources.length,
@@ -147,7 +152,13 @@ app.get("/api/settings", handle(() =>
   core.publicSettings(db, { mode: "server", apiKeyFromEnv: Boolean(process.env.ANTHROPIC_API_KEY) }),
 ));
 app.put("/api/settings", handle((req) => {
+  const before = db.settings.focus;
   core.updateSettings(db, req.body);
+  const focusChanged = db.settings.focus !== before;
+  if (focusChanged) {
+    core.ensureFocusSources(db);
+    refreshAndClassify();
+  }
   store.save();
   scheduleRefresh();
   ai.classifyPending();

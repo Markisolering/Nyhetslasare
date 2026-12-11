@@ -24,7 +24,10 @@
 
   <div id="app" class="hidden">
     <header class="topbar">
-      <h1 id="view-title">Flöde</h1>
+      <div class="title-wrap">
+        <h1 id="view-title">Flöde</h1>
+        <span id="focus-label" class="focus-label"></span>
+      </div>
       <div class="topbar-actions">
         <span id="ai-status" class="ai-status" title="AI-status"></span>
         <button id="refresh-btn" class="icon-btn" aria-label="Uppdatera"><span>⟳</span></button>
@@ -58,6 +61,16 @@
         <div id="stories-list" class="list"></div>
       </section>
 
+      <!-- SPARAT -->
+      <section id="tab-saved" class="tab hidden">
+        <div class="segmented two" id="saved-choice" role="radiogroup" aria-label="Sparat eller läst">
+          <label><input type="radio" name="savedView" value="starred" checked><span>Sparat</span></label>
+          <label><input type="radio" name="savedView" value="read"><span>Läst</span></label>
+        </div>
+        <p id="saved-hint" class="muted small"></p>
+        <div id="saved-list" class="list"></div>
+      </section>
+
       <!-- KÄLLOR -->
       <section id="tab-sources" class="tab hidden">
         <div class="btn-pair">
@@ -78,6 +91,11 @@
 
       <!-- INSTÄLLNINGAR -->
       <section id="tab-settings" class="tab hidden">
+        <div class="card form">
+          <h2>Bevakning</h2>
+          <div class="segmented" id="focus-choice" role="radiogroup" aria-label="Bevakning"></div>
+          <p class="muted small">Varje område har egna källor, en egen profil för AI:n och egna kategorier. Bara valt område hämtas och sorteras. Första gången du väljer ett område läggs några standardkällor in.</p>
+        </div>
         <form id="settings-form" class="card form">
           <h2>AI-sortering</h2>
           <label class="switch-row"><input type="checkbox" id="s-aiEnabled"> Sortera flödet med AI</label>
@@ -93,7 +111,7 @@
               <option value="high">Hög</option>
             </select>
           </label>
-          <label>Din profil – vad är intressant och vad är ointressant?
+          <label><span>Din profil för <span id="s-profile-focus"></span> – vad är intressant och vad är ointressant?</span>
             <textarea id="s-profile" rows="14"></textarea>
           </label>
           <p class="muted small">AI:n lär sig också av dina 👍/👎 i flödet.</p>
@@ -155,6 +173,7 @@
     <nav class="tabbar">
       <button data-tab="feed" class="active">Flöde</button>
       <button data-tab="stories">Stort nu</button>
+      <button data-tab="saved">Sparat</button>
       <button data-tab="sources">Källor</button>
       <button data-tab="settings">Inställningar</button>
     </nav>

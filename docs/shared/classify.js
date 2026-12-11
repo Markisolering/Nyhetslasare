@@ -1,5 +1,6 @@
 // AI-sortering av flödet med Claude. Delas av server- och webbläsarversionen:
 // SDK-klassen, lagringen och nyckeln skickas in utifrån.
+import { focusOf, itemFocus, profileFor } from "./focus.js";
 // Varje artikel får ett omdöme (relevant / kanske / ointressant), en poäng,
 // en kategori, en kort motivering och en "story"-etikett som används för att
 // se när flera medier rapporterar om samma sak.
@@ -23,8 +24,9 @@ const OUTPUT_SCHEMA = {
           reason: { type: "string" },
           wire: { type: "boolean" },
           type: { type: "string", enum: ["news", "analysis", "opinion", "review", "feature", "other"] },
+          countries: { type: "array", items: { type: "string" } },
         },
-        required: ["id", "verdict", "score", "category", "story", "reason", "wire", "type"],
+        required: ["id", "verdict", "score", "category", "story", "reason", "wire", "type", "countries"],
         additionalProperties: false,
       },
     },
@@ -33,14 +35,16 @@ const OUTPUT_SCHEMA = {
   additionalProperties: false,
 };
 
-function buildSystem(settings, feedback) {
+function buildSystem(settings, allFeedback) {
+  const focus = focusOf(settings.focus);
+  const feedback = allFeedback.filter((f) => itemFocus(f) === (settings.focus || "kultur"));
   const liked = feedback.filter((f) => f.vote === "up").slice(-15);
   const disliked = feedback.filter((f) => f.vote === "down").slice(-15);
   const fmt = (arr) => arr.map((f) => `- [${f.sourceName}] ${f.title}`).join("\n") || "(inga än)";
-  return `Du sorterar ett nyhetsflöde åt en journalist. Bedöm varje artikel utifrån journalistens profil nedan.
+  return `Du sorterar ett nyhetsflöde åt en ${focus.journalist}. Bedöm varje artikel utifrån journalistens profil nedan.
 
 <profil>
-${settings.profile}
+${profileFor(settings)}
 </profil>
 
 <exempel_som_journalisten_gillat>
@@ -54,7 +58,7 @@ ${fmt(disliked)}
 För varje artikel, returnera:
 - verdict: "relevant" (journalisten bör se den), "maybe" (gränsfall), eller "irrelevant" (kan sorteras bort).
 - score: 0–100, hur intressant och nyhetsviktig den är för journalisten.
-- category: en kort kategori på svenska, t.ex. Film, TV & streaming, Musik, Scen, Litteratur, Konst, Spel, Kändisar, Media, Kulturpolitik, Dödsfall, Priser, Övrigt.
+- category: en kort kategori på svenska. Använd helst någon av: ${focus.categories}.
 - story: en kort etikett på svenska (3–7 ord) som beskriver den konkreta nyhetshändelsen, så att artiklar från olika medier om SAMMA händelse får EXAKT samma etikett. Återanvänd ordagrant en etikett från listan över befintliga etiketter om artikeln handlar om samma händelse. Hitta annars på en ny, saklig etikett (t.ex. "Avicii-museet stänger", "Oscarsnomineringarna 2027").
 - reason: en kort motivering på svenska, max 15 ord.
 - wire: true om artikeln ser ut att vara en nyhetsbyråtext (TT, AP, Reuters, AFP, NTB, Ritzau m.fl.) som publicerats i stort sett oförändrad, t.ex. med byrånamnet i ingressen eller med samma formuleringar som en artikel från en annan källa i listan. Annars false.
@@ -65,9 +69,12 @@ För varje artikel, returnera:
   "opinion" = åsiktstext: krönika, ledare, debattartikel, kommentar, replik, kolumn, signerad text, kulturessä som argumenterar.
   "review" = recension eller kritik av ett verk, en föreställning eller ett album.
   "feature" = reportage, porträtt eller intervju utan tydlig nyhet.
-  "other" = annat, t.ex. listor, tävlingar, guider, quiz.
-  Ledtrådar: ord som "Krönika", "Ledare", "Debatt", "Analys", "Recension", "Review" eller "Opinion" i rubrik eller ingress, betyg (★, 4/5), jag-form med värderingar.
+  "other" = annat, t.ex. tävlingar, guider, quiz, servicetexter.
+  Topplistor och rankningar där redaktionen eller kritiker väljer ut och värderar (t.ex. "DN väljer: årets 15 bästa filmer", "Årets bästa album", "Topp 10", "The 25 best ...") räknas som "opinion", eftersom de bygger på skribentens omdöme.
+  Ledtrådar: ord som "Krönika", "Ledare", "Debatt", "Analys", "Recension", "Review", "Opinion", "väljer" eller "bästa" i rubrik eller ingress, betyg (★, 4/5), jag-form med värderingar.
   Bedöm verdict utifrån ämnet, inte texttypen – texttypen filtreras separat.
+
+- countries: det eller de länder nyheten huvudsakligen gäller, som ISO 3166-1 alfa-2-koder med versaler (t.ex. ["SE"], ["US", "GB"]). Högst två, det viktigaste först. Ange två bara när nyheten tydligt gäller minst två länder. Tom lista om inget land går att avgöra.
 
 Om nyhetsbyråer: samma byråtext publiceras ofta oförändrad hos många medier. Det betyder INTE att många redaktioner har bevakat händelsen självständigt. Höj alltså inte poängen för att samma text finns hos flera källor. Bedöm nyhetsvärdet i sig. Egna artiklar med egna uppgifter, intervjuer eller vinklar från flera medier är däremot en stark signal.
 
@@ -159,8 +166,9 @@ export function createClassifier({ Anthropic, getDb, save, getApiKey, clientOpti
     let done = 0;
     try {
       const client = new Anthropic({ apiKey: apiKey(), ...clientOptions });
+      const focus = settings.focus || "kultur";
       const pending = db.items
-        .filter((i) => !i.ai)
+        .filter((i) => !i.ai && itemFocus(i) === focus)
         .sort((a, b) => new Date(b.published) - new Date(a.published))
         .slice(0, MAX_PER_RUN);
       for (let k = 0; k < pending.length; k += BATCH_SIZE) {
@@ -178,6 +186,7 @@ export function createClassifier({ Anthropic, getDb, save, getApiKey, clientOpti
             reason: r.reason,
             wire: Boolean(r.wire),
             type: r.type,
+            countries: (r.countries || []).map((c) => String(c).toUpperCase()).filter((c) => /^[A-Z]{2}$/.test(c)).slice(0, 2),
             model: settings.model,
             at: new Date().toISOString(),
           };
@@ -203,7 +212,7 @@ export function createClassifier({ Anthropic, getDb, save, getApiKey, clientOpti
       status.lastClassified = done;
     }
     // Artiklar som kom in medan vi körde tas i en ny omgång.
-    if (!status.lastError && done > 0 && db.items.some((i) => !i.ai)) {
+    if (!status.lastError && done > 0 && db.items.some((i) => !i.ai && itemFocus(i) === (settings.focus || "kultur"))) {
       setTimeout(classifyPending, 1000);
     }
     return done;

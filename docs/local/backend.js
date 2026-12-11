@@ -7,7 +7,7 @@ import * as core from "../shared/core.js";
 import { createClassifier } from "../shared/classify.js";
 import { createBriefer } from "../shared/brief.js";
 import * as usage from "../shared/usage.js";
-import { SEED_SOURCES, SUGGESTION_GROUPS } from "../shared/suggestions.js";
+import { seedSources, SUGGESTIONS_BY_FOCUS } from "../shared/suggestions.js";
 
 const KEY = "nyhetslasare-db-v1";
 
@@ -34,7 +34,8 @@ function load() {
   } catch {}
   const fresh = {
     settings: { ...core.DEFAULT_SETTINGS },
-    sources: SEED_SOURCES.map((s) => ({ ...s, id: core.newId(), type: "rss", enabled: true })),
+    sources: seedSources("kultur").map((s) => ({ ...s, id: core.newId(), type: "rss", enabled: true, focus: "kultur" })),
+    seededFocuses: ["kultur"],
     items: [],
     feedback: [],
     lastRefresh: null,
@@ -225,8 +226,16 @@ let queue = []; // källor som väntar i pågående omgång
 
 // Startar en uppdatering i bakgrunden. Pågår redan en, ställs källor som inte
 // redan står i kön sist i den (t.ex. nyss tillagda).
-function refreshAll() {
-  const wanted = db.sources.filter((s) => s.enabled);
+// onlyStale: hämta bara källor som inte hämtats inom uppdateringsintervallet
+// (används när appen öppnas, så att en omladdning inte hämtar allt igen).
+function refreshAll(onlyStale = false) {
+  const maxAge = db.settings.refreshMinutes * 60e3;
+  const wanted = core.focusSources(db).filter((s) =>
+    s.enabled && (!onlyStale || !s.lastFetched || Date.now() - new Date(s.lastFetched).getTime() > maxAge));
+  if (!wanted.length) {
+    ai.classifyPending();
+    return false;
+  }
   if (refreshing) {
     const queued = new Set(queue.map((s) => s.id));
     const fresh = wanted.filter((s) => !queued.has(s.id) && !s.lastFetched);
@@ -269,7 +278,7 @@ async function runRefresh(sources) {
   save();
   ai.classifyPending();
 
-  const failed = db.sources.filter((s) => s.enabled && s.lastError);
+  const failed = sources.filter((s) => s.enabled && s.lastError && db.sources.includes(s));
   if (failed.length) {
     progress = { total: failed.length, done: 0, current: null, failed: 0, pass: 2, waiting: true };
     await sleep(RETRY_PAUSE_MS);
@@ -286,9 +295,7 @@ function schedule() {
   timer = setInterval(refreshAll, db.settings.refreshMinutes * 60e3);
 }
 schedule();
-const last = db.lastRefresh ? new Date(db.lastRefresh).getTime() : 0;
-if (Date.now() - last > 5 * 60e3) refreshAll();
-else ai.classifyPending();
+refreshAll(true);
 
 // ---------- "API" med samma adresser som serverversionen ----------
 const routes = [
@@ -299,8 +306,9 @@ const routes = [
   ["POST", /^\/api\/items\/([^/]+)\/brief$/, async (m, q, b) =>
     withSave(await core.getBrief(db, m[1], briefer.generateBrief, Boolean(b?.refresh)))],
   ["POST", /^\/api\/items\/([^/]+)\/star$/, (m) => withSave(core.toggleStar(db, m[1]))],
-  ["GET", /^\/api\/sources$/, () => db.sources.map((s) => core.publicSource(db, s))],
-  ["GET", /^\/api\/suggestions$/, () => SUGGESTION_GROUPS],
+  ["POST", /^\/api\/items\/([^/]+)\/read$/, (m, q, b) => withSave(core.setRead(db, m[1], b?.read !== false))],
+  ["GET", /^\/api\/sources$/, () => core.focusSources(db).map((s) => core.publicSource(db, s))],
+  ["GET", /^\/api\/suggestions$/, () => SUGGESTIONS_BY_FOCUS[db.settings.focus] || SUGGESTIONS_BY_FOCUS.kultur],
   ["POST", /^\/api\/sources\/bulk$/, (m, q, b) => {
     const added = core.addSources(db, b?.sources);
     save();
@@ -312,7 +320,7 @@ const routes = [
     return { ok: true, count: items.length, sample: items.slice(0, 5) };
   }],
   ["POST", /^\/api\/sources$/, async (m, q, b) => {
-    const s = core.cleanSource(b, { id: core.newId(), type: "rss", region: "se", enabled: true });
+    const s = core.cleanSource(b, core.newSourceDefaults(db));
     core.validateSource(s);
     db.sources.push(s);
     await refreshSource(s);
@@ -327,13 +335,13 @@ const routes = [
   }],
   ["POST", /^\/api\/refresh$/, () => ({ ok: true, started: refreshAll(), background: true })],
   ["POST", /^\/api\/reclassify$/, () => {
-    for (const i of db.items) i.ai = null;
+    for (const i of core.focusItems(db)) i.ai = null;
     save();
     ai.classifyPending();
     return { ok: true };
   }],
   ["GET", /^\/api\/status$/, () => ({
-    ai: { ...ai.status, configured: ai.isConfigured(), pending: db.items.filter((i) => !i.ai).length },
+    ai: { ...ai.status, configured: ai.isConfigured(), pending: core.focusItems(db).filter((i) => !i.ai).length },
     refreshing,
     progress,
     items: db.items.length,
@@ -341,11 +349,15 @@ const routes = [
   })],
   ["GET", /^\/api\/settings$/, () => core.publicSettings(db, { mode: "local", apiKeyFromEnv: false })],
   ["PUT", /^\/api\/settings$/, (m, q, b) => {
+    const before = db.settings.focus;
     core.updateSettings(db, b);
+    const focusChanged = db.settings.focus !== before;
+    if (focusChanged) core.ensureFocusSources(db);
     save();
     schedule();
-    ai.classifyPending();
-    return { ok: true };
+    if (focusChanged) refreshAll(true);
+    else ai.classifyPending();
+    return { ok: true, focusChanged };
   }],
   ["GET", /^\/api\/usage$/, () => usage.usageSummary(db, db.settings.sekPerUsd)],
   ["POST", /^\/api\/usage\/reset$/, () => {

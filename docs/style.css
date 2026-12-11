@@ -15,7 +15,7 @@
 @media (prefers-color-scheme: light) {
   :root {
     --bg: #f4f4f6; --card: #fff; --card2: #eef0f3; --text: #1b1d21;
-    --muted: #6b7280; --border: #e2e4e8; color-scheme: light;
+    --muted: #6b7280; --border: #e2e4e8; --good: #1f9d63; color-scheme: light;
   }
 }
 * { box-sizing: border-box; }
@@ -121,10 +121,11 @@ dialog { width: min(560px, 94vw); max-height: 90vh; background: var(--card); col
   border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
 dialog::backdrop { background: rgba(0,0,0,.5); }
 
-.tabbar { position: fixed; bottom: 0; left: 0; right: 0; display: grid; grid-template-columns: repeat(4, 1fr);
+.tabbar { position: fixed; bottom: 0; left: 0; right: 0; display: flex; justify-content: space-evenly;
   background: var(--card); border-top: 1px solid var(--border); padding-bottom: env(safe-area-inset-bottom); z-index: 5; }
 .tabbar button { border: 0; border-radius: 0; background: transparent; display: flex; align-items: center;
-  justify-content: center; height: 56px; padding: 0 4px; font-size: 14px; font-weight: 500; color: var(--muted); }
+  justify-content: center; height: 56px; padding: 0 6px; font-size: clamp(12px, 3.5vw, 15px); font-weight: 500;
+  color: var(--muted); white-space: nowrap; flex: 0 1 auto; min-width: 0; }
 .tabbar button.active { color: var(--accent); font-weight: 650; }
 .empty { text-align: center; color: var(--muted); padding: 30px 10px; }
 
@@ -158,9 +159,9 @@ body:not([data-mode="local"]) .local-only { display: none; }
 .story .item-actions { margin-top: 10px; justify-content: flex-start; }
 .brief { margin-top: 4px; padding: 12px 14px; border-radius: 10px; background: var(--card2); display: grid; gap: 8px; font-size: 15px; }
 .brief p { margin: 0; }
-.brief-ingress { line-height: 1.45; }
+.brief-ingress { line-height: 1.45; font-weight: 650; }
 .brief-ingress p { margin: 0 0 6px; }
-.brief-ingress p:first-child { font-weight: 650; }
+.brief-ingress p:last-child { margin-bottom: 0; }
 .brief-why { line-height: 1.45; }
 .brief-bg summary { cursor: pointer; font-weight: 600; color: var(--accent2); }
 .brief-bg ul { margin: 8px 0 0; padding-left: 18px; }
@@ -208,7 +209,7 @@ body.desktop .filter-bar.single { grid-template-columns: minmax(0, 240px); }
 /* Flikarna flyttas upp i sidhuvudet */
 body.desktop .topbar { padding: 10px 24px; }
 body.desktop .tabbar { position: fixed; top: 0; bottom: auto; left: 50%; right: auto; transform: translateX(-50%);
-  width: min(560px, 50vw); height: 61px; background: transparent; border: 0; padding: 0; z-index: 6; }
+  width: min(660px, 54vw); height: 61px; background: transparent; border: 0; padding: 0; z-index: 6; }
 body.desktop .tabbar button { height: 61px; font-size: 15px; border-bottom: 3px solid transparent; }
 body.desktop .tabbar button.active { border-bottom-color: var(--accent); }
 body.desktop .tabbar button:hover { color: var(--text); }
@@ -223,3 +224,26 @@ html, body { overflow-x: clip; }
 .usage-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 15px; margin-bottom: 2px; }
 .usage-head strong { font-size: 17px; font-variant-numeric: tabular-nums; }
 #s-sekPerUsd { width: 90px; }
+
+/* Bevakningsområde i sidhuvudet */
+.title-wrap { display: flex; flex-direction: column; min-width: 0; }
+.focus-label { font-size: 12px; color: var(--muted); line-height: 1.2; }
+.focus-label:empty { display: none; }
+
+/* Flaggor uppe till höger på inlägg och händelser */
+.item, .story { position: relative; }
+.flags { position: absolute; top: 10px; right: 12px; font-size: 18px; line-height: 1; letter-spacing: 2px; }
+.item:has(.flags) .item-meta.head, .story:has(.flags) .item-meta.head { padding-right: 56px; }
+
+/* Spara och Läst */
+.item-actions .icon-act { display: inline-flex; align-items: center; justify-content: center; padding: 4px 9px; color: var(--muted); }
+.item-actions .icon-act.saved-on { color: var(--accent); border-color: var(--accent); background: transparent; }
+.item-actions .icon-act.read-on { color: #fff; background: var(--good); border-color: var(--good); }
+.item-actions .restore-btn { font-size: 14px; padding: 4px 12px; color: var(--accent2); }
+.item.read { background: color-mix(in srgb, var(--good) 13%, var(--card)); border-color: color-mix(in srgb, var(--good) 45%, var(--border)); }
+.read-note { color: var(--good); font-weight: 600; }
+.segmented.two { grid-template-columns: repeat(2, 1fr); margin-bottom: 4px; }
+#tab-saved #saved-hint { margin: 6px 2px 10px; }
+
+/* Sammanfattning som blivit inaktuell */
+.brief-stale { font-size: 13px; padding: 8px 10px; border-radius: 8px; background: var(--card); border: 1px dashed var(--border); }

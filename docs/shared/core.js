@@ -1,22 +1,16 @@
 // Logik som delas av serverversionen (Node) och den fristående webbläsarversionen.
 // Ingen kod här får använda Node- eller webbläsarspecifika API:er.
 import { buildStories } from "./stories.js";
+import { FOCUSES, DEFAULT_FOCUS, focusOf, itemFocus, profileFor } from "./focus.js";
+import { seedSources } from "./suggestions.js";
 
-export const DEFAULT_PROFILE = `Jag är kultur- och nöjesjournalist i Sverige.
+export { FOCUSES, itemFocus, profileFor };
 
-Intressant för mig:
-- Kultur och nöje i Sverige: film, tv, serier, musik, scen, litteratur, konst, design, spel, populärkultur, kändisar och medieindustrin.
-- Stora internationella kultur- och nöjesnyheter som svensk publik bryr sig om (Hollywood, streamingtjänster, stora artister, prisgalor, festivaler).
-- Kulturpolitik, finansiering, bransch- och mediefrågor, avlidna kulturprofiler, priser och utmärkelser.
-- Svenska namn som syns internationellt.
-
-Ointressant:
-- Sport, ekonomi, vanlig inrikes- och utrikespolitik som saknar kultur- eller nöjesvinkel.
-- Rena recensioner av smala lokala evenemang utomlands, tävlingar, produkttester, shopping- och reklamtexter, horoskop.
-- Rutinmässiga listor ("10 bästa ...") utan nyhetsvärde.`;
+export const DEFAULT_PROFILE = FOCUSES.kultur.profile;
 
 export const DEFAULT_SETTINGS = {
-  profile: DEFAULT_PROFILE,
+  focus: DEFAULT_FOCUS, // bevakningsområde, se focus.js
+  profiles: {}, // egna profiltexter per bevakningsområde
   apiKey: "",
   model: "claude-haiku-5-5",
   effort: "low",
@@ -28,7 +22,7 @@ export const DEFAULT_SETTINGS = {
   briefWebSearch: true, // låt AI:n söka på webben när den sammanfattar
   hideTypes: [], // texttyper som sorteras bort, t.ex. ["analysis", "opinion"]
   sekPerUsd: 9.5, // växelkurs för kostnadsräknaren
-  settingsVersion: 2,
+  settingsVersion: 3,
 };
 
 // Uppgraderar sparade inställningar från äldre versioner.
@@ -39,6 +33,14 @@ export function migrateSettings(saved = {}) {
     if (s.model === "claude-opus-5-5") s.model = "claude-haiku-5-5";
     s.settingsVersion = 2;
   }
+  // Version 3: profilen sparas per bevakningsområde.
+  if (s.settingsVersion < 3) {
+    s.profiles = { ...(s.profiles || {}) };
+    if (saved.profile && saved.profile.trim() !== FOCUSES.kultur.profile.trim()) s.profiles.kultur = saved.profile;
+    s.settingsVersion = 3;
+  }
+  delete s.profile;
+  if (!FOCUSES[s.focus]) s.focus = DEFAULT_FOCUS;
   return s;
 }
 
@@ -108,20 +110,30 @@ export function hashId(s) {
 }
 
 // Lägger in nyhämtade artiklar i databasen och returnerar antalet nya.
+// Artiklar som redan finns (samma adress, eller samma rubrik från samma källa)
+// läggs inte in igen, så att AI:n inte bedömer dem en gång till. Artiklar som
+// är äldre än sparperioden hoppas över, annars skulle de komma tillbaka efter
+// att ha rensats bort.
 export function addItems(db, source, rawItems) {
   const known = new Set(db.items.map((i) => i.id));
+  const knownTitles = new Set(db.items.filter((i) => i.sourceId === source.id).map((i) => normTitle(i.title)));
+  const cutoff = Date.now() - (db.settings.keepDays || 7) * 864e5;
   const now = new Date().toISOString();
   let added = 0;
   for (const r of rawItems) {
     if (!r.title) continue;
+    if (r.published && new Date(r.published).getTime() < cutoff) continue;
     const id = hashId(r.link || r.guid || r.title);
-    if (known.has(id)) continue;
+    const key = normTitle(r.title);
+    if (known.has(id) || knownTitles.has(key)) continue;
     known.add(id);
+    knownTitles.add(key);
     db.items.push({
       id,
       sourceId: source.id,
       sourceName: source.name,
       region: source.region,
+      focus: itemFocus(source),
       title: r.title,
       link: r.link,
       summary: (r.summary || "").slice(0, 600),
@@ -130,10 +142,15 @@ export function addItems(db, source, rawItems) {
       ai: null,
       feedback: null,
       starred: false,
+      readAt: null,
     });
     added++;
   }
   return added;
+}
+
+function normTitle(t = "") {
+  return t.toLowerCase().replace(/\s+/g, " ").trim();
 }
 
 export function prune(db) {
@@ -166,12 +183,40 @@ export function cleanSource(body, existing = {}) {
   return s;
 }
 
+// Nya källor hör till det bevakningsområde som är valt.
+export function newSourceDefaults(db) {
+  return { id: newId(), type: "rss", region: "se", enabled: true, focus: db.settings.focus || DEFAULT_FOCUS };
+}
+
+// Första gången ett bevakningsområde väljs läggs dess standardkällor in.
+// Returnerar antalet tillagda källor.
+export function ensureFocusSources(db) {
+  const focus = db.settings.focus || DEFAULT_FOCUS;
+  if (db.sources.some((src) => itemFocus(src) === focus)) return 0;
+  if ((db.seededFocuses || []).includes(focus)) return 0;
+  const have = new Set(db.sources.map((src) => src.url));
+  const list = seedSources(focus).filter((src) => !have.has(src.url));
+  for (const src of list) db.sources.push({ ...src, id: newId(), type: "rss", enabled: true, focus });
+  db.seededFocuses = [...new Set([...(db.seededFocuses || []), focus])];
+  return list.length;
+}
+
+// Källor och artiklar i valt bevakningsområde.
+export function focusSources(db) {
+  const f = db.settings.focus || DEFAULT_FOCUS;
+  return db.sources.filter((src) => itemFocus(src) === f);
+}
+export function focusItems(db) {
+  const f = db.settings.focus || DEFAULT_FOCUS;
+  return db.items.filter((i) => itemFocus(i) === f);
+}
+
 // Lägger till flera källor på en gång (hoppar över adresser som redan finns).
 export function addSources(db, list = []) {
   const have = new Set(db.sources.map((s) => s.url));
   let added = 0;
   for (const body of list) {
-    const s = cleanSource(body, { id: newId(), type: "rss", region: "se", enabled: true });
+    const s = cleanSource(body, newSourceDefaults(db));
     if (!s.name || !/^https?:\/\//.test(s.url || "") || have.has(s.url)) continue;
     have.add(s.url);
     db.sources.push(s);
@@ -217,11 +262,15 @@ export const TEXT_TYPES = {
 
 // Enkel igenkänning när AI saknas (eller för artiklar som bedömdes innan
 // texttyper fanns). Tittar på rubrikens början och på adressen.
+const LIST_RE = /^.{0,40}? (väljer|tipsar|rankar)\s*:|(?:^|\s)(årets|veckans|månadens|decenniets|seklets) (\d+ )?(bästa|sämsta|viktigaste)\b|^(topp|top) ?\d+\b|\b(the )?\d+ best\b|\bbest (\w+ )?of (the year|20\d\d)\b|^(de|\d+) (\d+ )?(bästa|sämsta)\b|\branking\b|\brankning\b/i;
+
 const TYPE_RULES = [
   ["opinion", /^(krönika|kronika|ledare|debatt|kommentar|replik|slutreplik|insändare|signerat|opinion|column|comment|op-ed|editorial)\b/i,
     /\/(kronika|kronikor|ledare|ledarsidan|debatt|asikt|opinion|opinions|commentisfree|kommentar|signerat)(\/|$|-)/i],
   ["analysis", /^(analys|nyhetsanalys|analysis|explainer|bakgrund|fördjupning)\b/i, /\/(analys|analysis|nyhetsanalys)(\/|$|-)/i],
   ["review", /^(recension|review|betyg|kritik)\b|\breview\b|★|\d\s*\/\s*5\b/i, /\/(recension|recensioner|reviews?|kritik)(\/|$|-)/i],
+  // Topplistor och val där redaktionen eller kritiker rangordnar ("DN väljer", "Årets 15 bästa").
+  ["opinion", LIST_RE, /\/(topplista|basta|best-of|bast)(\/|$|-)/i],
 ];
 
 export function guessType(item) {
@@ -237,7 +286,11 @@ export function guessType(item) {
 }
 
 export function textType(item) {
-  return item.ai?.type || guessType(item) || null;
+  const ai = item.ai?.type;
+  // Topplistor ("DN väljer: årets bästa ...") räknas som åsiktstexter även om
+  // AI:n kallade dem nyhet eller övrigt.
+  if ((!ai || ai === "other" || ai === "news") && LIST_RE.test(item.title || "")) return "opinion";
+  return ai || guessType(item) || null;
 }
 
 // Omdöme med hänsyn till 👍/👎 och bortvalda texttyper.
@@ -255,18 +308,27 @@ function storyOptions(db) {
   return { exclude: (i) => hide.includes(textType(i)) };
 }
 
+// Lästa artiklar ligger kvar i flödet, grönmarkerade, i fem minuter.
+export const READ_LINGER_MS = 5 * 60e3;
+const readGone = (i) => i.readAt && Date.now() - new Date(i.readAt).getTime() > READ_LINGER_MS;
+
 export function queryItems(db, query = {}) {
   const { view = "sorted", region = "", q = "", source = "", category = "" } = query;
-  const { itemToStory } = buildStories(db.items, storyOptions(db));
+  const all = focusItems(db);
+  const { itemToStory } = buildStories(all, storyOptions(db));
   const hot = db.settings.hotThreshold;
   const needle = String(q).toLowerCase();
 
-  let items = db.items.filter((i) => {
+  let items = all.filter((i) => {
     const { verdict } = effectiveVerdict(i, db.settings);
+    if (view === "read") {
+      if (!i.readAt) return false;
+    } else if (view === "starred") {
+      if (!i.starred) return false;
+    } else if (readGone(i)) return false;
     if (view === "sorted" && verdict === "irrelevant") return false;
     if (view === "relevant" && verdict !== "relevant") return false;
     if (view === "hidden" && verdict !== "irrelevant") return false;
-    if (view === "starred" && !i.starred) return false;
     if (view === "hot") {
       const s = itemToStory.get(i.id);
       if (!s || s.independentCount < hot) return false;
@@ -278,7 +340,8 @@ export function queryItems(db, query = {}) {
     return true;
   });
 
-  items.sort((a, b) => new Date(b.published) - new Date(a.published));
+  if (view === "read") items.sort((a, b) => new Date(b.readAt) - new Date(a.readAt));
+  else items.sort((a, b) => new Date(b.published) - new Date(a.published));
   const total = items.length;
   items = items.slice(0, Number(query.limit) || 300).map((i) => {
     const s = itemToStory.get(i.id);
@@ -301,17 +364,38 @@ export function queryItems(db, query = {}) {
           }
         : null,
       copied: Boolean(s?.copiedIds.has(i.id)),
+      read: Boolean(i.readAt),
+      countries: countriesOf(i),
     };
   });
-  const categories = [...new Set(db.items.map((i) => i.ai?.category).filter(Boolean))].sort();
-  return { total, items, categories };
+  const categories = [...new Set(all.map((i) => i.ai?.category).filter(Boolean))].sort();
+  const counts = {
+    starred: all.filter((i) => i.starred).length,
+    read: all.filter((i) => i.readAt).length,
+  };
+  return { total, items, categories, counts };
+}
+
+// Landskoder (ISO 3166-1 alfa-2) som AI:n satt på artikeln, högst två.
+function countriesOf(i) {
+  return (i.ai?.countries || []).filter((c) => /^[A-Z]{2}$/.test(c)).slice(0, 2);
+}
+
+// Länderna för en händelse: de som förekommer oftast bland artiklarna.
+function storyCountries(db, story) {
+  const counts = new Map();
+  for (const si of story.items) {
+    const item = db.items.find((i) => i.id === si.id);
+    for (const c of item ? countriesOf(item) : []) counts.set(c, (counts.get(c) || 0) + 1);
+  }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([c]) => c);
 }
 
 // Artikeln och övriga artiklar om samma händelse, som underlag för en sammanfattning.
 export function briefContext(db, id) {
   const item = db.items.find((i) => i.id === id);
   if (!item) throw new Error("Hittades inte");
-  const story = buildStories(db.items, storyOptions(db)).itemToStory.get(id);
+  const story = buildStories(focusItems(db), storyOptions(db)).itemToStory.get(id);
   const related = story
     ? story.items.map((si) => db.items.find((i) => i.id === si.id)).filter(Boolean).slice(0, 12)
     : [];
@@ -319,15 +403,23 @@ export function briefContext(db, id) {
 }
 
 // Hämtar sparad sammanfattning eller ber AI:n skriva en ny.
+// sourceCount sparas, så att appen kan se när fler medier har rapporterat
+// sedan sammanfattningen skrevs.
 export async function getBrief(db, id, generateBrief, refresh = false) {
   const { item, related } = briefContext(db, id);
   if (item.brief && !refresh) return item.brief;
-  item.brief = await generateBrief(db.settings, item, related);
+  const brief = await generateBrief({ ...db.settings, profile: profileFor(db.settings) }, item, related);
+  brief.sourceCount = Math.max(1, new Set(related.map((r) => r.sourceName)).size);
+  item.brief = brief;
   return item.brief;
 }
 
 export function queryStories(db) {
-  const stories = buildStories(db.items, storyOptions(db)).stories.map(({ copiedIds, ...rest }) => rest);
+  const stories = buildStories(focusItems(db), storyOptions(db)).stories.map(({ copiedIds, ...rest }) => ({
+    ...rest,
+    countries: storyCountries(db, rest),
+    brief: db.items.find((i) => i.id === rest.items[0].id)?.brief || null,
+  }));
   return { hotThreshold: db.settings.hotThreshold, stories };
 }
 
@@ -338,7 +430,7 @@ export function setFeedback(db, id, rawVote) {
   item.feedback = vote;
   db.feedback = db.feedback.filter((f) => f.itemId !== item.id);
   if (vote) {
-    db.feedback.push({ itemId: item.id, title: item.title, sourceName: item.sourceName, vote, at: new Date().toISOString() });
+    db.feedback.push({ itemId: item.id, title: item.title, sourceName: item.sourceName, vote, focus: itemFocus(item), at: new Date().toISOString() });
     db.feedback = db.feedback.slice(-200);
   }
   return { ok: true, feedback: vote };
@@ -351,15 +443,39 @@ export function toggleStar(db, id) {
   return { ok: true, starred: item.starred };
 }
 
+// Markerar en artikel som läst, eller återställer den till flödet.
+export function setRead(db, id, read) {
+  const item = db.items.find((i) => i.id === id);
+  if (!item) throw new Error("Hittades inte");
+  item.readAt = read ? new Date().toISOString() : null;
+  return { ok: true, readAt: item.readAt };
+}
+
 // ---------- Inställningar ----------
 export function publicSettings(db, extra = {}) {
-  const { apiKey, ...rest } = db.settings;
-  return { ...rest, hasApiKey: Boolean(apiKey), models: MODELS, ...extra };
+  const { apiKey, profiles, ...rest } = db.settings;
+  const focuses = Object.entries(FOCUSES).map(([id, f]) => ({ id, label: f.label }));
+  return {
+    ...rest,
+    profile: profileFor(db.settings),
+    profileIsDefault: !profiles?.[db.settings.focus],
+    focuses,
+    hasApiKey: Boolean(apiKey),
+    models: MODELS,
+    ...extra,
+  };
 }
 
 export function updateSettings(db, b = {}) {
   const s = db.settings;
-  if (typeof b.profile === "string") s.profile = b.profile;
+  // Byt område först, så att en profiltext i samma anrop sparas på rätt område.
+  if (b.focus && FOCUSES[b.focus]) s.focus = b.focus;
+  if (typeof b.profile === "string") {
+    const text = b.profile.trim();
+    s.profiles = { ...(s.profiles || {}) };
+    if (!text || text === focusOf(s.focus).profile.trim()) delete s.profiles[s.focus];
+    else s.profiles[s.focus] = b.profile;
+  }
   if (typeof b.apiKey === "string") s.apiKey = b.apiKey.trim();
   if (MODELS.some((m) => m.id === b.model)) s.model = b.model;
   if (["low", "medium", "high"].includes(b.effort)) s.effort = b.effort;

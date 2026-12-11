@@ -4,10 +4,13 @@ const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 
 
 const VERDICT_LABEL = { relevant: "Viktigt", maybe: "Kanske", irrelevant: "Ointressant" };
-const TAB_TITLE = { feed: "Flöde", stories: "Stort nu", sources: "Källor", settings: "Inställningar" };
+const TAB_TITLE = { feed: "Flöde", stories: "Stort nu", saved: "Sparat", sources: "Källor", settings: "Inställningar" };
+// Sammanfattningar hålls isär per flik, så att samma nyhet kan vara öppen på ett ställe men inte ett annat.
+const TAB_CTX = { feed: "feed", stories: "story", saved: "saved" };
+const READ_LINGER_MS = 5 * 60e3;
 
 const state = {
-  tab: "feed", view: "sorted", region: "", category: "", q: "", editing: null,
+  tab: "feed", view: "sorted", region: "", category: "", q: "", editing: null, savedView: "starred",
   time: localStorage.getItem("nyhetslasare-time") || "1",
 };
 
@@ -94,6 +97,7 @@ $$(".tabbar button").forEach((b) =>
 function render() {
   if (state.tab === "feed") loadFeed();
   if (state.tab === "stories") loadStories();
+  if (state.tab === "saved") loadSaved();
   if (state.tab === "sources") loadSources();
   if (state.tab === "settings") loadSettings();
 }
@@ -109,7 +113,6 @@ const FILTERS = {
       { value: "hot", label: "Många medier" },
       { value: "all", label: "Allt" },
       { value: "hidden", label: "Bortsorterat" },
-      { value: "starred", label: "Sparat" },
     ],
   },
   region: {
@@ -209,6 +212,7 @@ const briefs = new Map(); // id -> sammanfattning
 const briefOpen = new Set();
 const briefBusy = new Set();
 const briefErr = new Map();
+const currentSources = new Map(); // id -> antal medier som nu rapporterar om nyheten
 
 // Själva innehållet i en sammanfattning (laddar, fel eller text).
 function briefBody(id) {
@@ -221,7 +225,10 @@ function briefBody(id) {
   }
   const b = briefs.get(id);
   if (!b) return "";
+  const now = currentSources.get(id) || 1;
+  const stale = b.sourceCount && now > b.sourceCount;
   return `
+    ${stale ? `<div class="brief-stale">Fler medier har rapporterat sedan sammanfattningen skrevs (${b.sourceCount} → ${now}). <button class="link" data-act="rebrief">Uppdatera</button></div>` : ""}
     <div class="brief-ingress">${ingressLines(b.ingress)}</div>
     ${b.why ? `<p class="brief-why"><strong>Därför är det viktigt:</strong> ${esc(b.why)}</p>` : ""}
     ${b.background.length ? `<details class="brief-bg"><summary>Bakgrund och turer</summary>
@@ -251,10 +258,10 @@ let panel = null; // { id, ctx, title, sourceName, link }
 
 function renderPanel() {
   const el = $("#side-panel");
-  const showPanel = isDesktop() && (state.tab === "feed" || state.tab === "stories");
+  const showPanel = isDesktop() && Boolean(TAB_CTX[state.tab]);
   el.classList.toggle("hidden", !showPanel);
   if (!showPanel) return;
-  if (!panel || panel.ctx !== (state.tab === "feed" ? "feed" : "story")) {
+  if (!panel || panel.ctx !== TAB_CTX[state.tab]) {
     el.innerHTML = `<div class="panel-empty">Tryck på <strong>Sammanfatta</strong> på en nyhet för att få ingress, varför den är viktig och bakgrund här.</div>`;
     return;
   }
@@ -284,6 +291,7 @@ $("#side-panel").addEventListener("click", (e) => {
 function rerenderCurrent() {
   if (state.tab === "feed") rerenderFeed();
   if (state.tab === "stories") rerenderStories();
+  if (state.tab === "saved") rerenderSaved();
   renderPanel();
 }
 
@@ -339,8 +347,24 @@ async function onBriefClick(id, refresh, rerender, ctx = "feed", meta = {}) {
   }
 }
 
-function itemHtml(i) {
+// Flagga från landskod (två regionala indikatorbokstäver).
+function flag(code) {
+  return String.fromCodePoint(...[...code].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));
+}
+const COUNTRY_NAMES = typeof Intl.DisplayNames === "function" ? new Intl.DisplayNames(["sv"], { type: "region" }) : null;
+function flagsHtml(codes = []) {
+  if (!codes.length) return "";
+  const names = codes.map((c) => { try { return COUNTRY_NAMES?.of(c) || c; } catch { return c; } });
+  return `<span class="flags" title="${esc(names.join(", "))}" aria-label="${esc(names.join(", "))}">${codes.map(flag).join("")}</span>`;
+}
+
+const ICON_SAVE = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg>`;
+const ICON_SAVED = `<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg>`;
+const ICON_READ = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>`;
+
+function itemHtml(i, ctx = "feed") {
   if (i.brief && !briefs.has(i.id)) briefs.set(i.id, i.brief);
+  currentSources.set(i.id, i.story?.sourceCount || 1);
   const verdict = i.verdict;
   const badges = [
     `<span class="badge region">${i.region === "se" ? "SE" : "INT"}</span>`,
@@ -350,27 +374,33 @@ function itemHtml(i) {
     i.textType && i.textType !== "news" ? `<span class="badge type">${esc(i.textTypeLabel)}</span>` : "",
     verdict ? `<span class="badge ${verdict}">${VERDICT_LABEL[verdict]}${i.ai && !i.feedback ? " · " + i.ai.score : ""}</span>` : `<span class="badge">Osorterad</span>`,
   ].join("");
-  return `<article class="card item ${verdict === "irrelevant" && state.view !== "hidden" ? "dim" : ""}" data-id="${i.id}">
-    <div class="item-meta"><strong>${esc(i.sourceName)}</strong> · ${ago(i.published)}</div>
+  const dim = ctx === "feed" && verdict === "irrelevant" && state.view !== "hidden";
+  const readBtn = ctx === "saved" && i.read
+    ? `<button data-act="unread" class="restore-btn" title="Återställ till flödet">Återställ</button>`
+    : `<button data-act="${i.read ? "unread" : "read"}" class="icon-act ${i.read ? "on read-on" : ""}" title="${i.read ? "Markera som oläst" : "Läst"}" aria-label="Läst">${ICON_READ}</button>`;
+  return `<article class="card item ${dim ? "dim" : ""} ${i.read ? "read" : ""}" data-id="${i.id}">
+    ${flagsHtml(i.countries)}
+    <div class="item-meta head"><strong>${esc(i.sourceName)}</strong> · ${ago(i.published)}${i.read && ctx === "feed" ? ` · <span class="read-note">Läst</span>` : ""}</div>
     <a class="item-title" href="${esc(i.link)}" target="_blank" rel="noopener">${esc(i.title)}</a>
     ${i.summary ? `<p class="item-summary">${esc(i.summary)}</p>` : ""}
     <div class="item-meta">${badges}</div>
     ${i.hiddenReason ? `<div class="item-reason">${esc(i.hiddenReason)}</div>` : i.ai?.reason ? `<div class="item-reason">AI: ${esc(i.ai.reason)}</div>` : ""}
     <div class="item-actions">
-      ${briefButton(i.id)}
+      ${briefButton(i.id, ctx)}
       <span class="spacer"></span>
       <button data-act="up" class="${i.feedback === "up" ? "on" : ""}" title="Intressant">👍</button>
       <button data-act="down" class="${i.feedback === "down" ? "on" : ""}" title="Ointressant">👎</button>
-      <button data-act="star" class="${i.starred ? "on" : ""}" title="Spara">${i.starred ? "★" : "☆"}</button>
+      <button data-act="star" class="icon-act ${i.starred ? "on saved-on" : ""}" title="${i.starred ? "Ta bort från Sparat" : "Spara"}" aria-label="Spara">${i.starred ? ICON_SAVED : ICON_SAVE}</button>
+      ${readBtn}
     </div>
-    ${briefHtml(i.id)}
+    ${briefHtml(i.id, ctx)}
   </article>`;
 }
 
 // Ritar om flödet från senaste data utan att hämta igen (för sammanfattningar).
 let lastFeedData = null;
 function rerenderFeed() {
-  if (lastFeedData) $("#feed-list").innerHTML = lastFeedData.items.map(itemHtml).join("");
+  if (lastFeedData) $("#feed-list").innerHTML = lastFeedData.items.map((i) => itemHtml(i, "feed")).join("");
 }
 
 async function loadFeed() {
@@ -381,32 +411,67 @@ async function loadFeed() {
   if (!$('.dd[data-key="category"]').classList.contains("open")) renderDropdown("category");
   $("#feed-count").textContent = `${data.total} artiklar` + (data.total > data.items.length ? ` (visar ${data.items.length})` : "");
   $("#feed-list").innerHTML = data.items.length
-    ? data.items.map(itemHtml).join("")
+    ? data.items.map((i) => itemHtml(i, "feed")).join("")
     : `<div class="empty">Inga artiklar här än.<br>Tryck på uppdateringsknappen eller lägg till källor under Källor.</div>`;
 }
 
-$("#feed-list").addEventListener("click", async (e) => {
-  const btn = e.target.closest("button[data-act]");
-  if (!btn) return;
-  const card = btn.closest(".item");
-  const id = card.dataset.id;
-  const act = btn.dataset.act;
-  if (act === "brief" || act === "rebrief") {
-    const meta = {
-      title: $(".item-title", card)?.textContent,
-      link: $(".item-title", card)?.getAttribute("href"),
-      sourceName: $(".item-meta strong", card)?.textContent,
-    };
-    return onBriefClick(id, act === "rebrief", rerenderFeed, "feed", meta);
-  }
-  if (act === "star") {
-    await api(`/api/items/${id}/star`, { method: "POST" });
-  } else {
-    const vote = btn.classList.contains("on") ? null : act;
-    await api(`/api/items/${id}/feedback`, { method: "POST", body: { vote } });
-  }
-  loadFeed();
-});
+// Knapparna på ett inlägg, i Flöde och i Sparat.
+function itemClicks(listEl, ctx, rerender, reload) {
+  listEl.addEventListener("click", async (e) => {
+    const btn = e.target.closest("button[data-act]");
+    if (!btn) return;
+    const card = btn.closest(".item");
+    const id = card.dataset.id;
+    const act = btn.dataset.act;
+    if (act === "brief" || act === "rebrief") {
+      const meta = {
+        title: $(".item-title", card)?.textContent,
+        link: $(".item-title", card)?.getAttribute("href"),
+        sourceName: $(".item-meta strong", card)?.textContent,
+      };
+      return onBriefClick(id, act === "rebrief", rerender, ctx, meta);
+    }
+    if (act === "star") {
+      await api(`/api/items/${id}/star`, { method: "POST" });
+    } else if (act === "read" || act === "unread") {
+      await api(`/api/items/${id}/read`, { method: "POST", body: { read: act === "read" } });
+      // Läst-markerade ligger kvar en stund i flödet och försvinner sedan.
+      if (act === "read") setTimeout(() => state.tab === "feed" && loadFeed(), READ_LINGER_MS + 1000);
+    } else {
+      const vote = btn.classList.contains("on") ? null : act;
+      await api(`/api/items/${id}/feedback`, { method: "POST", body: { vote } });
+    }
+    reload();
+  });
+}
+itemClicks($("#feed-list"), "feed", () => rerenderFeed(), () => loadFeed());
+itemClicks($("#saved-list"), "saved", () => rerenderSaved(), () => loadSaved());
+
+// ---------- Sparat ----------
+let lastSavedData = null;
+function rerenderSaved() {
+  if (lastSavedData) $("#saved-list").innerHTML = lastSavedData.items.map((i) => itemHtml(i, "saved")).join("");
+}
+async function loadSaved() {
+  const data = await api("/api/items?" + new URLSearchParams({ view: state.savedView, limit: 500 }));
+  lastSavedData = data;
+  $$("#saved-choice span").forEach((sp, k) => {
+    const n = k === 0 ? data.counts.starred : data.counts.read;
+    sp.textContent = (k === 0 ? "Sparat" : "Läst") + (n ? ` (${n})` : "");
+  });
+  $("#saved-hint").textContent = state.savedView === "read"
+    ? "Artiklar du markerat som lästa. Tryck Återställ för att lägga tillbaka en i flödet."
+    : "Artiklar du sparat för att granska senare. De rensas inte bort automatiskt.";
+  $("#saved-list").innerHTML = data.items.length
+    ? data.items.map((i) => itemHtml(i, "saved")).join("")
+    : `<div class="empty">${state.savedView === "read"
+        ? "Inga lästa artiklar än. Tryck på bocken på en artikel i flödet när du läst den."
+        : "Inget sparat än. Tryck på bokmärket på en artikel för att spara den här."}</div>`;
+}
+$$("[name=savedView]").forEach((r) => r.addEventListener("change", () => {
+  state.savedView = r.value;
+  loadSaved();
+}));
 
 // ---------- Stort nu ----------
 // Tidsintervall i timmar. Det valda visas först, därefter resten i tur och ordning
@@ -432,8 +497,11 @@ function storyHtml(s, hotThreshold) {
     <span class="muted">– ${esc(i.sourceName)} · ${ago(i.published)}${i.copied ? " · samma text" : ""}</span></li>`;
   const hot = s.independentCount >= hotThreshold;
   const bid = s.items[0].id;
+  if (s.brief && !briefs.has(bid)) briefs.set(bid, s.brief);
+  currentSources.set(bid, s.sourceCount);
   return `<article class="card story" data-brief-id="${bid}">
-    <div class="item-meta">
+    ${flagsHtml(s.countries)}
+    <div class="item-meta head">
       <span class="badge ${hot ? "hot" : ""}">${hot ? "🔥 " : ""}${mediaText(s)}</span>
       ${s.regions.map((r) => `<span class="badge region">${r === "se" ? "SE" : "INT"}</span>`).join("")}
       <span>senast ${ago(s.latest)}</span>
@@ -616,8 +684,31 @@ $("#source-form").addEventListener("submit", async (e) => {
 });
 
 // ---------- Inställningar ----------
+// ---------- Bevakningsområde ----------
+function showFocus(s) {
+  const f = s.focuses.find((x) => x.id === s.focus);
+  $("#focus-label").textContent = f ? f.label : "";
+  $("#focus-choice").innerHTML = s.focuses.map((x) =>
+    `<label><input type="radio" name="focus" value="${x.id}" ${x.id === s.focus ? "checked" : ""}><span>${esc(x.label)}</span></label>`).join("");
+  $("#s-profile-focus").textContent = f ? f.label.toLowerCase() : "";
+}
+
+$("#focus-choice").addEventListener("change", async (e) => {
+  if (e.target.name !== "focus") return;
+  $$("[name=focus]").forEach((r) => (r.disabled = true));
+  await api("/api/settings", { method: "PUT", body: { focus: e.target.value } });
+  // Filter och sammanfattningar från förra området gäller inte längre.
+  state.category = "";
+  renderDropdown("category");
+  panel = null;
+  lastFeedData = lastStoriesData = lastSavedData = null;
+  await loadSettings();
+  pollStatus();
+});
+
 async function loadSettings() {
   const s = await api("/api/settings");
+  showFocus(s);
   $("#s-aiEnabled").checked = s.aiEnabled;
   $("#s-briefWebSearch").checked = s.briefWebSearch !== false;
   $$("[name=hideTypes]").forEach((c) => (c.checked = (s.hideTypes || []).includes(c.value)));
@@ -787,6 +878,7 @@ async function pollStatus() {
 
 async function start() {
   $("#app").classList.remove("hidden");
+  api("/api/settings").then(showFocus).catch(() => {});
   applyLayout();
   render();
   pollStatus();

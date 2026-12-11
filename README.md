@@ -12,7 +12,10 @@ En mobilvänlig webbapp (PWA) som samlar kultur- och nöjesnyheter från RSS-fl�
 - **Sammanfatta:** en knapp på varje artikel och händelse. AI:n skriver en kort nyhetsingress på svenska, förklarar varför nyheten är viktig och ger bakgrund och turer (utfällbart), gärna med hjälp av webbsökning. Det görs bara när du trycker, och resultatet sparas.
 - **Visning:** under Inställningar → Visning väljer du Automatisk, Mobil eller Dator (sparas per enhet). I datorvyn blir artiklarna bredare och sammanfattningar visas i en egen kolumn till höger när du trycker på dem.
 - **AI-kostnad:** under Inställningar visas tokens och kostnad i kronor för idag, den här månaden och totalt, uppdelat på sortering och sammanfattningar. Räknas på listpriserna, och växelkursen går att ändra.
-- **Flödet:** filter för *Sorterat* (allt utom det bortsorterade), *Viktigt*, *Många medier*, *Allt*, *Bortsorterat* och *Sparat*, plus filter på region, kategori och fritextsökning.
+- **Flödet:** filter för *Sorterat* (allt utom det bortsorterade), *Viktigt*, *Många medier*, *Allt* och *Bortsorterat*, plus filter på region, kategori och fritextsökning. En flagga uppe till höger visar vilket land nyheten gäller (två om den gäller flera länder).
+- **Bevakning:** under Inställningar väljer du *Kultur och nöje*, *Sport* eller *Ekonomi*. Varje område har egna källor, en egen profil för AI:n och egna kategorier. Bara valt område hämtas och sorteras. Första gången du väljer ett område läggs några standardkällor in.
+- **Sparat och Läst:** bokmärket sparar en artikel under fliken Sparat. Bocken markerar den som läst: den blir grön och försvinner ur flödet efter fem minuter. Lästa artiklar finns under Sparat → Läst och kan återställas därifrån.
+- **Ingen dubbelanalys:** artiklar som redan finns hämtas inte in igen, så AI:n bedömer dem bara en gång. När appen öppnas hämtas bara källor som inte hämtats inom uppdateringsintervallet. Har fler medier rapporterat om en nyhet sedan den sammanfattades visas en knapp för att uppdatera sammanfattningen.
 - Utan API-nyckel fungerar appen som en vanlig flödesläsare, och grupperingen av rubriker fungerar ändå.
 
 ## Prova direkt, utan server

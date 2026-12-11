@@ -2,11 +2,13 @@
 // bakgrund/turer för en artikel eller händelse. Körs bara när användaren ber om
 // det. Delas av server- och webbläsarversionen: SDK-klassen och nyckeln skickas in.
 
-const SYSTEM = `Du är en erfaren nyhetsredaktör på en svensk kultur- och nöjesredaktion.
+import { focusOf } from "./focus.js";
+
+const system = (focus) => `Du är en erfaren nyhetsredaktör på en svensk ${focus.desk}.
 Du skriver alltid på svenska, sakligt och koncist, i svensk nyhetsstil, även när källorna är på andra språk.
 Påstå aldrig något som inte stöds av källorna eller av sökresultat. Om du är osäker på bakgrunden, skriv hellre mindre än att gissa.`;
 
-function buildPrompt(item, related, today, webSearch) {
+function buildPrompt(item, related, today, webSearch, focus) {
   const fmt = (i) =>
     `- Källa: ${i.sourceName}\n  Publicerad: ${i.published}\n  Rubrik: ${i.title}\n  Ingress: ${(i.summary || "").slice(0, 500)}\n  Länk: ${i.link}`;
   const others = related.filter((r) => r.id !== item.id);
@@ -23,7 +25,7 @@ Steg 1: själva nyheten – det viktigaste som hänt, i aktiv form och presens e
 Steg 2: den viktigaste detaljen eller utvecklingen – vem, vad, när eller hur.
 Steg 3: följden, reaktionen eller vad som händer härnäst.
 Korta, raka meningar utan bisatsnästen och utan inskott. Inga rubriker, numrering eller punkter. Bara fakta som stöds av källorna.</ingress>
-<varfor>1–3 meningar om varför nyheten är viktig eller intressant för en svensk kultur- och nöjespublik.</varfor>
+<varfor>1–3 meningar om varför nyheten är viktig eller intressant för ${focus.audience}.</varfor>
 <bakgrund>Bakgrund och turer: tidigare händelser, sammanhang och tidslinje fram till nu. 3–6 korta punkter, var och en på egen rad och inledd med "- ".</bakgrund>
 ${webSearch ? "\nSök på webben vid behov för att bekräfta uppgifter och ta fram bakgrund och turer. Gör högst några få sökningar. Skriv inga källhänvisningar i texten." : ""}
 Skriv ingenting utanför de tre taggarna.`;
@@ -62,7 +64,7 @@ export function createBriefer({ Anthropic, getApiKey, clientOptions = {}, onUsag
       const params = {
         model: settings.model,
         max_tokens: 16000,
-        system: SYSTEM,
+        system: system(focusOf(settings.focus)),
         messages,
         output_config: { effort: "medium" },
         ...(tools ? { tools } : {}),
@@ -94,13 +96,13 @@ export function createBriefer({ Anthropic, getApiKey, clientOptions = {}, onUsag
     let webSearch = settings.briefWebSearch !== false;
     let contents;
     try {
-      contents = await run(client, settings, buildPrompt(item, related, today, webSearch), webSearch);
+      contents = await run(client, settings, buildPrompt(item, related, today, webSearch, focusOf(settings.focus)), webSearch);
     } catch (err) {
       // Webbsökning kan vara avstängd i Anthropic-kontot: försök igen utan.
       if (webSearch && err instanceof Anthropic.BadRequestError) {
         webSearch = false;
         try {
-          contents = await run(client, settings, buildPrompt(item, related, today, false), false);
+          contents = await run(client, settings, buildPrompt(item, related, today, false, focusOf(settings.focus)), false);
         } catch (err2) {
           throw friendlyError(Anthropic, err2);
         }
