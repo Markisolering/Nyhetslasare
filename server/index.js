@@ -4,14 +4,23 @@ import express from "express";
 import * as store from "./store.js";
 import * as fetcher from "./fetcher.js";
 import * as ai from "./ai.js";
-import { buildStories } from "./stories.js";
-import { SUGGESTIONS } from "./suggestions.js";
+import * as core from "../docs/shared/core.js";
+import { SUGGESTIONS } from "../docs/shared/suggestions.js";
 
 const PORT = process.env.PORT || 3000;
 const APP_PASSWORD = process.env.APP_PASSWORD || "";
 const db = store.load();
 const app = express();
 app.use(express.json({ limit: "1mb" }));
+
+// Kör en handler och gör om fel till 400-svar.
+const handle = (fn) => async (req, res) => {
+  try {
+    res.json(await fn(req, res));
+  } catch (err) {
+    res.status(400).json({ error: String(err.message || err) });
+  }
+};
 
 // ---------- Inloggning (valfri, aktiveras med APP_PASSWORD) ----------
 const SECRET = crypto.createHash("sha256").update("nyhetslasare:" + APP_PASSWORD).digest("hex");
@@ -38,145 +47,52 @@ app.post("/api/login", (req, res) => {
   res.json({ ok: true });
 });
 
-app.get("/api/auth", (req, res) => res.json({ required: Boolean(APP_PASSWORD), authed: isAuthed(req) }));
+app.get("/api/auth", (req, res) =>
+  res.json({ mode: "server", required: Boolean(APP_PASSWORD), authed: isAuthed(req) }),
+);
 
 app.use("/api", (req, res, next) => (isAuthed(req) ? next() : res.status(401).json({ error: "Inte inloggad" })));
 
 // ---------- Artiklar ----------
-function storyInfo() {
-  return buildStories(db.items);
-}
-
-app.get("/api/items", (req, res) => {
-  const { view = "sorted", region = "", q = "", source = "", category = "" } = req.query;
-  const { itemToStory } = storyInfo();
-  const hot = db.settings.hotThreshold;
-  const needle = String(q).toLowerCase();
-
-  let items = db.items.filter((i) => {
-    const verdict = i.feedback === "up" ? "relevant" : i.feedback === "down" ? "irrelevant" : i.ai?.verdict;
-    if (view === "sorted" && verdict === "irrelevant") return false;
-    if (view === "relevant" && verdict !== "relevant") return false;
-    if (view === "hidden" && verdict !== "irrelevant") return false;
-    if (view === "starred" && !i.starred) return false;
-    if (view === "hot") {
-      const s = itemToStory.get(i.id);
-      if (!s || s.sourceCount < hot) return false;
-    }
-    if (region && i.region !== region) return false;
-    if (source && i.sourceId !== source) return false;
-    if (category && i.ai?.category !== category) return false;
-    if (needle && !(i.title + " " + i.summary).toLowerCase().includes(needle)) return false;
-    return true;
-  });
-
-  items.sort((a, b) => new Date(b.published) - new Date(a.published));
-  const total = items.length;
-  items = items.slice(0, Number(req.query.limit) || 300).map((i) => {
-    const s = itemToStory.get(i.id);
-    return {
-      ...i,
-      story: s ? { id: s.id, label: s.label, sourceCount: s.sourceCount, hot: s.sourceCount >= hot } : null,
-    };
-  });
-  const categories = [...new Set(db.items.map((i) => i.ai?.category).filter(Boolean))].sort();
-  res.json({ total, items, categories });
-});
-
-app.get("/api/stories", (req, res) => {
-  const { stories } = storyInfo();
-  res.json({ hotThreshold: db.settings.hotThreshold, stories });
-});
-
-app.post("/api/items/:id/feedback", (req, res) => {
-  const item = db.items.find((i) => i.id === req.params.id);
-  if (!item) return res.status(404).json({ error: "Hittades inte" });
-  const vote = req.body?.vote === "up" || req.body?.vote === "down" ? req.body.vote : null;
-  item.feedback = vote;
-  db.feedback = db.feedback.filter((f) => f.itemId !== item.id);
-  if (vote) {
-    db.feedback.push({ itemId: item.id, title: item.title, sourceName: item.sourceName, vote, at: new Date().toISOString() });
-    db.feedback = db.feedback.slice(-200);
-  }
+app.get("/api/items", handle((req) => core.queryItems(db, req.query)));
+app.get("/api/stories", handle(() => core.queryStories(db)));
+app.post("/api/items/:id/feedback", handle((req) => {
+  const r = core.setFeedback(db, req.params.id, req.body?.vote);
   store.save();
-  res.json({ ok: true, feedback: vote });
-});
-
-app.post("/api/items/:id/star", (req, res) => {
-  const item = db.items.find((i) => i.id === req.params.id);
-  if (!item) return res.status(404).json({ error: "Hittades inte" });
-  item.starred = !item.starred;
+  return r;
+}));
+app.post("/api/items/:id/star", handle((req) => {
+  const r = core.toggleStar(db, req.params.id);
   store.save();
-  res.json({ ok: true, starred: item.starred });
-});
+  return r;
+}));
 
 // ---------- Källor ----------
-function cleanSource(body, existing = {}) {
-  const s = { ...existing };
-  if (body.name !== undefined) s.name = String(body.name).trim();
-  if (body.url !== undefined) s.url = String(body.url).trim();
-  if (body.type !== undefined) s.type = body.type === "json" ? "json" : "rss";
-  if (body.region !== undefined) s.region = body.region === "se" ? "se" : "int";
-  if (body.enabled !== undefined) s.enabled = Boolean(body.enabled);
-  if (body.headers !== undefined) s.headers = String(body.headers || "").trim();
-  if (body.json !== undefined) {
-    const j = body.json || {};
-    s.json = {
-      itemsPath: String(j.itemsPath || "").trim(),
-      title: String(j.title || "").trim(),
-      link: String(j.link || "").trim(),
-      date: String(j.date || "").trim(),
-      summary: String(j.summary || "").trim(),
-    };
-  }
-  return s;
-}
-
-function publicSource(s) {
-  return { ...s, itemCount: db.items.filter((i) => i.sourceId === s.id).length };
-}
-
-app.get("/api/sources", (req, res) => res.json(db.sources.map(publicSource)));
-app.get("/api/suggestions", (req, res) => res.json(SUGGESTIONS));
-
-app.post("/api/sources/test", async (req, res) => {
-  const s = cleanSource(req.body, { type: "rss" });
-  try {
-    const items = await fetcher.fetchSourceItems(s);
-    res.json({ ok: true, count: items.length, sample: items.slice(0, 5) });
-  } catch (err) {
-    res.status(400).json({ ok: false, error: String(err.message || err) });
-  }
-});
-
-app.post("/api/sources", async (req, res) => {
-  const s = cleanSource(req.body, { id: store.newId(), type: "rss", region: "se", enabled: true });
-  if (!s.name || !/^https?:\/\//.test(s.url || "")) {
-    return res.status(400).json({ error: "Namn och en giltig adress (http/https) krävs" });
-  }
+app.get("/api/sources", handle(() => db.sources.map((s) => core.publicSource(db, s))));
+app.get("/api/suggestions", handle(() => SUGGESTIONS));
+app.post("/api/sources/test", handle(async (req) => {
+  const items = await fetcher.fetchSourceItems(core.cleanSource(req.body, { type: "rss" }));
+  return { ok: true, count: items.length, sample: items.slice(0, 5) };
+}));
+app.post("/api/sources", handle(async (req) => {
+  const s = core.cleanSource(req.body, { id: core.newId(), type: "rss", region: "se", enabled: true });
+  core.validateSource(s);
   db.sources.push(s);
   await fetcher.refreshSource(s);
   store.save();
-  res.json(publicSource(s));
   ai.classifyPending();
-});
-
-app.put("/api/sources/:id", (req, res) => {
-  const idx = db.sources.findIndex((s) => s.id === req.params.id);
-  if (idx < 0) return res.status(404).json({ error: "Hittades inte" });
-  db.sources[idx] = cleanSource(req.body, db.sources[idx]);
-  const s = db.sources[idx];
-  for (const i of db.items) if (i.sourceId === s.id) Object.assign(i, { sourceName: s.name, region: s.region });
+  return core.publicSource(db, s);
+}));
+app.put("/api/sources/:id", handle((req) => {
+  const s = core.updateSource(db, req.params.id, req.body);
   store.save();
-  res.json(publicSource(s));
-});
-
-app.delete("/api/sources/:id", (req, res) => {
-  db.sources = db.sources.filter((s) => s.id !== req.params.id);
-  db.items = db.items.filter((i) => i.sourceId !== req.params.id || i.starred);
+  return core.publicSource(db, s);
+}));
+app.delete("/api/sources/:id", handle((req) => {
+  core.deleteSource(db, req.params.id);
   store.save();
-  res.json({ ok: true });
-});
+  return { ok: true };
+}));
 
 // ---------- Uppdatering & AI ----------
 let refreshing = false;
@@ -192,57 +108,34 @@ async function refreshAndClassify() {
   }
 }
 
-app.post("/api/refresh", async (req, res) => {
-  const added = await refreshAndClassify();
-  res.json({ ok: true, added });
-});
-
-app.post("/api/reclassify", (req, res) => {
+app.post("/api/refresh", handle(async () => ({ ok: true, added: await refreshAndClassify() })));
+app.post("/api/reclassify", handle(() => {
   for (const i of db.items) i.ai = null;
   store.save();
   ai.classifyPending();
-  res.json({ ok: true });
-});
-
-app.get("/api/status", (req, res) => {
-  res.json({
-    ai: { ...ai.status, configured: ai.isConfigured(), pending: db.items.filter((i) => !i.ai).length },
-    refreshing,
-    items: db.items.length,
-    sources: db.sources.length,
-  });
-});
+  return { ok: true };
+}));
+app.get("/api/status", handle(() => ({
+  ai: { ...ai.status, configured: ai.isConfigured(), pending: db.items.filter((i) => !i.ai).length },
+  refreshing,
+  items: db.items.length,
+  sources: db.sources.length,
+})));
 
 // ---------- Inställningar ----------
-app.get("/api/settings", (req, res) => {
-  const { apiKey, ...rest } = db.settings;
-  res.json({
-    ...rest,
-    hasApiKey: Boolean(apiKey),
-    apiKeyFromEnv: Boolean(process.env.ANTHROPIC_API_KEY),
-    models: ai.MODELS,
-  });
-});
-
-app.put("/api/settings", (req, res) => {
-  const b = req.body || {};
-  const s = db.settings;
-  if (typeof b.profile === "string") s.profile = b.profile;
-  if (typeof b.apiKey === "string") s.apiKey = b.apiKey.trim();
-  if (ai.MODELS.some((m) => m.id === b.model)) s.model = b.model;
-  if (["low", "medium", "high"].includes(b.effort)) s.effort = b.effort;
-  if (b.refreshMinutes) s.refreshMinutes = Math.max(5, Math.min(240, Number(b.refreshMinutes) || 15));
-  if (b.hotThreshold) s.hotThreshold = Math.max(2, Math.min(20, Number(b.hotThreshold) || 3));
-  if (b.keepDays) s.keepDays = Math.max(1, Math.min(60, Number(b.keepDays) || 7));
-  if (typeof b.aiEnabled === "boolean") s.aiEnabled = b.aiEnabled;
+app.get("/api/settings", handle(() =>
+  core.publicSettings(db, { mode: "server", apiKeyFromEnv: Boolean(process.env.ANTHROPIC_API_KEY) }),
+));
+app.put("/api/settings", handle((req) => {
+  core.updateSettings(db, req.body);
   store.save();
   scheduleRefresh();
-  res.json({ ok: true });
   ai.classifyPending();
-});
+  return { ok: true };
+}));
 
 // ---------- Statiska filer (PWA) ----------
-app.use(express.static(path.resolve("public"), { extensions: ["html"] }));
+app.use(express.static(path.resolve("docs"), { extensions: ["html"] }));
 
 // ---------- Schemaläggning ----------
 let timer = null;
@@ -252,14 +145,12 @@ function scheduleRefresh() {
 }
 scheduleRefresh();
 
-process.on("SIGTERM", () => {
-  store.saveNow();
-  process.exit(0);
-});
-process.on("SIGINT", () => {
-  store.saveNow();
-  process.exit(0);
-});
+for (const sig of ["SIGTERM", "SIGINT"]) {
+  process.on(sig, () => {
+    store.saveNow();
+    process.exit(0);
+  });
+}
 
 app.listen(PORT, () => {
   console.log(`Nyhetsläsaren kör på http://localhost:${PORT}`);

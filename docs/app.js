@@ -8,7 +8,29 @@ const TAB_TITLE = { feed: "Flöde", stories: "Stort nu", sources: "Källor", set
 
 const state = { tab: "feed", view: "sorted", region: "", category: "", q: "", editing: null };
 
+// Läge: "server" om appen körs med Node-servern, annars "local" där allt
+// sker i webbläsaren (t.ex. på GitHub Pages).
+let localBackend = null;
+
+async function detectMode() {
+  try {
+    const res = await fetch("api/auth", { headers: { Accept: "application/json" } });
+    const data = await res.json();
+    if (data.mode === "server") return data;
+  } catch {}
+  localBackend = await import("./local/backend.js");
+  return localBackend.request("GET", "/api/auth");
+}
+
 async function api(path, opts = {}) {
+  if (localBackend) {
+    try {
+      return await localBackend.request(opts.method || "GET", path, opts.body);
+    } catch (err) {
+      console.error(err);
+      throw err;
+    }
+  }
   const res = await fetch(path, {
     ...opts,
     headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
@@ -256,9 +278,11 @@ async function loadSettings() {
   const s = await api("/api/settings");
   $("#s-aiEnabled").checked = s.aiEnabled;
   $("#s-apiKey").value = "";
-  $("#s-apiKey-hint").textContent = s.apiKeyFromEnv
+  $("#s-apiKey-hint").textContent = (s.apiKeyFromEnv
     ? "Nyckeln är satt på servern (ANTHROPIC_API_KEY)."
-    : s.hasApiKey ? "En nyckel är sparad. Fyll i en ny för att byta." : "Ingen nyckel än. Skapa en på console.anthropic.com.";
+    : s.hasApiKey ? "En nyckel är sparad. Fyll i en ny för att byta." : "Ingen nyckel än. Skapa en på console.anthropic.com.") +
+    (s.mode === "local" ? " Nyckeln sparas bara i den här webbläsaren." : "");
+  $("#s-corsProxy").value = s.corsProxy || "";
   $("#s-model").innerHTML = s.models.map((m) => `<option value="${m.id}" ${m.id === s.model ? "selected" : ""}>${esc(m.label)}</option>`).join("");
   $("#s-effort").value = s.effort;
   $("#s-profile").value = s.profile;
@@ -280,6 +304,7 @@ $("#settings-form").addEventListener("submit", async (e) => {
     refreshMinutes: $("#s-refreshMinutes").value,
     hotThreshold: $("#s-hotThreshold").value,
     keepDays: $("#s-keepDays").value,
+    corsProxy: $("#s-corsProxy").value,
   };
   if ($("#s-apiKey").value.trim()) body.apiKey = $("#s-apiKey").value.trim();
   await api("/api/settings", { method: "PUT", body });
@@ -335,9 +360,10 @@ async function start() {
 }
 
 (async () => {
-  const a = await api("/api/auth");
+  const a = await detectMode();
+  document.body.dataset.mode = a.mode;
   if (a.required && !a.authed) showLogin();
   else start();
 })();
 
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

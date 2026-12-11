@@ -2,12 +2,12 @@
   "name": "Nyhetsläsare",
   "short_name": "Nyheter",
   "description": "Kultur- och nöjesnyheter, sorterade med AI",
-  "start_url": "/",
+  "start_url": "./", "scope": "./",
   "display": "standalone",
   "background_color": "#14161a",
   "theme_color": "#14161a",
   "lang": "sv",
   "icons": [
-    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
   ]
 }

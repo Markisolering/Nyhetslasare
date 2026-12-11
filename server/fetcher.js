@@ -1,39 +1,10 @@
-// Hämtar artiklar från RSS/Atom-flöden och JSON-API:er.
-import crypto from "node:crypto";
+// Hämtar artiklar från RSS/Atom-flöden och JSON-API:er (serverversionen).
 import Parser from "rss-parser";
 import * as store from "./store.js";
+import { addItems, mapJsonItems, prune, stripHtml, toDate } from "../docs/shared/core.js";
 
 const UA = "Nyhetslasare/0.1 (personlig nyhetsläsare)";
 const parser = new Parser({ timeout: 20000, headers: { "User-Agent": UA } });
-
-function hash(s) {
-  return crypto.createHash("sha1").update(s).digest("hex").slice(0, 16);
-}
-
-function stripHtml(s = "") {
-  return String(s)
-    .replace(/<[^>]*>/g, " ")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-// Hämtar värde ur ett objekt med punktnotation, t.ex. "data.articles" eller "source.name".
-export function pick(obj, dotPath) {
-  if (!dotPath) return undefined;
-  return dotPath.split(".").reduce((o, k) => (o == null ? undefined : o[k]), obj);
-}
-
-function toDate(v) {
-  if (v == null || v === "") return null;
-  const d = typeof v === "number" ? new Date(v < 1e12 ? v * 1000 : v) : new Date(v);
-  return isNaN(d) ? null : d.toISOString();
-}
 
 async function fetchRss(source) {
   const feed = await parser.parseURL(source.url);
@@ -57,22 +28,7 @@ async function fetchJson(source) {
   }
   const res = await fetch(source.url, { headers, signal: AbortSignal.timeout(20000) });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const body = await res.json();
-  const map = source.json || {};
-  const list = map.itemsPath ? pick(body, map.itemsPath) : body;
-  if (!Array.isArray(list)) {
-    throw new Error(`Hittade ingen lista på sökvägen "${map.itemsPath || "(roten)"}"`);
-  }
-  return list.map((it) => {
-    const link = pick(it, map.link || "url") || "";
-    return {
-      title: stripHtml(pick(it, map.title || "title") || ""),
-      link,
-      guid: link || JSON.stringify(it).slice(0, 200),
-      summary: stripHtml(pick(it, map.summary || "description") || "").slice(0, 600),
-      published: toDate(pick(it, map.date || "publishedAt")),
-    };
-  });
+  return mapJsonItems(await res.json(), source.json);
 }
 
 export async function fetchSourceItems(source) {
@@ -81,32 +37,9 @@ export async function fetchSourceItems(source) {
 }
 
 export async function refreshSource(source) {
-  const db = store.get();
-  const known = new Set(db.items.map((i) => i.id));
   let added = 0;
   try {
-    const items = await fetchSourceItems(source);
-    const now = new Date().toISOString();
-    for (const r of items) {
-      const id = hash(r.link || r.guid || r.title);
-      if (known.has(id)) continue;
-      known.add(id);
-      db.items.push({
-        id,
-        sourceId: source.id,
-        sourceName: source.name,
-        region: source.region,
-        title: r.title,
-        link: r.link,
-        summary: r.summary,
-        published: r.published || now,
-        fetchedAt: now,
-        ai: null,
-        feedback: null,
-        starred: false,
-      });
-      added++;
-    }
+    added = addItems(store.get(), source, await fetchSourceItems(source));
     source.lastError = null;
   } catch (err) {
     source.lastError = String(err.message || err);
@@ -115,20 +48,10 @@ export async function refreshSource(source) {
   return added;
 }
 
-export function prune() {
-  const db = store.get();
-  const cutoff = Date.now() - db.settings.keepDays * 864e5;
-  const sourceIds = new Set(db.sources.map((s) => s.id));
-  db.items = db.items.filter(
-    (i) => i.starred || (sourceIds.has(i.sourceId) && new Date(i.fetchedAt).getTime() > cutoff),
-  );
-}
-
 export async function refreshAll() {
   const db = store.get();
-  const sources = db.sources.filter((s) => s.enabled);
-  const results = await Promise.all(sources.map((s) => refreshSource(s)));
-  prune();
+  const results = await Promise.all(db.sources.filter((s) => s.enabled).map(refreshSource));
+  prune(db);
   store.save();
   return results.reduce((a, b) => a + b, 0);
 }

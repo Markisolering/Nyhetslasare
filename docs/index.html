@@ -7,10 +7,10 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Nyhetsläsare</title>
-  <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="icon" href="/icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="/icon.svg">
-  <link rel="stylesheet" href="/style.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <div id="login" class="screen hidden">
@@ -101,6 +101,12 @@
           <label>"Många medier" från <input type="number" id="s-hotThreshold" min="2" max="20"> källor</label>
           <label>Spara artiklar i <input type="number" id="s-keepDays" min="1" max="60"> dagar</label>
 
+          <div class="local-only">
+            <h2>Fristående läge</h2>
+            <p class="muted small">Appen körs helt i din webbläsare. Allt sparas bara på den här enheten, och flödet uppdateras bara när appen är öppen. Många nyhetssajter blockerar hämtning direkt från webbläsare, så då går hämtningen via en gratis, publik proxy.</p>
+            <label>Egen CORS-proxy (valfritt) <input id="s-corsProxy" placeholder="https://min-proxy.example/?url={url}"></label>
+          </div>
+
           <button type="submit" class="primary block">Spara inställningar</button>
           <p id="settings-msg" class="muted small"></p>
         </form>
@@ -159,6 +165,6 @@
     </form>
   </dialog>
 
-  <script src="/app.js" type="module"></script>
+  <script src="app.js" type="module"></script>
 </body>
 </html>

@@ -10,6 +10,20 @@ En mobilvänlig webbapp (PWA) som samlar kultur- och nöjesnyheter från RSS-fl�
 - **Flödet:** filter för *Sorterat* (allt utom det bortsorterade), *Viktigt*, *Många medier*, *Allt*, *Bortsorterat* och *Sparat*, plus filter på region, kategori och fritextsökning.
 - Utan API-nyckel fungerar appen som en vanlig flödesläsare, och grupperingen av rubriker fungerar ändå.
 
+## Prova direkt, utan server
+
+Appen kan köras helt i webbläsaren. Öppna sidan på GitHub Pages:
+
+**https://markisolering.github.io/nyhetslasare/**
+
+I det läget:
+- sparas allt (källor, inställningar, API-nyckel, 👍/👎) bara i den webbläsare du använder
+- hämtas nya artiklar bara när appen är öppen
+- går hämtningen via en gratis, publik CORS-proxy när en nyhetssajt blockerar hämtning direkt från webbläsare. Under Inställningar kan du ange en egen proxy.
+- går AI-anropen direkt från din webbläsare till Anthropic med din egen nyckel
+
+Samma kod körs i båda lägena. Appen ser själv om den har en server bakom sig.
+
 ## Kom igång lokalt
 
 Kräver Node.js 20 eller senare.
@@ -73,10 +87,13 @@ Om modellen avböjer att bedöma en grupp artiklar körs gruppen om på en reser
 server/
   index.js    Express-server, API och schemaläggning
   fetcher.js  hämtar RSS/JSON och tar bort dubbletter
-  ai.js       AI-sortering med Claude (strukturerad JSON-utdata)
-  stories.js  grupperar artiklar om samma händelse ("många medier")
+  ai.js       kopplar AI-sorteringen till serverns lagring
   store.js    lagring i en JSON-fil
-public/       mobilgränssnittet (HTML/CSS/JS, PWA)
+docs/         mobilgränssnittet (PWA) – publiceras även på GitHub Pages
+  shared/     logik som delas av server- och webbläsarversionen
+              (sortering, gruppering, AI-prompt)
+  local/      "servern" i webbläsaren för det fristående läget
+  vendor/     Anthropic-SDK paketerat för webbläsaren (npm run build:sdk)
 ```
 
 ## Idéer att bygga vidare på
