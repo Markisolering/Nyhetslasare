@@ -128,3 +128,4 @@ dialog::backdrop { background: rgba(0,0,0,.5); }
 .empty { text-align: center; color: var(--muted); padding: 30px 10px; }
 
 body:not([data-mode="local"]) .local-only { display: none; }
+.item-reason a, .form a { color: var(--accent2); }

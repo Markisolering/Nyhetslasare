@@ -19,7 +19,7 @@ Appen kan köras helt i webbläsaren. Öppna sidan på GitHub Pages:
 I det läget:
 - sparas allt (källor, inställningar, API-nyckel, 👍/👎) bara i den webbläsare du använder
 - hämtas nya artiklar bara när appen är öppen
-- går hämtningen via en gratis, publik CORS-proxy när en nyhetssajt blockerar hämtning direkt från webbläsare. Under Inställningar kan du ange en egen proxy.
+- går hämtningen via gratis, publika CORS-proxyer när en nyhetssajt blockerar hämtning direkt från webbläsare. De är opålitliga. För stabil hämtning: sätt upp en egen gratis proxy på Cloudflare enligt [cloudflare/README.md](cloudflare/README.md).
 - går AI-anropen direkt från din webbläsare till Anthropic med din egen nyckel
 
 Samma kod körs i båda lägena. Appen ser själv om den har en server bakom sig.

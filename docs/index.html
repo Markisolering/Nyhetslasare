@@ -93,8 +93,9 @@
 
           <div class="local-only">
             <h2>Fristående läge</h2>
-            <p class="muted small">Appen körs helt i din webbläsare. Allt sparas bara på den här enheten, och flödet uppdateras bara när appen är öppen. Många nyhetssajter blockerar hämtning direkt från webbläsare, så då går hämtningen via en gratis, publik proxy.</p>
-            <label>Egen CORS-proxy (valfritt) <input id="s-corsProxy" placeholder="https://min-proxy.example/?url={url}"></label>
+            <p class="muted small">Appen körs helt i din webbläsare. Allt sparas bara på den här enheten, och flödet uppdateras bara när appen är öppen.</p>
+            <p class="muted small">De flesta nyhetssajter blockerar hämtning direkt från webbläsare. Då provar appen flera gratis mellanhänder, men de är opålitliga. För stabil hämtning: skapa en egen gratis proxy på Cloudflare enligt <a href="https://github.com/Markisolering/Nyhetslasare/blob/claude/news-sorting-ai-filter-dnxqn9/cloudflare/README.md" target="_blank" rel="noopener">den här guiden</a> (ca 5 min) och klistra in adressen nedan.</p>
+            <label>Egen CORS-proxy (valfritt) <input id="s-corsProxy" placeholder="https://nyhetsproxy.ditt-namn.workers.dev/?url={url}"></label>
           </div>
 
           <button type="submit" class="primary block">Spara inställningar</button>

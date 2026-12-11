@@ -9,12 +9,17 @@ import { SUGGESTIONS } from "../shared/suggestions.js";
 
 const KEY = "nyhetslasare-db-v1";
 
-// Publika CORS-proxyer som provas i tur och ordning om direkt hämtning blockeras.
-// De är gratis men inte alltid pålitliga. En egen proxy kan anges i Inställningar.
-const PUBLIC_PROXIES = [
-  (u) => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
-  (u) => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}`,
-  (u) => `https://corsproxy.io/?url=${encodeURIComponent(u)}`,
+// Vägar att hämta ett flöde, i den ordning de provas. Webbläsare får bara läsa
+// sajter som uttryckligen tillåter det (CORS), så de flesta nyhetssajter måste
+// hämtas via en mellanhand. Gratistjänsterna nedan är opålitliga; en egen proxy
+// (se README, Cloudflare) anges i Inställningar och provas då först.
+const enc = encodeURIComponent;
+const METHODS = [
+  { id: "direkt", url: (u) => u, kind: "text" },
+  { id: "allorigins", url: (u) => `https://api.allorigins.win/get?url=${enc(u)}`, kind: "allorigins" },
+  { id: "codetabs", url: (u) => `https://api.codetabs.com/v1/proxy?quest=${enc(u)}`, kind: "text" },
+  { id: "rss2json", url: (u) => `https://api.rss2json.com/v1/api.json?rss_url=${enc(u)}`, kind: "rss2json", rssOnly: true },
+  { id: "allorigins-raw", url: (u) => `https://api.allorigins.win/raw?url=${enc(u)}`, kind: "text" },
 ];
 
 // ---------- Lagring ----------
@@ -58,26 +63,57 @@ function save() {
 }
 
 // ---------- Hämtning ----------
-async function fetchText(url, headers = {}) {
-  const attempts = [];
-  if (db.settings.corsProxy) {
-    const p = db.settings.corsProxy;
-    attempts.push(p.includes("{url}") ? p.replace("{url}", encodeURIComponent(url)) : p + encodeURIComponent(url));
-  }
-  attempts.push(url, ...PUBLIC_PROXIES.map((f) => f(url)));
-  let lastErr;
-  for (const target of attempts) {
+function customMethod() {
+  const p = db.settings.corsProxy;
+  if (!p) return null;
+  return { id: "egen proxy", url: (u) => (p.includes("{url}") ? p.replace("{url}", enc(u)) : p + enc(u)), kind: "text" };
+}
+
+function describeError(err) {
+  if (err.name === "TimeoutError") return "tog för lång tid";
+  if (err instanceof TypeError) return "blockerad";
+  return err.message;
+}
+
+// Hämtar och tolkar en källa. Provar varje väg tills en ger artiklar, och kommer
+// ihåg vilken som fungerade så att den provas först nästa gång.
+async function fetchVia(source, parse, headers = {}) {
+  const methods = [customMethod(), ...METHODS].filter((m) => m && !(m.rssOnly && source.type === "json"));
+  methods.sort((a, b) => (b.id === source.via) - (a.id === source.via));
+  const errors = [];
+  for (const m of methods) {
     try {
-      const res = await fetch(target, { headers, signal: AbortSignal.timeout(15000) });
+      const res = await fetch(m.url(source.url), {
+        headers: m.id === "direkt" || m.id === "egen proxy" ? headers : {},
+        signal: AbortSignal.timeout(15000),
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const text = await res.text();
-      if (!text.trim()) throw new Error("Tomt svar");
-      return text;
+      let items;
+      if (m.kind === "rss2json") {
+        const data = await res.json();
+        if (data.status !== "ok") throw new Error(data.message || "fel");
+        items = data.items.map((it) => ({
+          title: core.stripHtml(it.title),
+          link: it.link || it.guid,
+          guid: it.guid || it.link,
+          summary: core.stripHtml(it.description || it.content || "").slice(0, 600),
+          published: core.toDate(it.pubDate ? it.pubDate.replace(" ", "T") + "Z" : null),
+        }));
+      } else {
+        const text = m.kind === "allorigins" ? (await res.json()).contents : await res.text();
+        if (!text?.trim()) throw new Error("tomt svar");
+        items = parse(text);
+      }
+      items = items.filter((r) => r.title);
+      if (!items.length) throw new Error("inga artiklar");
+      source.via = m.id;
+      return items;
     } catch (err) {
-      lastErr = err;
+      errors.push(`${m.id}: ${describeError(err)}`);
     }
   }
-  throw new Error(`Kunde inte hämta (${lastErr?.message || "okänt fel"})`);
+  source.via = null;
+  throw new Error("Kunde inte hämta – " + errors.join(" · "));
 }
 
 function parseFeed(xml) {
@@ -126,9 +162,9 @@ async function fetchSourceItems(source) {
         throw new Error("Ogiltig JSON i fältet för headers");
       }
     }
-    return core.mapJsonItems(JSON.parse(await fetchText(source.url, headers)), source.json).filter((r) => r.title);
+    return fetchVia(source, (text) => core.mapJsonItems(JSON.parse(text), source.json), headers);
   }
-  return parseFeed(await fetchText(source.url)).filter((r) => r.title);
+  return fetchVia(source, parseFeed);
 }
 
 async function refreshSource(source) {
@@ -159,7 +195,12 @@ async function refreshAll() {
   if (refreshing) return 0;
   refreshing = true;
   try {
-    const results = await Promise.all(db.sources.filter((s) => s.enabled).map(refreshSource));
+    // Högst tre källor åt gången, för att inte överbelasta gratisproxyerna.
+    const queue = db.sources.filter((s) => s.enabled);
+    const results = [];
+    await Promise.all([0, 1, 2].map(async () => {
+      while (queue.length) results.push(await refreshSource(queue.shift()));
+    }));
     core.prune(db);
     db.lastRefresh = new Date().toISOString();
     save();
