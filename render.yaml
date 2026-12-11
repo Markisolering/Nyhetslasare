@@ -1,0 +1,16 @@
+# Blueprint för Render (https://render.com): New → Blueprint → välj detta repo.
+services:
+  - type: web
+    name: nyhetslasare
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/auth
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: APP_PASSWORD
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false

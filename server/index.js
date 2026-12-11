@@ -5,6 +5,7 @@ import * as store from "./store.js";
 import * as fetcher from "./fetcher.js";
 import * as ai from "./ai.js";
 import { buildStories } from "./stories.js";
+import { SUGGESTIONS } from "./suggestions.js";
 
 const PORT = process.env.PORT || 3000;
 const APP_PASSWORD = process.env.APP_PASSWORD || "";
@@ -136,6 +137,7 @@ function publicSource(s) {
 }
 
 app.get("/api/sources", (req, res) => res.json(db.sources.map(publicSource)));
+app.get("/api/suggestions", (req, res) => res.json(SUGGESTIONS));
 
 app.post("/api/sources/test", async (req, res) => {
   const s = cleanSource(req.body, { type: "rss" });

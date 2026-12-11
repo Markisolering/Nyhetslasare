@@ -2,18 +2,6 @@
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 
-const SUGGESTIONS = [
-  { name: "SVT Kultur", url: "https://www.svt.se/kultur/rss.xml", region: "se" },
-  { name: "SR Kulturnytt", url: "https://api.sr.se/api/rss/program/478", region: "se" },
-  { name: "DN Kultur", url: "https://www.dn.se/rss/kultur/", region: "se" },
-  { name: "Expressen Nöje", url: "https://feeds.expressen.se/noje/", region: "se" },
-  { name: "Aftonbladet Nöjesbladet", url: "https://rss.aftonbladet.se/rss2/small/pages/sections/nojesbladet/", region: "se" },
-  { name: "The Guardian Culture", url: "https://www.theguardian.com/culture/rss", region: "int" },
-  { name: "BBC Entertainment & Arts", url: "https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml", region: "int" },
-  { name: "Variety", url: "https://variety.com/feed/", region: "int" },
-  { name: "The Hollywood Reporter", url: "https://www.hollywoodreporter.com/feed/", region: "int" },
-  { name: "Pitchfork News", url: "https://pitchfork.com/feed/feed-news/rss", region: "int" },
-];
 
 const VERDICT_LABEL = { relevant: "Viktigt", maybe: "Kanske", irrelevant: "Ointressant" };
 const TAB_TITLE = { feed: "Flöde", stories: "Stort nu", sources: "Källor", settings: "Inställningar" };
@@ -169,7 +157,7 @@ async function loadStories() {
 
 // ---------- Källor ----------
 async function loadSources() {
-  const sources = await api("/api/sources");
+  const [sources, SUGGESTIONS] = await Promise.all([api("/api/sources"), api("/api/suggestions")]);
   $("#sources-list").innerHTML = sources.length
     ? sources.map((s) => `<div class="card source ${s.enabled ? "" : "disabled"}" data-id="${s.id}">
         <div>

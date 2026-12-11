@@ -28,9 +28,24 @@ npm start            # http://localhost:3000
 | `ANTHROPIC_API_KEY` | API-nyckel till Claude. Går också att lägga in i appen. |
 | `APP_PASSWORD` | Om den är satt måste man logga in. **Sätt den alltid när appen ligger på internet.** |
 | `PORT` | Port, 3000 om inget annat anges. |
+| `SEED_SOURCES` | `false` om du inte vill få förslag på källor vid första starten. |
 | `DATA_DIR` | Mappen där `db.json` sparas, `./data` om inget annat anges. |
 
-## På mobilen
+## Prova gratis på Render (ingen programmering)
+
+1. Skapa ett konto på https://render.com och logga in med ditt GitHub-konto.
+2. Välj **New → Blueprint** och sedan repot `nyhetslasare`.
+3. Render frågar efter två värden:
+   - `APP_PASSWORD`: ett lösenord som du hittar på (skyddar appen)
+   - `ANTHROPIC_API_KEY`: din nyckel från https://console.anthropic.com (kan lämnas tom, då sorterar inte AI:n)
+4. Klicka **Apply**. Efter några minuter får du en adress som `https://nyhetslasare-xxxx.onrender.com`.
+5. Öppna adressen i mobilen, logga in och välj **Lägg till på hemskärmen**.
+
+Gratisnivån har två begränsningar. Appen somnar efter 15 minuter utan besök och tar då ungefär en halv minut att vakna. Den har inte heller någon beständig disk, så källor, inställningar och 👍/👎 nollställs när appen startas om. Lösenordet och API-nyckeln ligger i Render och följer med. För att behålla allt: lägg till en disk (Render, betald nivå) monterad på `/data` och sätt `DATA_DIR=/data`, eller kör med Docker enligt nedan.
+
+Första gången appen startar läggs ett tiotal förslag på källor in automatiskt (stäng av med `SEED_SOURCES=false`).
+
+## På mobilen, med egen server
 
 Appen behöver köras på en server så att den kan hämta flöden i bakgrunden. Det enklaste är en tjänst som kör Docker-containrar med en beständig disk, till exempel Fly.io, Render eller Railway, eller en egen VPS:
 

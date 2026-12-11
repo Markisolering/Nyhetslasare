@@ -2,6 +2,7 @@
 // och är lätt att byta mot SQLite senare om appen växer.
 import fs from "node:fs";
 import path from "node:path";
+import { SUGGESTIONS } from "./suggestions.js";
 
 const DATA_DIR = process.env.DATA_DIR || path.resolve("data");
 const DB_FILE = path.join(DATA_DIR, "db.json");
@@ -50,6 +51,9 @@ export function load() {
     };
   } else {
     db = structuredClone(DEFAULT_DB);
+    if (process.env.SEED_SOURCES !== "false") {
+      db.sources = SUGGESTIONS.map((s) => ({ ...s, id: newId(), type: "rss", enabled: true }));
+    }
     saveNow();
   }
   return db;
