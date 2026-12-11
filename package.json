@@ -1,0 +1,20 @@
+{
+  "name": "nyhetslasare",
+  "version": "0.1.0",
+  "description": "Mobilvänlig nyhetsläsare som samlar RSS/API-källor och låter en AI sortera flödet.",
+  "type": "module",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
+    "express": "^5.3.0",
+    "rss-parser": "^3.13.0"
+  }
+}

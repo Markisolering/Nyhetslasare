@@ -1,0 +1,73 @@
+# Nyhetsläsare
+
+En mobilvänlig webbapp (PWA) som samlar kultur- och nöjesnyheter från RSS-flöden och JSON-API:er i ett flöde och låter en AI (Claude) sortera det.
+
+## Vad den gör
+
+- **Källor:** lägg in RSS/Atom-flöden eller JSON-API:er. Varje källa märks *Sverige* eller *Internationellt*. För API:er anger du var i svaret artiklarna, rubriken, länken och så vidare finns (t.ex. `data.articles`), och eventuella headers som en API-nyckel.
+- **AI-sortering:** varje ny artikel får ett omdöme (*Viktigt / Kanske / Ointressant*), en poäng (0–100), en kategori och en kort motivering. AI:n utgår från **din profil** (fritext under Inställningar) och från det du har markerat med 👍/👎.
+- **"Många medier":** artiklar om samma händelse grupperas, både med AI:ns etikett och med likhet mellan rubrikerna. Fliken **🔥 Stort nu** visar det som flera av dina källor skriver om. Märkningen 🔥 visas från ett antal källor som du väljer själv (3 om du inte ändrar det).
+- **Flödet:** filter för *Sorterat* (allt utom det bortsorterade), *Viktigt*, *Många medier*, *Allt*, *Bortsorterat* och *Sparat*, plus filter på region, kategori och fritextsökning.
+- Utan API-nyckel fungerar appen som en vanlig flödesläsare, och grupperingen av rubriker fungerar ändå.
+
+## Kom igång lokalt
+
+Kräver Node.js 20 eller senare.
+
+```bash
+npm install
+npm start            # http://localhost:3000
+```
+
+Öppna appen och gå till **Inställningar**. Klistra in en Anthropic API-nyckel (skapa den på https://console.anthropic.com) eller sätt den som miljövariabel. Lägg sedan till källor under **Källor**, där det också finns förslag.
+
+### Miljövariabler
+
+| Variabel | Betydelse |
+|---|---|
+| `ANTHROPIC_API_KEY` | API-nyckel till Claude. Går också att lägga in i appen. |
+| `APP_PASSWORD` | Om den är satt måste man logga in. **Sätt den alltid när appen ligger på internet.** |
+| `PORT` | Port, 3000 om inget annat anges. |
+| `DATA_DIR` | Mappen där `db.json` sparas, `./data` om inget annat anges. |
+
+## På mobilen
+
+Appen behöver köras på en server så att den kan hämta flöden i bakgrunden. Det enklaste är en tjänst som kör Docker-containrar med en beständig disk, till exempel Fly.io, Render eller Railway, eller en egen VPS:
+
+```bash
+docker build -t nyhetslasare .
+docker run -p 3000:3000 -v nyhetsdata:/data \
+  -e APP_PASSWORD=ditt-lösenord -e ANTHROPIC_API_KEY=sk-ant-... nyhetslasare
+```
+
+Öppna adressen i mobilens webbläsare och välj **Lägg till på hemskärmen**. Då beter den sig som en app.
+
+## Kostnad för AI
+
+AI:n bedömer bara **nya** artiklar, 40 åt gången, med låg noggrannhet om du inte ändrar det. Modellen väljer du under Inställningar:
+
+- **Claude Opus 5.5** (förvalt): bäst omdöme, cirka 4 $/20 $ per miljon tokens in/ut.
+- **Claude Sonnet 5.5**: cirka hälften så dyr.
+- **Claude Haiku 5.5**: klart billigast och räcker ofta gott för sortering.
+
+Om modellen avböjer att bedöma en grupp artiklar körs gruppen om på en reservmodell (gäller inte Haiku).
+
+## Struktur
+
+```
+server/
+  index.js    Express-server, API och schemaläggning
+  fetcher.js  hämtar RSS/JSON och tar bort dubbletter
+  ai.js       AI-sortering med Claude (strukturerad JSON-utdata)
+  stories.js  grupperar artiklar om samma händelse ("många medier")
+  store.js    lagring i en JSON-fil
+public/       mobilgränssnittet (HTML/CSS/JS, PWA)
+```
+
+## Idéer att bygga vidare på
+
+- Pushnotiser när något får 🔥 eller får en hög poäng
+- Dagliga sammanfattningar ("det här hände inom kultur i dag")
+- Bevakningsord (namn, verk, institutioner) som alltid lyfts fram
+- Flera profiler eller flikar (t.ex. film, musik)
+- Byta JSON-filen mot SQLite när datamängden växer

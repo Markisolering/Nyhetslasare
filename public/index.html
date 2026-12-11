@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#14161a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Nyhetsläsare</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon.svg">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div id="login" class="screen hidden">
+    <form id="login-form" class="card login-card">
+      <h1>Nyhetsläsare</h1>
+      <input type="password" id="login-password" placeholder="Lösenord" autocomplete="current-password" required>
+      <button type="submit" class="primary">Logga in</button>
+      <p id="login-error" class="error"></p>
+    </form>
+  </div>
+
+  <div id="app" class="hidden">
+    <header class="topbar">
+      <h1 id="view-title">Flöde</h1>
+      <div class="topbar-actions">
+        <span id="ai-status" class="ai-status" title="AI-status"></span>
+        <button id="refresh-btn" class="icon-btn" aria-label="Uppdatera">⟳</button>
+      </div>
+    </header>
+
+    <main>
+      <!-- FLÖDE -->
+      <section id="tab-feed" class="tab">
+        <div class="filters">
+          <div class="chips" id="view-chips">
+            <button data-view="sorted" class="chip active">Sorterat</button>
+            <button data-view="relevant" class="chip">Viktigt</button>
+            <button data-view="hot" class="chip">🔥 Många medier</button>
+            <button data-view="all" class="chip">Allt</button>
+            <button data-view="hidden" class="chip">Bortsorterat</button>
+            <button data-view="starred" class="chip">★ Sparat</button>
+          </div>
+          <div class="filter-row">
+            <select id="region-filter">
+              <option value="">Sverige + internationellt</option>
+              <option value="se">Sverige</option>
+              <option value="int">Internationellt</option>
+            </select>
+            <select id="category-filter"><option value="">Alla kategorier</option></select>
+          </div>
+          <input type="search" id="search" placeholder="Sök i rubriker…">
+        </div>
+        <p id="feed-count" class="muted small"></p>
+        <div id="feed-list" class="list"></div>
+      </section>
+
+      <!-- STORA NYHETER -->
+      <section id="tab-stories" class="tab hidden">
+        <p class="muted small">Händelser som flera av dina källor rapporterar om de senaste 48 timmarna.</p>
+        <div id="stories-list" class="list"></div>
+      </section>
+
+      <!-- KÄLLOR -->
+      <section id="tab-sources" class="tab hidden">
+        <button id="add-source-btn" class="primary block">+ Lägg till källa</button>
+        <div id="sources-list" class="list"></div>
+        <details class="card suggestions">
+          <summary>Förslag på källor</summary>
+          <p class="muted small">Adresserna kan ändras av sajterna. Testa innan du sparar.</p>
+          <div id="suggestions-list"></div>
+        </details>
+      </section>
+
+      <!-- INSTÄLLNINGAR -->
+      <section id="tab-settings" class="tab hidden">
+        <form id="settings-form" class="card form">
+          <h2>AI-sortering</h2>
+          <label class="switch-row"><input type="checkbox" id="s-aiEnabled"> Sortera flödet med AI</label>
+          <label>Anthropic API-nyckel
+            <input type="password" id="s-apiKey" placeholder="sk-ant-…" autocomplete="off">
+            <span class="muted small" id="s-apiKey-hint"></span>
+          </label>
+          <label>Modell <select id="s-model"></select></label>
+          <label>Noggrannhet
+            <select id="s-effort">
+              <option value="low">Låg (snabbast, billigast)</option>
+              <option value="medium">Medel</option>
+              <option value="high">Hög</option>
+            </select>
+          </label>
+          <label>Din profil – vad är intressant och vad är ointressant?
+            <textarea id="s-profile" rows="14"></textarea>
+          </label>
+          <p class="muted small">AI:n lär sig också av dina 👍/👎 i flödet.</p>
+
+          <h2>Flöde</h2>
+          <label>Uppdatera var <input type="number" id="s-refreshMinutes" min="5" max="240"> minut</label>
+          <label>"Många medier" från <input type="number" id="s-hotThreshold" min="2" max="20"> källor</label>
+          <label>Spara artiklar i <input type="number" id="s-keepDays" min="1" max="60"> dagar</label>
+
+          <button type="submit" class="primary block">Spara inställningar</button>
+          <p id="settings-msg" class="muted small"></p>
+        </form>
+        <div class="card form">
+          <h2>Sortera om</h2>
+          <p class="muted small">Låt AI:n bedöma alla artiklar på nytt, t.ex. efter att du ändrat profilen. Kostar API-anrop.</p>
+          <button id="reclassify-btn" class="block">Sortera om allt</button>
+        </div>
+        <p id="stats" class="muted small center"></p>
+      </section>
+    </main>
+
+    <nav class="tabbar">
+      <button data-tab="feed" class="active"><span>📰</span>Flöde</button>
+      <button data-tab="stories"><span>🔥</span>Stort nu</button>
+      <button data-tab="sources"><span>📡</span>Källor</button>
+      <button data-tab="settings"><span>⚙️</span>Inställningar</button>
+    </nav>
+  </div>
+
+  <!-- Dialog: källa -->
+  <dialog id="source-dialog">
+    <form id="source-form" class="form" method="dialog">
+      <h2 id="source-dialog-title">Ny källa</h2>
+      <label>Namn <input id="src-name" required placeholder="t.ex. SVT Kultur"></label>
+      <label>Typ
+        <select id="src-type">
+          <option value="rss">RSS / Atom</option>
+          <option value="json">JSON-API</option>
+        </select>
+      </label>
+      <label>Adress (URL) <input id="src-url" type="url" required placeholder="https://…"></label>
+      <label>Region
+        <select id="src-region">
+          <option value="se">Sverige</option>
+          <option value="int">Internationellt</option>
+        </select>
+      </label>
+      <div id="json-fields" class="hidden">
+        <p class="muted small">Ange var i JSON-svaret fälten finns, med punktnotation (t.ex. <code>data.articles</code>). Tomt = standardnamn.</p>
+        <label>Lista med artiklar <input id="src-itemsPath" placeholder="articles"></label>
+        <label>Rubrik <input id="src-title" placeholder="title"></label>
+        <label>Länk <input id="src-link" placeholder="url"></label>
+        <label>Datum <input id="src-date" placeholder="publishedAt"></label>
+        <label>Ingress <input id="src-summary" placeholder="description"></label>
+        <label>Headers (JSON, t.ex. API-nyckel) <input id="src-headers" placeholder='{"X-Api-Key": "…"}'></label>
+      </div>
+      <label class="switch-row"><input type="checkbox" id="src-enabled" checked> Aktiv</label>
+      <div id="test-result" class="muted small"></div>
+      <div class="btn-row">
+        <button type="button" id="src-test">Testa</button>
+        <button type="button" id="src-cancel">Avbryt</button>
+        <button type="submit" class="primary">Spara</button>
+      </div>
+      <button type="button" id="src-delete" class="danger block hidden">Ta bort källan</button>
+    </form>
+  </dialog>
+
+  <script src="/app.js" type="module"></script>
+</body>
+</html>
