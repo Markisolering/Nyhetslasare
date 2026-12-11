@@ -95,15 +95,85 @@ function render() {
 }
 
 // ---------- Flöde ----------
-$$("#view-chips .chip").forEach((c) =>
-  c.addEventListener("click", () => {
-    state.view = c.dataset.view;
-    $$("#view-chips .chip").forEach((x) => x.classList.toggle("active", x === c));
+// Rullgardinsknappar: Visa, Region, Kategori
+const FILTERS = {
+  view: {
+    label: "Visa",
+    options: [
+      { value: "sorted", label: "Sorterat" },
+      { value: "relevant", label: "Viktigt" },
+      { value: "hot", label: "Många medier" },
+      { value: "all", label: "Allt" },
+      { value: "hidden", label: "Bortsorterat" },
+      { value: "starred", label: "Sparat" },
+    ],
+  },
+  region: {
+    label: "Region",
+    options: [
+      { value: "", label: "Alla" },
+      { value: "se", label: "Sverige" },
+      { value: "int", label: "Internationellt", short: "Utland" },
+    ],
+  },
+  category: { label: "Kategori", options: [{ value: "", label: "Alla" }] },
+};
+const DEFAULTS = { view: "sorted", region: "", category: "" };
+
+function renderDropdown(key) {
+  const f = FILTERS[key];
+  const el = $(`.dd[data-key="${key}"]`);
+  const current = f.options.find((o) => o.value === state[key]) || f.options[0];
+  const open = el.classList.contains("open");
+  el.classList.toggle("changed", state[key] !== DEFAULTS[key]);
+  el.innerHTML = `<button class="dd-btn" aria-haspopup="listbox" aria-expanded="${open}">
+      <span class="dd-label">${f.label}<svg class="dd-chevron" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
+      <span class="dd-value">${esc(current.short || current.label)}</span>
+    </button>
+    <div class="dd-menu" role="listbox">${f.options.map((o) =>
+      `<button role="option" data-value="${esc(o.value)}" class="${o.value === state[key] ? "selected" : ""}">${esc(o.label)}</button>`).join("")}</div>`;
+}
+
+function setOpen(el, open) {
+  el.classList.toggle("open", open);
+  el.querySelector(".dd-btn")?.setAttribute("aria-expanded", String(open));
+}
+
+function closeDropdowns(except) {
+  $$(".dd.open").forEach((d) => d !== except && setOpen(d, false));
+}
+
+$$(".dd").forEach((el) => {
+  renderDropdown(el.dataset.key);
+  el.addEventListener("click", (e) => {
+    const opt = e.target.closest(".dd-menu button");
+    const key = el.dataset.key;
+    if (opt) {
+      state[key] = opt.dataset.value;
+      setOpen(el, false);
+      renderDropdown(key);
+      loadFeed();
+    } else if (e.target.closest(".dd-btn")) {
+      closeDropdowns(el);
+      setOpen(el, !el.classList.contains("open"));
+    }
+  });
+});
+document.addEventListener("click", (e) => {
+  if (e.target.isConnected && !e.target.closest(".dd")) closeDropdowns();
+});
+
+$("#search-toggle").addEventListener("click", () => {
+  const input = $("#search");
+  const show = !input.classList.toggle("hidden");
+  $("#search-toggle").classList.toggle("changed", show);
+  if (show) input.focus();
+  else if (state.q) {
+    input.value = "";
+    state.q = "";
     loadFeed();
-  }),
-);
-$("#region-filter").addEventListener("change", (e) => { state.region = e.target.value; loadFeed(); });
-$("#category-filter").addEventListener("change", (e) => { state.category = e.target.value; loadFeed(); });
+  }
+});
 let searchTimer;
 $("#search").addEventListener("input", (e) => {
   clearTimeout(searchTimer);
@@ -136,13 +206,12 @@ function itemHtml(i) {
 async function loadFeed() {
   const params = new URLSearchParams({ view: state.view, region: state.region, category: state.category, q: state.q });
   const data = await api("/api/items?" + params);
-  const sel = $("#category-filter");
-  sel.innerHTML = `<option value="">Alla kategorier</option>` +
-    data.categories.map((c) => `<option ${c === state.category ? "selected" : ""}>${esc(c)}</option>`).join("");
+  FILTERS.category.options = [{ value: "", label: "Alla" }, ...data.categories.map((c) => ({ value: c, label: c }))];
+  if (!$('.dd[data-key="category"]').classList.contains("open")) renderDropdown("category");
   $("#feed-count").textContent = `${data.total} artiklar` + (data.total > data.items.length ? ` (visar ${data.items.length})` : "");
   $("#feed-list").innerHTML = data.items.length
     ? data.items.map(itemHtml).join("")
-    : `<div class="empty">Inga artiklar här än.<br>Lägg till källor under 📡 Källor.</div>`;
+    : `<div class="empty">Inga artiklar här än.<br>Lägg till källor under Källor.</div>`;
 }
 
 $("#feed-list").addEventListener("click", async (e) => {
@@ -309,6 +378,7 @@ $("#settings-form").addEventListener("submit", async (e) => {
   if ($("#s-apiKey").value.trim()) body.apiKey = $("#s-apiKey").value.trim();
   await api("/api/settings", { method: "PUT", body });
   $("#settings-msg").textContent = "Sparat ✓";
+  pollStatus();
   setTimeout(() => ($("#settings-msg").textContent = ""), 2000);
   loadSettings();
 });

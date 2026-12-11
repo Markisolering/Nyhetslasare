@@ -34,25 +34,15 @@
     <main>
       <!-- FLÖDE -->
       <section id="tab-feed" class="tab">
-        <div class="filters">
-          <div class="chips" id="view-chips">
-            <button data-view="sorted" class="chip active">Sorterat</button>
-            <button data-view="relevant" class="chip">Viktigt</button>
-            <button data-view="hot" class="chip">🔥 Många medier</button>
-            <button data-view="all" class="chip">Allt</button>
-            <button data-view="hidden" class="chip">Bortsorterat</button>
-            <button data-view="starred" class="chip">★ Sparat</button>
-          </div>
-          <div class="filter-row">
-            <select id="region-filter">
-              <option value="">Sverige + internationellt</option>
-              <option value="se">Sverige</option>
-              <option value="int">Internationellt</option>
-            </select>
-            <select id="category-filter"><option value="">Alla kategorier</option></select>
-          </div>
-          <input type="search" id="search" placeholder="Sök i rubriker…">
+        <div class="filter-bar">
+          <div class="dd" data-key="view"></div>
+          <div class="dd" data-key="region"></div>
+          <div class="dd" data-key="category"></div>
+          <button id="search-toggle" class="dd-btn icon-only" aria-label="Sök">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          </button>
         </div>
+        <input type="search" id="search" class="hidden" placeholder="Sök i rubriker och ingresser…">
         <p id="feed-count" class="muted small"></p>
         <div id="feed-list" class="list"></div>
       </section>
@@ -120,10 +110,10 @@
     </main>
 
     <nav class="tabbar">
-      <button data-tab="feed" class="active"><span>📰</span>Flöde</button>
-      <button data-tab="stories"><span>🔥</span>Stort nu</button>
-      <button data-tab="sources"><span>📡</span>Källor</button>
-      <button data-tab="settings"><span>⚙️</span>Inställningar</button>
+      <button data-tab="feed" class="active">Flöde</button>
+      <button data-tab="stories">Stort nu</button>
+      <button data-tab="sources">Källor</button>
+      <button data-tab="settings">Inställningar</button>
     </nav>
   </div>
 
