@@ -14,7 +14,7 @@ En mobilvänlig webbapp (PWA) som samlar kultur- och nöjesnyheter från RSS-fl�
 
 Appen kan köras helt i webbläsaren. Öppna sidan på GitHub Pages:
 
-**https://markisolering.github.io/nyhetslasare/**
+**https://markisolering.github.io/Nyhetslasare/**
 
 I det läget:
 - sparas allt (källor, inställningar, API-nyckel, 👍/👎) bara i den webbläsare du använder
