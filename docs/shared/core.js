@@ -25,6 +25,7 @@ export const DEFAULT_SETTINGS = {
   keepDays: 7,
   aiEnabled: true,
   corsProxy: "",
+  briefWebSearch: true, // låt AI:n söka på webben när den sammanfattar
   hideTypes: [], // texttyper som sorteras bort, t.ex. ["analysis", "opinion"]
 };
 
@@ -293,6 +294,25 @@ export function queryItems(db, query = {}) {
   return { total, items, categories };
 }
 
+// Artikeln och övriga artiklar om samma händelse, som underlag för en sammanfattning.
+export function briefContext(db, id) {
+  const item = db.items.find((i) => i.id === id);
+  if (!item) throw new Error("Hittades inte");
+  const story = buildStories(db.items, storyOptions(db)).itemToStory.get(id);
+  const related = story
+    ? story.items.map((si) => db.items.find((i) => i.id === si.id)).filter(Boolean).slice(0, 12)
+    : [];
+  return { item, related };
+}
+
+// Hämtar sparad sammanfattning eller ber AI:n skriva en ny.
+export async function getBrief(db, id, generateBrief, refresh = false) {
+  const { item, related } = briefContext(db, id);
+  if (item.brief && !refresh) return item.brief;
+  item.brief = await generateBrief(db.settings, item, related);
+  return item.brief;
+}
+
 export function queryStories(db) {
   const stories = buildStories(db.items, storyOptions(db)).stories.map(({ copiedIds, ...rest }) => rest);
   return { hotThreshold: db.settings.hotThreshold, stories };
@@ -335,5 +355,6 @@ export function updateSettings(db, b = {}) {
   if (b.keepDays) s.keepDays = Math.max(1, Math.min(60, Number(b.keepDays) || 7));
   if (typeof b.aiEnabled === "boolean") s.aiEnabled = b.aiEnabled;
   if (typeof b.corsProxy === "string") s.corsProxy = b.corsProxy.trim();
+  if (typeof b.briefWebSearch === "boolean") s.briefWebSearch = b.briefWebSearch;
   if (Array.isArray(b.hideTypes)) s.hideTypes = b.hideTypes.filter((t) => t in TEXT_TYPES && t !== "news");
 }

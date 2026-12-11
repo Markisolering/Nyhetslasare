@@ -9,6 +9,7 @@ En mobilvänlig webbapp (PWA) som samlar kultur- och nöjesnyheter från RSS-fl�
 - **"Många medier":** artiklar om samma händelse grupperas, både med AI:ns etikett och med likhet mellan rubrikerna. Fliken **Stort nu** visar det som flera av dina källor skriver om.
 - **Byråtexter:** när samma text (t.ex. från TT, AP eller Reuters) publiceras hos flera medier räknas den som *en* rapportering. 🔥 visas först när tillräckligt många medier har rapporterat *självständigt* (3 om du inte ändrar det). AI:n känner också igen byråtexter och höjer inte nyhetsvärdet bara för att samma text finns på flera ställen.
 - **Texttyper:** AI:n märker varje artikel som nyhet, analys, åsiktstext, recension eller reportage. Under Inställningar kan du välja att sortera bort till exempel analyser och åsiktstexter. Utan AI känns de igen med enkla regler, som "Krönika:" i rubriken eller /debatt/ i adressen.
+- **Sammanfatta:** en knapp på varje artikel och händelse. AI:n skriver en kort nyhetsingress på svenska, förklarar varför nyheten är viktig och ger bakgrund och turer (utfällbart), gärna med hjälp av webbsökning. Det görs bara när du trycker, och resultatet sparas.
 - **Flödet:** filter för *Sorterat* (allt utom det bortsorterade), *Viktigt*, *Många medier*, *Allt*, *Bortsorterat* och *Sparat*, plus filter på region, kategori och fritextsökning.
 - Utan API-nyckel fungerar appen som en vanlig flödesläsare, och grupperingen av rubriker fungerar ändå.
 
@@ -89,11 +90,11 @@ Om modellen avböjer att bedöma en grupp artiklar körs gruppen om på en reser
 server/
   index.js    Express-server, API och schemaläggning
   fetcher.js  hämtar RSS/JSON och tar bort dubbletter
-  ai.js       kopplar AI-sorteringen till serverns lagring
+  ai.js       kopplar AI-sortering och sammanfattning till serverns lagring
   store.js    lagring i en JSON-fil
 docs/         mobilgränssnittet (PWA) – publiceras även på GitHub Pages
   shared/     logik som delas av server- och webbläsarversionen
-              (sortering, gruppering, AI-prompt)
+              (sortering, gruppering, AI-prompter, sammanfattning)
   local/      "servern" i webbläsaren för det fristående läget
   vendor/     Anthropic-SDK paketerat för webbläsaren (npm run build:sdk)
 ```

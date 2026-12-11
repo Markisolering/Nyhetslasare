@@ -5,6 +5,7 @@
 import Anthropic from "../vendor/anthropic-sdk.js";
 import * as core from "../shared/core.js";
 import { createClassifier } from "../shared/classify.js";
+import { createBriefer } from "../shared/brief.js";
 import { SEED_SOURCES, SUGGESTION_GROUPS } from "../shared/suggestions.js";
 
 const KEY = "nyhetslasare-db-v1";
@@ -204,6 +205,12 @@ const PAUSE_MS = 1500;
 const RETRY_PAUSE_MS = 20000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+const briefer = createBriefer({
+  Anthropic,
+  getApiKey: () => db.settings.apiKey,
+  clientOptions: { dangerouslyAllowBrowser: true, ...(baseURL ? { baseURL } : {}) },
+});
+
 let refreshing = false;
 let progress = null; // { total, done, index, current, failed, pass, waiting }
 let queue = []; // källor som väntar i pågående omgång
@@ -281,6 +288,8 @@ const routes = [
   ["GET", /^\/api\/items$/, (m, q) => core.queryItems(db, q)],
   ["GET", /^\/api\/stories$/, () => core.queryStories(db)],
   ["POST", /^\/api\/items\/([^/]+)\/feedback$/, (m, q, b) => withSave(core.setFeedback(db, m[1], b?.vote))],
+  ["POST", /^\/api\/items\/([^/]+)\/brief$/, async (m, q, b) =>
+    withSave(await core.getBrief(db, m[1], briefer.generateBrief, Boolean(b?.refresh)))],
   ["POST", /^\/api\/items\/([^/]+)\/star$/, (m) => withSave(core.toggleStar(db, m[1]))],
   ["GET", /^\/api\/sources$/, () => db.sources.map((s) => core.publicSource(db, s))],
   ["GET", /^\/api\/suggestions$/, () => SUGGESTION_GROUPS],

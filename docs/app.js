@@ -203,7 +203,62 @@ function mediaText(s) {
   return s.copiedCount > 0 ? `${base} · ${s.copiedCount + 1} samma text` : base;
 }
 
+// ---------- Sammanfatta ----------
+const briefs = new Map(); // id -> sammanfattning
+const briefOpen = new Set();
+const briefBusy = new Set();
+const briefErr = new Map();
+
+function briefHtml(id, ctx = "feed") {
+  if (!briefOpen.has(ctx + ":" + id)) return "";
+  if (briefBusy.has(id)) {
+    return `<div class="brief"><div class="brief-loading"><span class="dot-spin"></span>AI skriver… Det kan ta upp till en minut.</div></div>`;
+  }
+  if (briefErr.has(id)) {
+    return `<div class="brief"><p class="error small">${esc(briefErr.get(id))}</p>
+      <button class="link" data-act="rebrief">Försök igen</button></div>`;
+  }
+  const b = briefs.get(id);
+  if (!b) return "";
+  return `<div class="brief">
+    <p class="brief-ingress">${esc(b.ingress)}</p>
+    ${b.why ? `<p class="brief-why"><strong>Därför är det viktigt:</strong> ${esc(b.why)}</p>` : ""}
+    ${b.background.length ? `<details class="brief-bg"><summary>Bakgrund och turer</summary>
+      <ul>${b.background.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>
+      ${b.sources?.length ? `<div class="brief-sources">Källor: ${b.sources.map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a>`).join(" · ")}</div>` : ""}
+    </details>` : ""}
+    <div class="brief-foot">AI-genererat${b.webSearch ? " med webbsökning" : ""} – kontrollera uppgifterna. <button class="link" data-act="rebrief">Gör om</button></div>
+  </div>`;
+}
+
+function briefButton(id, ctx = "feed") {
+  const open = briefOpen.has(ctx + ":" + id);
+  return `<button data-act="brief" class="brief-btn ${open ? "on" : ""}">${open ? "Dölj sammanfattning" : "Sammanfatta"}</button>`;
+}
+
+async function onBriefClick(id, refresh, rerender, ctx = "feed") {
+  const key = ctx + ":" + id;
+  if (!refresh && briefOpen.has(key)) {
+    briefOpen.delete(key);
+    return rerender();
+  }
+  briefOpen.add(key);
+  briefErr.delete(id);
+  if (briefs.has(id) && !refresh) return rerender();
+  briefBusy.add(id);
+  rerender();
+  try {
+    briefs.set(id, await api(`/api/items/${id}/brief`, { method: "POST", body: { refresh } }));
+  } catch (err) {
+    briefErr.set(id, err.message);
+  } finally {
+    briefBusy.delete(id);
+    rerender();
+  }
+}
+
 function itemHtml(i) {
+  if (i.brief && !briefs.has(i.id)) briefs.set(i.id, i.brief);
   const verdict = i.verdict;
   const badges = [
     `<span class="badge region">${i.region === "se" ? "SE" : "INT"}</span>`,
@@ -220,16 +275,26 @@ function itemHtml(i) {
     <div class="item-meta">${badges}</div>
     ${i.hiddenReason ? `<div class="item-reason">${esc(i.hiddenReason)}</div>` : i.ai?.reason ? `<div class="item-reason">AI: ${esc(i.ai.reason)}</div>` : ""}
     <div class="item-actions">
+      ${briefButton(i.id)}
+      <span class="spacer"></span>
       <button data-act="up" class="${i.feedback === "up" ? "on" : ""}" title="Intressant">👍</button>
       <button data-act="down" class="${i.feedback === "down" ? "on" : ""}" title="Ointressant">👎</button>
       <button data-act="star" class="${i.starred ? "on" : ""}" title="Spara">${i.starred ? "★" : "☆"}</button>
     </div>
+    ${briefHtml(i.id)}
   </article>`;
+}
+
+// Ritar om flödet från senaste data utan att hämta igen (för sammanfattningar).
+let lastFeedData = null;
+function rerenderFeed() {
+  if (lastFeedData) $("#feed-list").innerHTML = lastFeedData.items.map(itemHtml).join("");
 }
 
 async function loadFeed() {
   const params = new URLSearchParams({ view: state.view, region: state.region, category: state.category, q: state.q });
   const data = await api("/api/items?" + params);
+  lastFeedData = data;
   FILTERS.category.options = [{ value: "", label: "Alla" }, ...data.categories.map((c) => ({ value: c, label: c }))];
   if (!$('.dd[data-key="category"]').classList.contains("open")) renderDropdown("category");
   $("#feed-count").textContent = `${data.total} artiklar` + (data.total > data.items.length ? ` (visar ${data.items.length})` : "");
@@ -244,6 +309,7 @@ $("#feed-list").addEventListener("click", async (e) => {
   const card = btn.closest(".item");
   const id = card.dataset.id;
   const act = btn.dataset.act;
+  if (act === "brief" || act === "rebrief") return onBriefClick(id, act === "rebrief", rerenderFeed);
   if (act === "star") {
     await api(`/api/items/${id}/star`, { method: "POST" });
   } else {
@@ -276,7 +342,8 @@ function storyHtml(s, hotThreshold) {
   const li = (i) => `<li><a href="${esc(i.link)}" target="_blank" rel="noopener">${esc(i.title)}</a>
     <span class="muted">– ${esc(i.sourceName)} · ${ago(i.published)}${i.copied ? " · samma text" : ""}</span></li>`;
   const hot = s.independentCount >= hotThreshold;
-  return `<article class="card story">
+  const bid = s.items[0].id;
+  return `<article class="card story" data-brief-id="${bid}">
     <div class="item-meta">
       <span class="badge ${hot ? "hot" : ""}">${hot ? "🔥 " : ""}${mediaText(s)}</span>
       ${s.regions.map((r) => `<span class="badge region">${r === "se" ? "SE" : "INT"}</span>`).join("")}
@@ -286,12 +353,30 @@ function storyHtml(s, hotThreshold) {
     <div class="muted small">${s.sources.map(esc).join(", ")}</div>
     <ul>${s.items.slice(0, MAX).map(li).join("")}</ul>
     ${s.items.length > MAX ? `<details class="more"><summary>Visa alla ${s.items.length} artiklar</summary><ul>${s.items.slice(MAX).map(li).join("")}</ul></details>` : ""}
+    <div class="item-actions">${briefButton(bid, "story")}</div>
+    ${briefHtml(bid, "story")}
   </article>`;
 }
 
+function rerenderStories() {
+  if (lastStoriesData) renderStories(lastStoriesData);
+}
+let lastStoriesData = null;
+
+$("#stories-list").addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-act]");
+  if (!btn) return;
+  const id = btn.closest(".story").dataset.briefId;
+  onBriefClick(id, btn.dataset.act === "rebrief", rerenderStories, "story");
+});
+
 async function loadStories() {
   renderDropdown("time");
-  const { stories, hotThreshold } = await api("/api/stories");
+  lastStoriesData = await api("/api/stories");
+  renderStories(lastStoriesData);
+}
+
+function renderStories({ stories, hotThreshold }) {
   if (!stories.length) {
     $("#stories-list").innerHTML = `<div class="empty">Inga händelser som flera källor rapporterar om just nu.</div>`;
     return;
@@ -439,6 +524,7 @@ $("#source-form").addEventListener("submit", async (e) => {
 async function loadSettings() {
   const s = await api("/api/settings");
   $("#s-aiEnabled").checked = s.aiEnabled;
+  $("#s-briefWebSearch").checked = s.briefWebSearch !== false;
   $$("[name=hideTypes]").forEach((c) => (c.checked = (s.hideTypes || []).includes(c.value)));
   $("#s-apiKey").value = "";
   $("#s-apiKey-hint").textContent = (s.apiKeyFromEnv
@@ -461,6 +547,7 @@ $("#settings-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const body = {
     aiEnabled: $("#s-aiEnabled").checked,
+    briefWebSearch: $("#s-briefWebSearch").checked,
     hideTypes: $$("[name=hideTypes]:checked").map((c) => c.value),
     model: $("#s-model").value,
     effort: $("#s-effort").value,

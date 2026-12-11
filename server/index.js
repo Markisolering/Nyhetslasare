@@ -61,6 +61,11 @@ app.post("/api/items/:id/feedback", handle((req) => {
   store.save();
   return r;
 }));
+app.post("/api/items/:id/brief", handle(async (req) => {
+  const brief = await core.getBrief(db, req.params.id, ai.generateBrief, Boolean(req.body?.refresh));
+  store.save();
+  return brief;
+}));
 app.post("/api/items/:id/star", handle((req) => {
   const r = core.toggleStar(db, req.params.id);
   store.save();
