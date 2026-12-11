@@ -85,6 +85,7 @@ $$(".tabbar button").forEach((b) =>
     $$(".tabbar button").forEach((x) => x.classList.toggle("active", x === b));
     $$(".tab").forEach((t) => t.classList.toggle("hidden", t.id !== "tab-" + state.tab));
     $("#view-title").textContent = TAB_TITLE[state.tab];
+    renderPanel();
     window.scrollTo(0, 0);
     render();
   }),
@@ -209,36 +210,117 @@ const briefOpen = new Set();
 const briefBusy = new Set();
 const briefErr = new Map();
 
-function briefHtml(id, ctx = "feed") {
-  if (!briefOpen.has(ctx + ":" + id)) return "";
+// Själva innehållet i en sammanfattning (laddar, fel eller text).
+function briefBody(id) {
   if (briefBusy.has(id)) {
-    return `<div class="brief"><div class="brief-loading"><span class="dot-spin"></span>AI skriver… Det kan ta upp till en minut.</div></div>`;
+    return `<div class="brief-loading"><span class="dot-spin"></span>AI skriver… Det kan ta upp till en minut.</div>`;
   }
   if (briefErr.has(id)) {
-    return `<div class="brief"><p class="error small">${esc(briefErr.get(id))}</p>
-      <button class="link" data-act="rebrief">Försök igen</button></div>`;
+    return `<p class="error small">${esc(briefErr.get(id))}</p>
+      <button class="link" data-act="rebrief">Försök igen</button>`;
   }
   const b = briefs.get(id);
   if (!b) return "";
-  return `<div class="brief">
+  return `
     <p class="brief-ingress">${esc(b.ingress)}</p>
     ${b.why ? `<p class="brief-why"><strong>Därför är det viktigt:</strong> ${esc(b.why)}</p>` : ""}
     ${b.background.length ? `<details class="brief-bg"><summary>Bakgrund och turer</summary>
       <ul>${b.background.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>
       ${b.sources?.length ? `<div class="brief-sources">Källor: ${b.sources.map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a>`).join(" · ")}</div>` : ""}
     </details>` : ""}
-    <div class="brief-foot">AI-genererat${b.webSearch ? " med webbsökning" : ""} – kontrollera uppgifterna. <button class="link" data-act="rebrief">Gör om</button></div>
-  </div>`;
+    <div class="brief-foot">AI-genererat${b.webSearch ? " med webbsökning" : ""} – kontrollera uppgifterna. <button class="link" data-act="rebrief">Gör om</button></div>`;
+}
+
+// I mobilvyn fälls sammanfattningen ut under inlägget; i datorvyn visas den i sidopanelen.
+function briefHtml(id, ctx = "feed") {
+  if (isDesktop() || !briefOpen.has(ctx + ":" + id)) return "";
+  return `<div class="brief">${briefBody(id)}</div>`;
 }
 
 function briefButton(id, ctx = "feed") {
+  if (isDesktop()) {
+    const shown = panel && panel.id === id && panel.ctx === ctx;
+    return `<button data-act="brief" class="brief-btn ${shown ? "on" : ""}">${shown ? "Visas till höger" : "Sammanfatta"}</button>`;
+  }
   const open = briefOpen.has(ctx + ":" + id);
   return `<button data-act="brief" class="brief-btn ${open ? "on" : ""}">${open ? "Dölj sammanfattning" : "Sammanfatta"}</button>`;
 }
 
-async function onBriefClick(id, refresh, rerender, ctx = "feed") {
+// ---------- Sidopanel (datorvyn) ----------
+let panel = null; // { id, ctx, title, sourceName, link }
+
+function renderPanel() {
+  const el = $("#side-panel");
+  const showPanel = isDesktop() && (state.tab === "feed" || state.tab === "stories");
+  el.classList.toggle("hidden", !showPanel);
+  if (!showPanel) return;
+  if (!panel || panel.ctx !== (state.tab === "feed" ? "feed" : "story")) {
+    el.innerHTML = `<div class="panel-empty">Tryck på <strong>Sammanfatta</strong> på en nyhet för att få ingress, varför den är viktig och bakgrund här.</div>`;
+    return;
+  }
+  el.innerHTML = `<div class="panel-card" data-id="${panel.id}">
+    <div class="panel-head">
+      <div>
+        <div class="item-meta">${esc(panel.sourceName || "")}</div>
+        <a class="panel-title" href="${esc(panel.link || "#")}" target="_blank" rel="noopener">${esc(panel.title)}</a>
+      </div>
+      <button class="icon-btn" data-act="close-panel" aria-label="Stäng">✕</button>
+    </div>
+    <div class="brief">${briefBody(panel.id)}</div>
+  </div>`;
+}
+
+$("#side-panel").addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-act]");
+  if (!btn || !panel) return;
+  if (btn.dataset.act === "close-panel") {
+    panel = null;
+    rerenderCurrent();
+  } else if (btn.dataset.act === "rebrief") {
+    onBriefClick(panel.id, true, rerenderCurrent, panel.ctx);
+  }
+});
+
+function rerenderCurrent() {
+  if (state.tab === "feed") rerenderFeed();
+  if (state.tab === "stories") rerenderStories();
+  renderPanel();
+}
+
+// ---------- Visning: mobil / dator ----------
+const wideQuery = window.matchMedia("(min-width: 1000px)");
+function layoutChoice() {
+  return localStorage.getItem("nyhetslasare-layout") || "auto";
+}
+function isDesktop() {
+  const c = layoutChoice();
+  return c === "desktop" || (c === "auto" && wideQuery.matches);
+}
+function applyLayout() {
+  document.body.classList.toggle("desktop", isDesktop());
+  $$("[name=layout]").forEach((r) => (r.checked = r.value === layoutChoice()));
+  rerenderCurrent();
+}
+wideQuery.addEventListener("change", applyLayout);
+$$("[name=layout]").forEach((r) =>
+  r.addEventListener("change", () => {
+    localStorage.setItem("nyhetslasare-layout", r.value);
+    applyLayout();
+  }),
+);
+
+async function onBriefClick(id, refresh, rerender, ctx = "feed", meta = {}) {
   const key = ctx + ":" + id;
-  if (!refresh && briefOpen.has(key)) {
+  if (isDesktop()) {
+    // Datorvyn: visa i sidopanelen; ett nytt tryck på samma nyhet stänger den.
+    const same = panel && panel.id === id && panel.ctx === ctx;
+    if (same && !refresh) {
+      panel = null;
+      return rerenderCurrent();
+    }
+    if (!same) panel = { id, ctx, ...meta };
+    rerender = rerenderCurrent;
+  } else if (!refresh && briefOpen.has(key)) {
     briefOpen.delete(key);
     return rerender();
   }
@@ -309,7 +391,14 @@ $("#feed-list").addEventListener("click", async (e) => {
   const card = btn.closest(".item");
   const id = card.dataset.id;
   const act = btn.dataset.act;
-  if (act === "brief" || act === "rebrief") return onBriefClick(id, act === "rebrief", rerenderFeed);
+  if (act === "brief" || act === "rebrief") {
+    const meta = {
+      title: $(".item-title", card)?.textContent,
+      link: $(".item-title", card)?.getAttribute("href"),
+      sourceName: $(".item-meta strong", card)?.textContent,
+    };
+    return onBriefClick(id, act === "rebrief", rerenderFeed, "feed", meta);
+  }
   if (act === "star") {
     await api(`/api/items/${id}/star`, { method: "POST" });
   } else {
@@ -366,8 +455,14 @@ let lastStoriesData = null;
 $("#stories-list").addEventListener("click", (e) => {
   const btn = e.target.closest("button[data-act]");
   if (!btn) return;
-  const id = btn.closest(".story").dataset.briefId;
-  onBriefClick(id, btn.dataset.act === "rebrief", rerenderStories, "story");
+  const card = btn.closest(".story");
+  const id = card.dataset.briefId;
+  const meta = {
+    title: $("h3", card)?.textContent,
+    link: $("li a", card)?.getAttribute("href"),
+    sourceName: $(".muted.small", card)?.textContent,
+  };
+  onBriefClick(id, btn.dataset.act === "rebrief", rerenderStories, "story", meta);
 });
 
 async function loadStories() {
@@ -640,6 +735,7 @@ async function pollStatus() {
 
 async function start() {
   $("#app").classList.remove("hidden");
+  applyLayout();
   render();
   pollStatus();
   setInterval(pollStatus, 30000);

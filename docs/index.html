@@ -32,6 +32,8 @@
     </header>
 
     <main>
+      <div class="layout">
+        <div class="content">
       <!-- FLÖDE -->
       <section id="tab-feed" class="tab">
         <div class="filter-bar">
@@ -108,6 +110,14 @@
           <label class="switch-row"><input type="checkbox" name="hideTypes" value="feature"> Reportage och intervjuer utan nyhet</label>
           <p class="muted small">AI:n avgör texttypen. Utan AI används enklare regler (t.ex. "Krönika:" i rubriken eller /debatt/ i adressen). Artiklar som AI:n bedömde innan den här inställningen fanns får texttyp om du trycker Sortera om allt längre ned.</p>
 
+          <h2>Visning</h2>
+          <div class="segmented" id="layout-choice" role="radiogroup" aria-label="Visning">
+            <label><input type="radio" name="layout" value="auto"><span>Automatisk</span></label>
+            <label><input type="radio" name="layout" value="mobile"><span>Mobil</span></label>
+            <label><input type="radio" name="layout" value="desktop"><span>Dator</span></label>
+          </div>
+          <p class="muted small">Datorvyn ger bredare inlägg och visar sammanfattningar i en egen kolumn till höger. Automatisk väljer efter skärmens bredd. Gäller den här enheten och ändras direkt.</p>
+
           <h2>Flöde</h2>
           <label>Uppdatera var <input type="number" id="s-refreshMinutes" min="5" max="240"> minuter</label>
           <label>"Många medier" från <input type="number" id="s-hotThreshold" min="2" max="20"> källor</label>
@@ -130,6 +140,9 @@
         </div>
         <p id="stats" class="muted small center"></p>
       </section>
+        </div>
+        <aside id="side-panel" class="side-panel"></aside>
+      </div>
     </main>
 
     <nav class="tabbar">
