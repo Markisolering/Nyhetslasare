@@ -566,14 +566,24 @@ function renderStories({ stories, hotThreshold }) {
 }
 
 // ---------- Källor ----------
+// Ett fel hos en källa som fungerat nyligen är oftast tillfälligt (gratistjänsterna
+// som hämtar flödena är överbelastade). Det visas då lugnare, med detaljerna infällda.
+function sourceErrorHtml(s) {
+  if (!s.lastError) return "";
+  const recentOk = (s.lastOk && Date.now() - new Date(s.lastOk) < 6 * 3600e3) || (!s.lastOk && s.itemCount > 0);
+  const details = `<details class="err-details"><summary>Detaljer</summary>${esc(s.lastError)}</details>`;
+  return recentOk
+    ? `<div class="warn small">Tillfälligt fel vid senaste hämtningen${s.lastOk ? ` (fungerade ${ago(s.lastOk) === "nyss" ? "nyss" : "för " + ago(s.lastOk) + " sedan"})` : ""}. Provas igen automatiskt.${details}</div>`
+    : `<div class="error small">Kunde inte hämtas. ${details}</div>`;
+}
 async function loadSources() {
   const [sources, GROUPS] = await Promise.all([api("/api/sources"), api("/api/suggestions")]);
   $("#sources-list").innerHTML = sources.length
     ? sources.map((s) => `<div class="card source ${s.enabled ? "" : "disabled"}" data-id="${s.id}">
         <div>
           <div class="name">${esc(s.name)} <span class="badge region">${s.region === "se" ? "SE" : "INT"}</span> <span class="badge">${s.type.toUpperCase()}</span></div>
-          <div class="muted small">${s.itemCount} ${s.itemCount === 1 ? "artikel" : "artiklar"}${s.lastFetched ? " · hämtad " + ago(s.lastFetched) + " sedan" : ""}</div>
-          ${s.lastError ? `<div class="error small">Fel: ${esc(s.lastError)}</div>` : ""}
+          <div class="muted small">${s.itemCount} ${s.itemCount === 1 ? "artikel" : "artiklar"}${s.lastFetched ? " · hämtad " + (ago(s.lastFetched) === "nyss" ? "nyss" : ago(s.lastFetched) + " sedan") : ""}</div>
+          ${sourceErrorHtml(s)}
         </div>
         <button data-edit="${s.id}">Ändra</button>
       </div>`).join("")
@@ -825,8 +835,8 @@ $("#refresh-btn").addEventListener("click", startRefresh);
 $("#refresh-all-btn").addEventListener("click", startRefresh);
 
 function progressText(p) {
-  if (p.pass === 2 && p.waiting) return `${p.total === 1 ? "1 källa" : p.total + " källor"} misslyckades. Försöker igen om en stund…`;
-  const what = p.pass === 2 ? "Försöker igen" : "Hämtar";
+  if (p.pass >= 2 && p.waiting) return `${p.total === 1 ? "1 källa" : p.total + " källor"} misslyckades. Försöker igen om en stund…`;
+  const what = p.pass >= 2 ? "Försöker igen" : "Hämtar";
   return `${what} ${p.index || 1} av ${p.total}${p.current ? ": " + p.current : ""}`;
 }
 

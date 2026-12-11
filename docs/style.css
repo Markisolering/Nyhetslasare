@@ -254,3 +254,9 @@ html, body { overflow-x: clip; }
 .item.saved.dim { opacity: 1; }
 .item-actions .icon-act.saved-on { color: #8a6500; border-color: var(--saved); background: color-mix(in srgb, var(--saved) 35%, var(--card)); }
 @media (prefers-color-scheme: dark) { .item-actions .icon-act.saved-on { color: var(--saved); } }
+
+/* Fel hos källor */
+.warn { color: #b7791f; }
+@media (prefers-color-scheme: dark) { .warn { color: #f0b54a; } }
+.err-details summary { cursor: pointer; text-decoration: underline; display: inline; }
+.err-details[open] { color: var(--muted); }

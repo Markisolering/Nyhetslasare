@@ -41,6 +41,7 @@ export async function refreshSource(source) {
   try {
     added = addItems(store.get(), source, await fetchSourceItems(source));
     source.lastError = null;
+    source.lastOk = new Date().toISOString();
   } catch (err) {
     source.lastError = String(err.message || err);
   }

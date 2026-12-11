@@ -84,7 +84,10 @@ function describeError(err) {
 const cooldown = {};
 
 async function fetchVia(source, parse, headers = {}) {
-  const methods = [customMethod(), ...METHODS].filter((m) => m && !(m.rssOnly && source.type === "json"));
+  const methods = [customMethod(), ...METHODS].filter((m) =>
+    m && !(m.rssOnly && source.type === "json") &&
+    // Sajter som spärrar direkt hämtning gör det varje gång; prova bara då och då.
+    !(m.id === "direkt" && source.noDirect && Math.random() > 0.1));
   methods.sort((a, b) => (b.id === source.via) - (a.id === source.via));
   const errors = [];
   for (const m of methods) {
@@ -118,8 +121,10 @@ async function fetchVia(source, parse, headers = {}) {
       items = items.filter((r) => r.title);
       if (!items.length) throw new Error("inga artiklar");
       source.via = m.id;
+      if (m.id === "direkt") source.noDirect = false;
       return items;
     } catch (err) {
+      if (m.id === "direkt" && err instanceof TypeError) source.noDirect = true;
       errors.push(`${m.id}: ${describeError(err)}`);
     }
   }
@@ -183,6 +188,7 @@ async function refreshSource(source) {
   try {
     added = core.addItems(db, source, await fetchSourceItems(source));
     source.lastError = null;
+    source.lastOk = new Date().toISOString();
   } catch (err) {
     source.lastError = String(err.message || err);
   }
@@ -211,6 +217,7 @@ const ai = createClassifier({
 // inte överbelastas. De som misslyckas provas igen efter en längre paus.
 const PAUSE_MS = 1500;
 const RETRY_PAUSE_MS = 20000;
+const LAST_RETRY_PAUSE_MS = 90000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const briefer = createBriefer({
@@ -285,6 +292,15 @@ async function runRefresh(sources) {
     await runQueue(failed, 2);
     save();
     ai.classifyPending();
+    // Gratistjänsterna har ofta tillfälliga problem: ett sista försök en stund senare.
+    const still = failed.filter((s) => s.lastError && db.sources.includes(s));
+    if (still.length) {
+      progress = { total: still.length, done: 0, current: null, failed: 0, pass: 3, waiting: true };
+      await sleep(LAST_RETRY_PAUSE_MS);
+      await runQueue(still, 3);
+      save();
+      ai.classifyPending();
+    }
   }
 }
 
