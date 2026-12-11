@@ -183,6 +183,33 @@ async function fetchSourceItems(source) {
   return fetchVia(source, parseFeed);
 }
 
+// Letar efter en fungerande flödesadress på sajten när den angivna är fel.
+// Görs högst en gång i veckan per källa.
+async function discoverFeed(source) {
+  if (source.type !== "rss") return null;
+  if (source.discoveryAt && Date.now() - new Date(source.discoveryAt) < 7 * 864e5) return null;
+  source.discoveryAt = new Date().toISOString();
+  let origin;
+  try {
+    origin = new URL(source.url).origin + "/";
+  } catch {
+    return null;
+  }
+  let html = "";
+  try {
+    // Startsidan hämtas som text (typ "json" stänger av rss2json, som bara läser flöden).
+    const page = { ...source, url: origin, type: "json", via: null };
+    html = (await fetchVia(page, (text) => [{ title: "sida", text }]))[0].text;
+  } catch {}
+  for (const url of core.feedCandidates(html, origin, source.url)) {
+    try {
+      const items = await fetchVia({ ...source, url, via: source.via }, parseFeed);
+      if (items.length) return { url, items };
+    } catch {}
+  }
+  return null;
+}
+
 async function refreshSource(source) {
   let added = 0;
   try {
@@ -191,6 +218,16 @@ async function refreshSource(source) {
     source.lastOk = new Date().toISOString();
   } catch (err) {
     source.lastError = String(err.message || err);
+    if (core.looksLikeWrongFeedUrl(source.lastError)) {
+      const found = await discoverFeed(source);
+      if (found) {
+        source.previousUrl = source.url;
+        source.url = found.url;
+        added = core.addItems(db, source, found.items);
+        source.lastError = null;
+        source.lastOk = new Date().toISOString();
+      }
+    }
   }
   source.lastFetched = new Date().toISOString();
   return added;

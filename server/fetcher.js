@@ -1,13 +1,15 @@
 // Hämtar artiklar från RSS/Atom-flöden och JSON-API:er (serverversionen).
 import Parser from "rss-parser";
 import * as store from "./store.js";
-import { addItems, focusSources, mapJsonItems, prune, stripHtml, toDate } from "../docs/shared/core.js";
+import { addItems, feedCandidates, focusSources, looksLikeWrongFeedUrl, mapJsonItems, prune, stripHtml, toDate } from "../docs/shared/core.js";
 
 const UA = "Nyhetslasare/0.1 (personlig nyhetsläsare)";
 const parser = new Parser({ timeout: 20000, headers: { "User-Agent": UA } });
 
 async function fetchRss(source) {
-  const feed = await parser.parseURL(source.url);
+  const feed = await parser.parseURL(source.url).catch((err) => {
+    throw new Error(String(err.message || err));
+  });
   return (feed.items || []).map((it) => ({
     title: stripHtml(it.title),
     link: it.link || it.guid || "",
@@ -36,6 +38,28 @@ export async function fetchSourceItems(source) {
   return raw.filter((r) => r.title);
 }
 
+// Letar efter en fungerande flödesadress på sajten när den angivna är fel.
+async function discoverFeed(source) {
+  if (source.type !== "rss") return null;
+  if (source.discoveryAt && Date.now() - new Date(source.discoveryAt) < 7 * 864e5) return null;
+  source.discoveryAt = new Date().toISOString();
+  let origin, html = "";
+  try {
+    origin = new URL(source.url).origin + "/";
+    const res = await fetch(origin, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(20000) });
+    if (res.ok) html = await res.text();
+  } catch {
+    if (!origin) return null;
+  }
+  for (const url of feedCandidates(html, origin, source.url)) {
+    try {
+      const items = (await fetchRss({ ...source, url })).filter((r) => r.title);
+      if (items.length) return { url, items };
+    } catch {}
+  }
+  return null;
+}
+
 export async function refreshSource(source) {
   let added = 0;
   try {
@@ -44,6 +68,16 @@ export async function refreshSource(source) {
     source.lastOk = new Date().toISOString();
   } catch (err) {
     source.lastError = String(err.message || err);
+    if (looksLikeWrongFeedUrl(source.lastError)) {
+      const found = await discoverFeed(source);
+      if (found) {
+        source.previousUrl = source.url;
+        source.url = found.url;
+        added = addItems(store.get(), source, found.items);
+        source.lastError = null;
+        source.lastOk = new Date().toISOString();
+      }
+    }
   }
   source.lastFetched = new Date().toISOString();
   return added;

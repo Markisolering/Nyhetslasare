@@ -4,7 +4,7 @@ En mobilvänlig webbapp (PWA) som samlar kultur- och nöjesnyheter från RSS-fl�
 
 ## Vad den gör
 
-- **Källor:** lägg in RSS/Atom-flöden eller JSON-API:er. Varje källa märks *Sverige* eller *Internationellt*. För API:er anger du var i svaret artiklarna, rubriken, länken och så vidare finns (t.ex. `data.articles`), och eventuella headers som en API-nyckel.
+- **Källor:** lägg in RSS/Atom-flöden eller JSON-API:er. Varje källa märks *Sverige* eller *Internationellt*. För API:er anger du var i svaret artiklarna, rubriken, länken och så vidare finns (t.ex. `data.articles`), och eventuella headers som en API-nyckel. Om en flödesadress inte fungerar (t.ex. HTTP 404) letar appen själv upp rätt RSS-adress på sajtens startsida, högst en gång i veckan per källa, och byter till den.
 - **AI-sortering:** varje ny artikel får ett omdöme (*Viktigt / Kanske / Ointressant*), en poäng (0–100), en kategori och en kort motivering. AI:n utgår från **din profil** (fritext under Inställningar) och från det du har markerat med 👍/👎.
 - **"Många medier":** artiklar om samma händelse grupperas, både med AI:ns etikett och med likhet mellan rubrikerna. Fliken **Stort nu** visar det som flera av dina källor skriver om.
 - **Byråtexter:** när samma text (t.ex. från TT, AP eller Reuters) publiceras hos flera medier räknas den som *en* rapportering. 🔥 visas först när tillräckligt många medier har rapporterat *självständigt* (3 om du inte ändrar det). AI:n känner också igen byråtexter och höjer inte nyhetsvärdet bara för att samma text finns på flera ställen.

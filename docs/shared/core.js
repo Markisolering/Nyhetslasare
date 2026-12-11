@@ -98,6 +98,34 @@ export function mapJsonItems(body, map = {}) {
   });
 }
 
+// ---------- Hitta rätt flödesadress ----------
+// Om en flödesadress inte fungerar letar appen själv på sajtens startsida efter
+// <link rel="alternate" type="application/rss+xml">, och provar sedan vanliga
+// adresser. Returnerar en lista med kandidater, bästa först.
+const COMMON_FEED_PATHS = ["/rss", "/feed", "/rss.xml", "/feed/", "/rss/nyheter", "/feeds/rss", "/?service=rss"];
+
+export function feedCandidates(html, pageUrl, failedUrl) {
+  const out = [];
+  const add = (u) => {
+    try {
+      const abs = new URL(u, pageUrl).href;
+      if (abs !== failedUrl && !out.includes(abs)) out.push(abs);
+    } catch {}
+  };
+  for (const tag of String(html || "").match(/<link\b[^>]*>/gi) || []) {
+    if (!/rel=["']?alternate/i.test(tag) || !/(rss|atom)\+xml/i.test(tag)) continue;
+    const href = tag.match(/href=["']([^"']+)["']/i);
+    if (href) add(href[1].replace(/&amp;/g, "&"));
+  }
+  for (const p of COMMON_FEED_PATHS) add(p);
+  return out.slice(0, 6);
+}
+
+// Fel som tyder på att adressen är fel (inte att sajten tillfälligt inte svarar).
+export function looksLikeWrongFeedUrl(message = "") {
+  return /HTTP (404|410|400|301|302)|inte ett giltigt RSS|inga artiklar|tomt svar|Status code (404|410)|Non-whitespace before first tag|Unexpected close tag|Feed not recognized/i.test(message);
+}
+
 // Snabb, synkron hash (FNV-1a) för artikel-id:n.
 export function hashId(s) {
   let h1 = 0x811c9dc5, h2 = 0x01000193;
