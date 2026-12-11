@@ -2,7 +2,7 @@
 // och är lätt att byta mot SQLite senare om appen växer.
 import fs from "node:fs";
 import path from "node:path";
-import { DEFAULT_SETTINGS, newId } from "../docs/shared/core.js";
+import { DEFAULT_SETTINGS, migrateSettings, newId } from "../docs/shared/core.js";
 import { SEED_SOURCES } from "../docs/shared/suggestions.js";
 
 const DATA_DIR = process.env.DATA_DIR || path.resolve("data");
@@ -16,7 +16,7 @@ export function load() {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   if (fs.existsSync(DB_FILE)) {
     const raw = JSON.parse(fs.readFileSync(DB_FILE, "utf8"));
-    db = { sources: [], items: [], feedback: [], ...raw, settings: { ...DEFAULT_SETTINGS, ...(raw.settings || {}) } };
+    db = { sources: [], items: [], feedback: [], ...raw, settings: migrateSettings(raw.settings || {}) };
   } else {
     db = { settings: { ...DEFAULT_SETTINGS }, sources: [], items: [], feedback: [] };
     if (process.env.SEED_SOURCES !== "false") {

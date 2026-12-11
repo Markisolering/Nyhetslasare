@@ -79,9 +79,9 @@ docker run -p 3000:3000 -v nyhetsdata:/data \
 
 AI:n bedömer bara **nya** artiklar, 40 åt gången, med låg noggrannhet om du inte ändrar det. Modellen väljer du under Inställningar:
 
-- **Claude Opus 5.5** (förvalt): bäst omdöme, cirka 4 $/20 $ per miljon tokens in/ut.
-- **Claude Sonnet 5.5**: cirka hälften så dyr.
-- **Claude Haiku 5.5**: klart billigast och räcker ofta gott för sortering.
+- **Claude Haiku 5.5** (förvalt): klart billigast, cirka 0,10 $/0,50 $ per miljon tokens in/ut, och räcker ofta gott för sortering.
+- **Claude Sonnet 5.5**: cirka 2 $/10 $, ett mellanläge.
+- **Claude Opus 5.5**: bäst omdöme, cirka 4 $/20 $.
 
 Om modellen avböjer att bedöma en grupp artiklar körs gruppen om på en reservmodell (gäller inte Haiku).
 

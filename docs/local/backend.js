@@ -29,7 +29,7 @@ let db = load();
 function load() {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY));
-    if (raw) return { sources: [], items: [], feedback: [], ...raw, settings: { ...core.DEFAULT_SETTINGS, ...raw.settings } };
+    if (raw) return { sources: [], items: [], feedback: [], ...raw, settings: core.migrateSettings(raw.settings) };
   } catch {}
   const fresh = {
     settings: { ...core.DEFAULT_SETTINGS },

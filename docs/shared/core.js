@@ -18,7 +18,7 @@ Ointressant:
 export const DEFAULT_SETTINGS = {
   profile: DEFAULT_PROFILE,
   apiKey: "",
-  model: "claude-opus-5-5",
+  model: "claude-haiku-5-5",
   effort: "low",
   refreshMinutes: 15,
   hotThreshold: 3,
@@ -27,12 +27,24 @@ export const DEFAULT_SETTINGS = {
   corsProxy: "",
   briefWebSearch: true, // låt AI:n söka på webben när den sammanfattar
   hideTypes: [], // texttyper som sorteras bort, t.ex. ["analysis", "opinion"]
+  settingsVersion: 2,
 };
 
+// Uppgraderar sparade inställningar från äldre versioner.
+// Version 2: Haiku blev standardmodell i stället för Opus.
+export function migrateSettings(saved = {}) {
+  const s = { ...DEFAULT_SETTINGS, ...saved };
+  if ((saved.settingsVersion || 1) < 2) {
+    if (s.model === "claude-opus-5-5") s.model = "claude-haiku-5-5";
+    s.settingsVersion = 2;
+  }
+  return s;
+}
+
 export const MODELS = [
-  { id: "claude-opus-5-5", label: "Claude Opus 5.5 (bäst omdöme)" },
-  { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5 (billigare)" },
-  { id: "claude-haiku-5-5", label: "Claude Haiku 5.5 (billigast, snabbast)" },
+  { id: "claude-haiku-5-5", label: "Claude Haiku 5.5 (billigast, snabbast – standard)" },
+  { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5 (mellanläge)" },
+  { id: "claude-opus-5-5", label: "Claude Opus 5.5 (bäst omdöme, dyrast)" },
 ];
 
 export function newId() {
