@@ -222,7 +222,7 @@ function briefBody(id) {
   const b = briefs.get(id);
   if (!b) return "";
   return `
-    <p class="brief-ingress">${esc(b.ingress)}</p>
+    <div class="brief-ingress">${ingressLines(b.ingress)}</div>
     ${b.why ? `<p class="brief-why"><strong>Därför är det viktigt:</strong> ${esc(b.why)}</p>` : ""}
     ${b.background.length ? `<details class="brief-bg"><summary>Bakgrund och turer</summary>
       <ul>${b.background.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>
@@ -661,6 +661,14 @@ $("#settings-form").addEventListener("submit", async (e) => {
   setTimeout(() => ($("#settings-msg").textContent = ""), 2000);
   loadSettings();
 });
+
+// Ingressen är en trestegare med en mening per rad. Äldre sammanfattningar
+// utan radbrytningar delas upp i meningar.
+function ingressLines(text) {
+  let lines = text.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  if (lines.length === 1) lines = text.match(/[^.!?]+[.!?]+(?=\s+[A-ZÅÄÖ0-9"”»]|\s*$)/g)?.map((l) => l.trim()) || lines;
+  return lines.map((l) => `<p>${esc(l)}</p>`).join("");
+}
 
 // ---------- AI-kostnad ----------
 const kr = (v) => v.toLocaleString("sv-SE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " kr";

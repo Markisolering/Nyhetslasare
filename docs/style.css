@@ -158,7 +158,9 @@ body:not([data-mode="local"]) .local-only { display: none; }
 .story .item-actions { margin-top: 10px; justify-content: flex-start; }
 .brief { margin-top: 4px; padding: 12px 14px; border-radius: 10px; background: var(--card2); display: grid; gap: 8px; font-size: 15px; }
 .brief p { margin: 0; }
-.brief-ingress { font-weight: 600; line-height: 1.45; }
+.brief-ingress { line-height: 1.45; }
+.brief-ingress p { margin: 0 0 6px; }
+.brief-ingress p:first-child { font-weight: 650; }
 .brief-why { line-height: 1.45; }
 .brief-bg summary { cursor: pointer; font-weight: 600; color: var(--accent2); }
 .brief-bg ul { margin: 8px 0 0; padding-left: 18px; }

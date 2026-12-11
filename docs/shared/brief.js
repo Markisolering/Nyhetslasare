@@ -18,7 +18,11 @@ ${fmt(item)}
 ${others.length ? `\n<andra_artiklar_om_samma_handelse>\n${others.map(fmt).join("\n")}\n</andra_artiklar_om_samma_handelse>\n` : ""}
 Skriv tre delar om nyheten, i exakt detta format:
 
-<ingress>En nyhetsingress på 2–3 meningar: vad har hänt, vem det gäller och när. Bara fakta som stöds av källorna.</ingress>
+<ingress>En ingress som trestegare: tre korta meningar, var och en på egen rad.
+Steg 1: själva nyheten – det viktigaste som hänt, i aktiv form och presens eller perfekt. Högst cirka 15 ord.
+Steg 2: den viktigaste detaljen eller utvecklingen – vem, vad, när eller hur.
+Steg 3: följden, reaktionen eller vad som händer härnäst.
+Korta, raka meningar utan bisatsnästen och utan inskott. Inga rubriker, numrering eller punkter. Bara fakta som stöds av källorna.</ingress>
 <varfor>1–3 meningar om varför nyheten är viktig eller intressant för en svensk kultur- och nöjespublik.</varfor>
 <bakgrund>Bakgrund och turer: tidigare händelser, sammanhang och tidslinje fram till nu. 3–6 korta punkter, var och en på egen rad och inledd med "- ".</bakgrund>
 ${webSearch ? "\nSök på webben vid behov för att bekräfta uppgifter och ta fram bakgrund och turer. Gör högst några få sökningar. Skriv inga källhänvisningar i texten." : ""}
