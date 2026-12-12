@@ -4,7 +4,7 @@ import * as store from "./store.js";
 import { addItems, feedCandidates, focusSources, looksLikeWrongFeedUrl, mapJsonItems, prune, stripHtml, toDate } from "../docs/shared/core.js";
 
 const UA = "Nyhetslasare/0.1 (personlig nyhetsläsare)";
-const parser = new Parser({ timeout: 20000, headers: { "User-Agent": UA } });
+const parser = new Parser({ timeout: 20000, headers: { "User-Agent": UA }, customFields: { item: [["source", "source", { keepArray: true }]] } });
 
 async function fetchRss(source) {
   const feed = await parser.parseURL(source.url).catch((err) => {
@@ -13,6 +13,8 @@ async function fetchRss(source) {
   return (feed.items || []).map((it) => ({
     title: stripHtml(it.title),
     link: it.link || it.guid || "",
+    outletUrl: it.source?.[0]?.$?.url || undefined,
+    outletName: it.source?.[0]?._ || undefined,
     guid: it.guid || it.id || it.link,
     summary: stripHtml(it.contentSnippet || it.summary || it.content || "").slice(0, 600),
     published: toDate(it.isoDate || it.pubDate),

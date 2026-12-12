@@ -438,12 +438,35 @@ const UTRIKES_GROUPS = [
 ];
 
 // Källförslag per bevakningsområde (se focus.js).
+
+// Reuters har inga egna öppna RSS-flöden sedan 2020. Artiklarna hämtas i
+// stället via Google Nyheters sökflöde, avgränsat till reuters.com.
+const REUTERS = {
+  kultur: [
+    { name: "Reuters – kultur och nöje", url: "https://news.google.com/rss/search?q=site%3Areuters.com/lifestyle%20when%3A2d&hl=en-US&gl=US&ceid=US:en", seed: true, late: "reuters" },
+  ],
+  sport: [
+    { name: "Reuters – sport", url: "https://news.google.com/rss/search?q=site%3Areuters.com/sports%20when%3A2d&hl=en-US&gl=US&ceid=US:en", seed: true, late: "reuters" },
+  ],
+  ekonomi: [
+    { name: "Reuters – ekonomi", url: "https://news.google.com/rss/search?q=site%3Areuters.com/business%20when%3A2d&hl=en-US&gl=US&ceid=US:en", seed: true, late: "reuters" },
+    { name: "Reuters – marknader", url: "https://news.google.com/rss/search?q=site%3Areuters.com/markets%20when%3A2d&hl=en-US&gl=US&ceid=US:en", seed: true, late: "reuters" },
+  ],
+  inrikes: [
+    { name: "Reuters – om Sverige", url: "https://news.google.com/rss/search?q=site%3Areuters.com%20%28Sweden%20OR%20Swedish%29%20when%3A7d&hl=en-US&gl=US&ceid=US:en", seed: true, late: "reuters" },
+  ],
+  utrikes: [
+    { name: "Reuters – världen", url: "https://news.google.com/rss/search?q=site%3Areuters.com/world%20when%3A2d&hl=en-US&gl=US&ceid=US:en", seed: true, late: "reuters" },
+  ],
+};
+const reutersGroup = (focus) => ({ name: "Internationellt – Reuters", sources: REUTERS[focus] });
+
 export const SUGGESTIONS_BY_FOCUS = {
-  kultur: KULTUR_GROUPS,
-  sport: SPORT_GROUPS,
-  ekonomi: EKONOMI_GROUPS,
-  inrikes: INRIKES_GROUPS,
-  utrikes: UTRIKES_GROUPS,
+  kultur: [...KULTUR_GROUPS, reutersGroup("kultur")],
+  sport: [...SPORT_GROUPS, reutersGroup("sport")],
+  ekonomi: [...EKONOMI_GROUPS, reutersGroup("ekonomi")],
+  inrikes: [...INRIKES_GROUPS, reutersGroup("inrikes")],
+  utrikes: [...UTRIKES_GROUPS, reutersGroup("utrikes")],
 };
 // Bakåtkompatibelt namn: förslagen för kultur och nöje.
 export const SUGGESTION_GROUPS = KULTUR_GROUPS;
@@ -457,7 +480,13 @@ export const SUGGESTIONS = Object.entries(SUGGESTIONS_BY_FOCUS).flatMap(([focus,
 
 // Källor som läggs in automatiskt första gången ett bevakningsområde används.
 export function seedSources(focus = "kultur") {
-  return SUGGESTIONS.filter((s) => s.seed && s.focus === focus).map(({ seed, group, ...s }) => s);
+  return SUGGESTIONS.filter((s) => s.seed && s.focus === focus).map(({ seed, group, late, ...s }) => s);
 }
 
 export const SEED_SOURCES = seedSources("kultur");
+
+// Standardkällor som tillkommit senare. De läggs in en gång i områden som redan
+// används, så att befintliga användare också får dem.
+export function lateSeeds() {
+  return SUGGESTIONS.filter((s) => s.seed && s.late).map(({ seed, group, ...s }) => s);
+}

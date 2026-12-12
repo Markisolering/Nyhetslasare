@@ -2,7 +2,7 @@
 // Ingen kod här får använda Node- eller webbläsarspecifika API:er.
 import { buildStories, outletOf } from "./stories.js";
 import { FOCUSES, DEFAULT_FOCUS, focusOf, itemFocus, profileFor } from "./focus.js";
-import { seedSources } from "./suggestions.js";
+import { lateSeeds, seedSources } from "./suggestions.js";
 
 export { FOCUSES, itemFocus, profileFor };
 
@@ -148,7 +148,8 @@ export function addItems(db, source, rawItems) {
   const cutoff = Date.now() - (db.settings.keepDays || 7) * 864e5;
   const now = new Date().toISOString();
   let added = 0;
-  for (const r of rawItems) {
+  for (const raw of rawItems) {
+    const r = fromAggregator(raw);
     if (!r.title) continue;
     if (r.published && new Date(r.published).getTime() < cutoff) continue;
     const id = hashId(r.link || r.guid || r.title);
@@ -164,6 +165,7 @@ export function addItems(db, source, rawItems) {
       focus: itemFocus(source),
       title: r.title,
       link: r.link,
+      ...(r.outletUrl ? { outletUrl: r.outletUrl } : {}),
       summary: (r.summary || "").slice(0, 600),
       published: r.published || now,
       fetchedAt: now,
@@ -175,6 +177,18 @@ export function addItems(db, source, rawItems) {
     added++;
   }
   return added;
+}
+
+// Flöden från Google Nyheter länkar via news.google.com och har mediets namn
+// sist i rubriken ("Rubrik - Reuters"). Mediets riktiga adress står i
+// <source url="...">, och används så att Stort nu räknar rätt medium.
+function fromAggregator(r) {
+  if (!r.outletUrl) return r;
+  let title = r.title || "";
+  if (r.outletName && title.endsWith(" - " + r.outletName)) title = title.slice(0, -(r.outletName.length + 3)).trim();
+  let summary = r.summary || "";
+  if (/news\.google\./.test(r.link || "") && summary.startsWith(title)) summary = "";
+  return { ...r, title, summary };
 }
 
 function normTitle(t = "") {
@@ -226,7 +240,28 @@ export function ensureFocusSources(db) {
   const list = seedSources(focus).filter((src) => !have.has(src.url));
   for (const src of list) db.sources.push({ ...src, id: newId(), type: "rss", enabled: true, focus });
   db.seededFocuses = [...new Set([...(db.seededFocuses || []), focus])];
+  addLateSeeds(db);
   return list.length;
+}
+
+// Lägger in senare tillkomna standardkällor (en gång per källa) i områden som
+// redan har använts. Returnerar antalet tillagda.
+export function addLateSeeds(db) {
+  const done = new Set(db.lateSeeds || []);
+  const used = new Set([...(db.seededFocuses || []), ...db.sources.map(itemFocus)]);
+  const have = new Set(db.sources.map((src) => src.url));
+  let added = 0;
+  for (const { late, ...src } of lateSeeds()) {
+    const key = `${late}:${src.focus}:${src.url}`;
+    if (done.has(key) || !used.has(src.focus)) continue;
+    done.add(key);
+    if (have.has(src.url)) continue;
+    db.sources.push({ ...src, id: newId(), type: "rss", enabled: true });
+    have.add(src.url);
+    added++;
+  }
+  db.lateSeeds = [...done];
+  return added;
 }
 
 // Källor och artiklar i valt bevakningsområde.

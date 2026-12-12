@@ -43,7 +43,7 @@ const ALIASES = { "bbci.co.uk": "bbc.co.uk", "bbc.com": "bbc.co.uk", "nyti.ms": 
 const SECOND_LEVEL = new Set(["co", "com", "org", "net", "ac", "gov", "or", "ne"]);
 export function outletOf(item) {
   try {
-    const parts = new URL(item.link).hostname.replace(/^www\./, "").split(".");
+    const parts = new URL(item.outletUrl || item.link).hostname.replace(/^www\./, "").split(".");
     const n = parts.length >= 3 && SECOND_LEVEL.has(parts[parts.length - 2]) && parts[parts.length - 1].length === 2 ? 3 : 2;
     const domain = parts.slice(-n).join(".");
     return ALIASES[domain] || domain;

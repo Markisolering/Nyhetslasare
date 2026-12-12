@@ -30,7 +30,11 @@ let db = load();
 function load() {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY));
-    if (raw) return { sources: [], items: [], feedback: [], ...raw, settings: core.migrateSettings(raw.settings) };
+    if (raw) {
+      const loaded = { sources: [], items: [], feedback: [], ...raw, settings: core.migrateSettings(raw.settings) };
+      if (core.addLateSeeds(loaded)) persist(loaded);
+      return loaded;
+    }
   } catch {}
   const fresh = {
     settings: { ...core.DEFAULT_SETTINGS },
@@ -40,6 +44,7 @@ function load() {
     feedback: [],
     lastRefresh: null,
   };
+  core.addLateSeeds(fresh);
   persist(fresh);
   return fresh;
 }
@@ -146,9 +151,12 @@ function parseFeed(xml) {
   if (rssItems.length) {
     return rssItems.map((it) => {
       const link = text(it, "link") || text(it, "guid");
+      const src = it.getElementsByTagName("source")[0];
       return {
         title: core.stripHtml(text(it, "title")),
         link,
+        outletUrl: src?.getAttribute("url") || undefined,
+        outletName: src?.textContent?.trim() || undefined,
         guid: text(it, "guid") || link,
         summary: core.stripHtml(text(it, "description", "content:encoded")).slice(0, 600),
         published: core.toDate(text(it, "pubDate", "dc:date")),

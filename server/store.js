@@ -2,7 +2,7 @@
 // och är lätt att byta mot SQLite senare om appen växer.
 import fs from "node:fs";
 import path from "node:path";
-import { DEFAULT_SETTINGS, migrateSettings, newId } from "../docs/shared/core.js";
+import { DEFAULT_SETTINGS, addLateSeeds, migrateSettings, newId } from "../docs/shared/core.js";
 import { seedSources } from "../docs/shared/suggestions.js";
 
 const DATA_DIR = process.env.DATA_DIR || path.resolve("data");
@@ -17,11 +17,13 @@ export function load() {
   if (fs.existsSync(DB_FILE)) {
     const raw = JSON.parse(fs.readFileSync(DB_FILE, "utf8"));
     db = { sources: [], items: [], feedback: [], ...raw, settings: migrateSettings(raw.settings || {}) };
+    if (addLateSeeds(db)) saveNow();
   } else {
     db = { settings: { ...DEFAULT_SETTINGS }, sources: [], items: [], feedback: [] };
     if (process.env.SEED_SOURCES !== "false") {
       db.sources = seedSources("kultur").map((s) => ({ ...s, id: newId(), type: "rss", enabled: true, focus: "kultur" }));
       db.seededFocuses = ["kultur"];
+      addLateSeeds(db);
     }
     saveNow();
   }
