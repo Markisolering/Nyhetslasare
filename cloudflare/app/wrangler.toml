@@ -1,0 +1,23 @@
+# Nyhetsläsarens molntjänst. Se cloudflare/app/README.md.
+name = "nyhetslasare"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+
+# Webbadresser som får använda tjänsten (kommaseparerade).
+[vars]
+ALLOWED_ORIGINS = "https://markisolering.github.io,http://localhost:3000"
+
+[[durable_objects.bindings]]
+name = "NEWS"
+class_name = "NewsDB"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["NewsDB"]
+
+# Säkerhetslina: väcker databasen om dess eget larm skulle ha stannat.
+[triggers]
+crons = ["*/10 * * * *"]
+
+[observability]
+enabled = true

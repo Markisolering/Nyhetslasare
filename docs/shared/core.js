@@ -546,7 +546,7 @@ export async function getBrief(db, id, generateBrief, refresh = false) {
 export function briefInBackground(db, id, generateBrief, save) {
   const item = db.items.find((i) => i.id === id);
   if (!item || !item.starred || item.brief || !db.settings.apiKey && !generateBrief.keyFromEnv) return;
-  getBrief(db, id, generateBrief)
+  return getBrief(db, id, generateBrief)
     .then(() => save())
     .catch((err) => console.error("[sammanfatta i bakgrunden]", err.message || err));
 }

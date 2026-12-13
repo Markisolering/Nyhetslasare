@@ -18,9 +18,12 @@ const state = {
 const showThumbs = () => localStorage.getItem("nyhetslasare-thumbs") !== "off";
 const splitOn = () => isDesktop() && localStorage.getItem("nyhetslasare-split") === "on";
 
-// Läge: "server" om appen körs med Node-servern, annars "local" där allt
-// sker i webbläsaren (t.ex. på GitHub Pages).
+// Läge: "server" om appen körs med Node-servern, "cloud" om den är ansluten
+// till molntjänsten på Cloudflare, annars "local" där allt sker i webbläsaren
+// (t.ex. på GitHub Pages).
 let localBackend = null;
+const CLOUD_KEY = "nyhetslasare-cloud";
+let cloud = JSON.parse(localStorage.getItem(CLOUD_KEY) || "null"); // { url, token }
 
 async function detectMode() {
   try {
@@ -28,6 +31,13 @@ async function detectMode() {
     const data = await res.json();
     if (data.mode === "server") return data;
   } catch {}
+  if (cloud?.url) {
+    try {
+      return await api("/api/auth");
+    } catch (err) {
+      return { mode: "cloud", required: true, authed: false, error: `Kunde inte nå molntjänsten (${err.message}).` };
+    }
+  }
   localBackend = await import("./local/backend.js");
   return localBackend.request("GET", "/api/auth");
 }
@@ -41,9 +51,11 @@ async function api(path, opts = {}) {
       throw err;
     }
   }
-  const res = await fetch(path, {
+  const base = cloud?.url ? cloud.url : "";
+  const auth = cloud?.token ? { Authorization: `Bearer ${cloud.token}` } : {};
+  const res = await fetch(base + path, {
     ...opts,
-    headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
+    headers: { "Content-Type": "application/json", ...auth, ...(opts.headers || {}) },
     body: opts.body ? JSON.stringify(opts.body) : undefined,
   });
   if (res.status === 401 && path !== "/api/login") {
@@ -70,19 +82,96 @@ function ago(iso) {
 }
 
 // ---------- Inloggning ----------
-function showLogin() {
+function showLogin(message = "") {
   $("#app").classList.add("hidden");
   $("#login").classList.remove("hidden");
+  $("#login-cloud").classList.toggle("hidden", !cloud);
+  if (cloud) $("#login-cloud-url").textContent = cloud.url;
+  $("#login-error").textContent = message;
 }
 $("#login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
-    await api("/api/login", { method: "POST", body: { password: $("#login-password").value } });
+    const password = $("#login-password").value;
+    await api("/api/login", { method: "POST", body: { password } });
+    if (cloud) {
+      cloud.token = password;
+      localStorage.setItem(CLOUD_KEY, JSON.stringify(cloud));
+      document.body.dataset.mode = "cloud";
+    }
     $("#login").classList.add("hidden");
     start();
   } catch (err) {
     $("#login-error").textContent = err.message;
   }
+});
+
+$("#login-disconnect").addEventListener("click", () => {
+  localStorage.removeItem(CLOUD_KEY);
+  location.reload();
+});
+
+// ---------- Molnläge (Cloudflare) ----------
+function cloudMsg(text, isError = false) {
+  const el = $("#cloud-msg");
+  el.textContent = text;
+  el.classList.toggle("error", isError);
+}
+
+// Ansluter den här enheten till molntjänsten och flyttar (om du vill) över
+// källor, profiler, sparat och inställningar från det fristående läget.
+$("#cloud-connect").addEventListener("click", async () => {
+  const url = $("#cloud-url").value.trim().replace(/\/+$/, "");
+  const token = $("#cloud-password").value;
+  if (!/^https?:\/\//.test(url)) return cloudMsg("Fyll i adressen till tjänsten, t.ex. https://nyhetslasare.ditt-namn.workers.dev", true);
+  if (!token) return cloudMsg("Fyll i lösenordet (APP_PASSWORD).", true);
+  const call = async (path, opts = {}) => {
+    const res = await fetch(url + path, {
+      ...opts,
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: opts.body ? JSON.stringify(opts.body) : undefined,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    return data;
+  };
+  const btn = $("#cloud-connect");
+  btn.disabled = true;
+  cloudMsg("Ansluter…");
+  try {
+    const a = await call("/api/auth");
+    if (a.mode !== "cloud") throw new Error("Adressen svarar, men är inte Nyhetsläsarens molntjänst");
+    if (!a.authed) throw new Error("Fel lösenord");
+    const st = await call("/api/status");
+    const local = await api("/api/export");
+    const hasLocal = local.sources.length > 0 || local.items.length > 0;
+    let move = false;
+    if (hasLocal && st.fresh) {
+      move = confirm("Flytta över källor, profiler, sparade och lästa artiklar och inställningar från den här webbläsaren till molnet?");
+    } else if (hasLocal) {
+      move = confirm(`Molnet har redan data (${st.sources} källor, ${st.items} artiklar).\n\nOK = ersätt molnets data med den här webbläsarens.\nAvbryt = använd molnets data (det vanliga när du ansluter ytterligare en enhet).`);
+    }
+    if (move) {
+      cloudMsg("Flyttar över…");
+      const r = await call("/api/import", { method: "POST", body: local });
+      cloudMsg(`Flyttade ${r.sources} källor och ${r.items} artiklar.`);
+    }
+    localStorage.setItem(CLOUD_KEY, JSON.stringify({ url, token }));
+    location.reload();
+  } catch (err) {
+    const hint = err instanceof TypeError
+      ? " Kontrollera adressen, och att den här sidans adress finns i ALLOWED_ORIGINS i tjänstens inställningar."
+      : "";
+    cloudMsg(`Kunde inte ansluta: ${err.message}.${hint}`, true);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("#cloud-disconnect").addEventListener("click", () => {
+  if (!confirm("Koppla från molnet på den här enheten? Appen går tillbaka till fristående läge med det som finns sparat i den här webbläsaren. Molnets data finns kvar.")) return;
+  localStorage.removeItem(CLOUD_KEY);
+  location.reload();
 });
 
 // ---------- Flikar ----------
@@ -817,9 +906,10 @@ async function loadSettings() {
   $$("[name=hideTypes]").forEach((c) => (c.checked = (s.hideTypes || []).includes(c.value)));
   $("#s-apiKey").value = "";
   $("#s-apiKey-hint").textContent = (s.apiKeyFromEnv
-    ? "Nyckeln är satt på servern (ANTHROPIC_API_KEY)."
+    ? (s.mode === "cloud" ? "Nyckeln är satt som hemlighet i Cloudflare (ANTHROPIC_API_KEY)." : "Nyckeln är satt på servern (ANTHROPIC_API_KEY).")
     : s.hasApiKey ? "En nyckel är sparad. Fyll i en ny för att byta." : "Ingen nyckel än. Skapa en på console.anthropic.com.") +
-    (s.mode === "local" ? " Nyckeln sparas bara i den här webbläsaren." : "");
+    (s.mode === "local" ? " Nyckeln sparas bara i den här webbläsaren." : "") +
+    (s.mode === "cloud" && !s.apiKeyFromEnv ? " Nyckeln sparas i din molntjänst hos Cloudflare." : "");
   $("#s-corsProxy").value = s.corsProxy || "";
   $("#s-model").innerHTML = s.models.map((m) => `<option value="${m.id}" ${m.id === s.model ? "selected" : ""}>${esc(m.label)}</option>`).join("");
   $("#s-effort").value = s.effort;
@@ -832,6 +922,10 @@ async function loadSettings() {
   const st = await api("/api/status");
   $("#stats").textContent = `${st.sources} källor · ${st.items} artiklar · ${st.ai.pending} väntar på AI` +
     (st.ai.lastError ? ` · Senaste AI-fel: ${st.ai.lastError}` : "");
+  if (cloud) {
+    $("#cloud-status").textContent = `Ansluten till ${cloud.url}. Källorna hämtas och sorteras där var ${s.refreshMinutes}:e minut, även när appen är stängd.` +
+      (st.lastRefresh ? ` Senaste hämtning: ${ago(st.lastRefresh) === "nyss" ? "nyss" : ago(st.lastRefresh) + " sedan"}.` : "");
+  }
 }
 
 $("#settings-form").addEventListener("submit", async (e) => {
@@ -1011,7 +1105,7 @@ async function start() {
 (async () => {
   const a = await detectMode();
   document.body.dataset.mode = a.mode;
-  if (a.required && !a.authed) showLogin();
+  if (a.required && !a.authed) showLogin(a.error || "");
   else start();
 })();
 

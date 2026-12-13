@@ -140,6 +140,8 @@ dialog::backdrop { background: rgba(0,0,0,.5); }
 .empty { text-align: center; color: var(--muted); padding: 30px 10px; }
 
 body:not([data-mode="local"]) .local-only { display: none; }
+body:not([data-mode="cloud"]) .cloud-only { display: none; }
+body[data-mode="server"] .cloud-card { display: none; }
 .item-reason a, .form a { color: var(--accent2); }
 
 .btn-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

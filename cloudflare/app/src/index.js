@@ -1,0 +1,469 @@
+// Nyhetsläsarens molntjänst på Cloudflare.
+//
+// Ett Durable Object ("NewsDB") håller hela databasen och kör samma logik som
+// appen (docs/shared). Det väcker sig själv med ett larm med jämna mellanrum,
+// hämtar källorna i valt bevakningsområde och låter AI:n sortera det nya,
+// även när appen är stängd. Appen (på GitHub Pages, dator eller mobil) pratar
+// med tjänsten via samma /api-adresser som serverversionen.
+//
+// Hemligheter (sätts i Cloudflare, inte i koden):
+//   APP_PASSWORD       lösenordet som appen loggar in med (krävs)
+//   ANTHROPIC_API_KEY  Claude-nyckeln (valfri; annars den som sparas i appen)
+import { DurableObject } from "cloudflare:workers";
+import Anthropic from "../../../docs/vendor/anthropic-sdk.js";
+import * as core from "../../../docs/shared/core.js";
+import { parseFeedText } from "../../../docs/shared/feedparse.js";
+import { createClassifier } from "../../../docs/shared/classify.js";
+import { createBriefer } from "../../../docs/shared/brief.js";
+import * as usage from "../../../docs/shared/usage.js";
+import { seedSources, SUGGESTIONS_BY_FOCUS } from "../../../docs/shared/suggestions.js";
+
+const UA = "Mozilla/5.0 (compatible; Nyhetslasare/1.0; +https://github.com/Markisolering/Nyhetslasare)";
+const TICK_MS = 5 * 60e3; // hur ofta tjänsten vaknar och kollar om något ska hämtas
+const CONCURRENCY = 6; // källor som hämtas samtidigt
+const FETCH_TIMEOUT_MS = 20000;
+const AI_ROUNDS_PER_TICK = 6; // högst så många sorteringsomgångar per väckning
+
+// ---------- Workern: inloggning, CORS och vidarekoppling ----------
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const cors = corsHeaders(request, env);
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+    if (!url.pathname.startsWith("/api/")) {
+      return new Response("Nyhetsläsarens molntjänst körs.", { headers: { ...cors, "Content-Type": "text/plain; charset=utf-8" } });
+    }
+    if (!env.APP_PASSWORD) return json({ error: "APP_PASSWORD saknas. Lägg in det som hemlighet i Cloudflare." }, 500, cors);
+
+    const authed = await checkPassword(bearer(request), env.APP_PASSWORD);
+    if (url.pathname === "/api/auth") return json({ mode: "cloud", required: true, authed }, 200, cors);
+    if (url.pathname === "/api/login") {
+      const body = await request.json().catch(() => ({}));
+      if (!(await checkPassword(String(body.password || ""), env.APP_PASSWORD))) return json({ error: "Fel lösenord" }, 401, cors);
+      return json({ ok: true }, 200, cors);
+    }
+    if (!authed) return json({ error: "Inte inloggad" }, 401, cors);
+
+    const res = await stub(env).fetch(request);
+    const out = new Response(res.body, res);
+    for (const [k, v] of Object.entries(cors)) out.headers.set(k, v);
+    return out;
+  },
+
+  // Schemalagd säkerhetslina: ser till att larmet i databasen är igång.
+  async scheduled(event, env) {
+    await stub(env).poke();
+  },
+};
+
+function stub(env) {
+  return env.NEWS.get(env.NEWS.idFromName("main"));
+}
+
+function corsHeaders(request, env) {
+  const allowed = String(env.ALLOWED_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean);
+  const origin = request.headers.get("Origin") || "";
+  return {
+    "Access-Control-Allow-Origin": allowed.includes(origin) ? origin : allowed[0] || "null",
+    "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
+    "Access-Control-Allow-Headers": "Authorization, Content-Type",
+    "Access-Control-Max-Age": "86400",
+    Vary: "Origin",
+  };
+}
+
+function bearer(request) {
+  const h = request.headers.get("Authorization") || "";
+  return h.startsWith("Bearer ") ? h.slice(7) : "";
+}
+
+// Jämför lösenord utan att avslöja något via svarstiden.
+async function checkPassword(given, expected) {
+  if (!given || !expected) return false;
+  const enc = new TextEncoder();
+  const [a, b] = await Promise.all([
+    crypto.subtle.digest("SHA-256", enc.encode(given)),
+    crypto.subtle.digest("SHA-256", enc.encode(expected)),
+  ]);
+  return crypto.subtle.timingSafeEqual(a, b);
+}
+
+function json(data, status = 200, headers = {}) {
+  return new Response(JSON.stringify(data), { status, headers: { ...headers, "Content-Type": "application/json; charset=utf-8" } });
+}
+
+// ---------- Hämtning ----------
+async function fetchText(url, accept) {
+  const res = await fetch(url, {
+    headers: { "User-Agent": UA, Accept: accept || "application/rss+xml, application/atom+xml, application/xml, text/xml, */*" },
+    redirect: "follow",
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.text();
+}
+
+async function fetchSourceItems(source) {
+  const url = source.url.split("#")[0];
+  if (source.type === "json") {
+    let headers = { "User-Agent": UA, Accept: "application/json" };
+    if (source.headers) {
+      try {
+        headers = { ...headers, ...JSON.parse(source.headers) };
+      } catch {
+        throw new Error("Ogiltig JSON i fältet för headers");
+      }
+    }
+    const res = await fetch(url, { headers, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return core.mapJsonItems(await res.json(), source.json).filter((r) => r.title);
+  }
+  const items = parseFeedText(await fetchText(url));
+  return core.sectionFilter(items, source.url).filter((r) => r.title);
+}
+
+// Letar efter en fungerande flödesadress på sajten när den angivna är fel.
+async function discoverFeed(source) {
+  if (source.type !== "rss") return null;
+  if (source.discoveryAt && Date.now() - new Date(source.discoveryAt) < 7 * 864e5) return null;
+  source.discoveryAt = new Date().toISOString();
+  let origin;
+  let html = "";
+  try {
+    origin = new URL(source.url).origin + "/";
+    html = await fetchText(origin, "text/html");
+  } catch {
+    if (!origin) return null;
+  }
+  for (const url of core.feedCandidates(html, origin, source.url)) {
+    try {
+      const items = parseFeedText(await fetchText(url)).filter((r) => r.title);
+      if (items.length) return { url, items };
+    } catch {}
+  }
+  return null;
+}
+
+// ---------- Databasen ----------
+// Allt utom artiklarna ligger under nyckeln "meta"; varje artikel under
+// "item:<id>". Bara ändrade artiklar skrivs när något sparas.
+export class NewsDB extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.env = env;
+    this.db = null;
+    this.written = new Map(); // id -> JSON som senast skrevs
+    this.writtenMeta = "";
+    this.saveTimer = null;
+    this.refreshing = false;
+    this.paused = false;
+    this.stopRequested = false;
+    this.progress = null;
+    this.fullRefresh = false;
+
+    const getApiKey = () => env.ANTHROPIC_API_KEY || this.db?.settings.apiKey || "";
+    const clientOptions = env.ANTHROPIC_BASE_URL ? { baseURL: env.ANTHROPIC_BASE_URL } : {};
+    const onUsage = (res, kind, model) => {
+      usage.recordUsage(this.db, res, kind, model);
+      this.save();
+    };
+    this.ai = createClassifier({ Anthropic, getDb: () => this.db, save: () => this.save(), getApiKey, clientOptions, onUsage });
+    this.briefer = createBriefer({ Anthropic, getApiKey, clientOptions, onUsage });
+    this.briefer.generateBrief.keyFromEnv = Boolean(env.ANTHROPIC_API_KEY);
+
+    ctx.blockConcurrencyWhile(() => this.load());
+  }
+
+  async load() {
+    const meta = await this.ctx.storage.get("meta");
+    if (meta) {
+      const items = [];
+      for (const [key, value] of await this.ctx.storage.list({ prefix: "item:" })) {
+        items.push(value);
+        this.written.set(key.slice(5), JSON.stringify(value));
+      }
+      this.db = { sources: [], feedback: [], ...meta, items, settings: core.migrateSettings(meta.settings || {}) };
+      this.writtenMeta = JSON.stringify(meta);
+      if (core.upgradeDb(this.db)) await this.flush();
+    } else {
+      this.db = this.fresh();
+      await this.flush();
+    }
+    if (!(await this.ctx.storage.getAlarm())) await this.ctx.storage.setAlarm(Date.now() + 5000);
+  }
+
+  fresh() {
+    const db = {
+      settings: { ...core.DEFAULT_SETTINGS },
+      sources: seedSources("kultur").map((s) => ({ ...s, id: core.newId(), type: "rss", enabled: true, focus: "kultur" })),
+      seededFocuses: ["kultur"],
+      items: [],
+      feedback: [],
+      lastRefresh: null,
+      fresh: true, // tills något flyttats över från appen
+    };
+    core.upgradeDb(db);
+    return db;
+  }
+
+  save() {
+    clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => this.flush(), 300);
+  }
+
+  async flush() {
+    clearTimeout(this.saveTimer);
+    const { items, ...meta } = this.db;
+    const puts = {};
+    const metaJson = JSON.stringify(meta);
+    if (metaJson !== this.writtenMeta) puts.meta = meta;
+    const alive = new Set();
+    for (const item of items) {
+      alive.add(item.id);
+      const j = JSON.stringify(item);
+      if (this.written.get(item.id) !== j) {
+        puts["item:" + item.id] = item;
+        this.written.set(item.id, j);
+      }
+    }
+    const gone = [...this.written.keys()].filter((id) => !alive.has(id));
+    for (const id of gone) this.written.delete(id);
+    const entries = Object.entries(puts);
+    for (let k = 0; k < entries.length; k += 128) await this.ctx.storage.put(Object.fromEntries(entries.slice(k, k + 128)));
+    const keys = gone.map((id) => "item:" + id);
+    for (let k = 0; k < keys.length; k += 128) await this.ctx.storage.delete(keys.slice(k, k + 128));
+    this.writtenMeta = metaJson;
+  }
+
+  // ---------- Schemaläggning ----------
+  async poke() {
+    if (!(await this.ctx.storage.getAlarm())) await this.ctx.storage.setAlarm(Date.now() + 1000);
+    return true;
+  }
+
+  async alarm() {
+    const full = this.fullRefresh;
+    this.fullRefresh = false;
+    try {
+      await this.tick(full);
+    } finally {
+      await this.ctx.storage.setAlarm(Date.now() + TICK_MS);
+    }
+  }
+
+  // Hämtar källor som är äldre än uppdateringsintervallet (alla om full) och
+  // sorterar det nya. Körs av larmet, så det sker även när appen är stängd.
+  async tick(full = false) {
+    if (this.refreshing) return;
+    const db = this.db;
+    const maxAge = db.settings.refreshMinutes * 60e3;
+    const wanted = core.focusSources(db)
+      .filter((s) => s.enabled && (full || !s.lastFetched || Date.now() - new Date(s.lastFetched).getTime() > maxAge - 30e3))
+      .sort((a, b) => new Date(a.lastFetched || 0) - new Date(b.lastFetched || 0));
+    if (wanted.length) {
+      this.refreshing = true;
+      this.paused = false;
+      this.stopRequested = false;
+      this.progress = { total: wanted.length, done: 0, index: 0, current: null, failed: 0, pass: 1, paused: false };
+      try {
+        await this.runQueue(wanted);
+      } finally {
+        core.prune(db);
+        db.lastRefresh = new Date().toISOString();
+        this.refreshing = false;
+        this.paused = false;
+        this.progress = null;
+        await this.flush();
+      }
+    }
+    for (let round = 0; round < AI_ROUNDS_PER_TICK; round++) {
+      const done = await this.ai.classifyPending();
+      await this.flush();
+      if (!done || this.ai.status.lastError) break;
+    }
+  }
+
+  async runQueue(sources) {
+    const queue = [...sources];
+    const worker = async () => {
+      while (queue.length) {
+        while (this.paused && !this.stopRequested) await sleep(300);
+        if (this.stopRequested) return;
+        const source = queue.shift();
+        if (!this.db.sources.includes(source) || !source.enabled) {
+          this.progress.total--;
+          continue;
+        }
+        this.progress.current = source.name;
+        this.progress.index = this.progress.done + 1;
+        await this.refreshSource(source);
+        if (source.lastError) this.progress.failed++;
+        this.progress.done++;
+        this.save();
+      }
+    };
+    await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+  }
+
+  async refreshSource(source) {
+    let added = 0;
+    try {
+      added = core.addItems(this.db, source, await fetchSourceItems(source));
+      source.lastError = null;
+      source.lastOk = new Date().toISOString();
+    } catch (err) {
+      source.lastError = err?.name === "TimeoutError" ? "Tog för lång tid (timeout)" : String(err?.message || err);
+      if (core.looksLikeWrongFeedUrl(source.lastError)) {
+        const found = await discoverFeed(source);
+        if (found) {
+          source.previousUrl = source.url;
+          source.url = found.url;
+          added = core.addItems(this.db, source, found.items);
+          source.lastError = null;
+          source.lastOk = new Date().toISOString();
+        }
+      }
+    }
+    source.lastFetched = new Date().toISOString();
+    return added;
+  }
+
+  // Startar en uppdatering direkt (via larmet, så att den får köra klart).
+  async requestRefresh(full) {
+    if (this.refreshing) return false;
+    this.fullRefresh = this.fullRefresh || full;
+    await this.ctx.storage.setAlarm(Date.now() + 50);
+    return true;
+  }
+
+  // ---------- API ----------
+  async fetch(request) {
+    const url = new URL(request.url);
+    const body = ["POST", "PUT"].includes(request.method) ? await request.json().catch(() => ({})) : undefined;
+    try {
+      const result = await this.route(request.method, url.pathname, Object.fromEntries(url.searchParams), body);
+      return json(result);
+    } catch (err) {
+      return json({ error: String(err?.message || err) }, err?.status || 400);
+    }
+  }
+
+  async route(method, path, q, b) {
+    const db = this.db;
+    const withSave = async (r) => {
+      await this.flush();
+      return r;
+    };
+    const routes = [
+      ["GET", /^\/api\/items$/, () => core.queryItems(db, q)],
+      ["GET", /^\/api\/stories$/, () => core.queryStories(db)],
+      ["POST", /^\/api\/items\/([^/]+)\/feedback$/, (m) => withSave(core.setFeedback(db, m[1], b?.vote))],
+      ["POST", /^\/api\/items\/([^/]+)\/brief$/, async (m) =>
+        withSave(await core.getBrief(db, m[1], this.briefer.generateBrief, Boolean(b?.refresh)))],
+      ["POST", /^\/api\/items\/([^/]+)\/star$/, (m) => {
+        const r = core.toggleStar(db, m[1]);
+        if (r.starred) {
+          const job = core.briefInBackground(db, m[1], this.briefer.generateBrief, () => this.save());
+          if (job?.then) this.ctx.waitUntil(job.then(() => this.flush()));
+        }
+        return withSave(r);
+      }],
+      ["POST", /^\/api\/items\/([^/]+)\/read$/, (m) => withSave(core.setRead(db, m[1], b || {}))],
+      ["GET", /^\/api\/sources$/, () => core.focusSources(db).map((s) => core.publicSource(db, s))],
+      ["GET", /^\/api\/suggestions$/, () => SUGGESTIONS_BY_FOCUS[db.settings.focus] || SUGGESTIONS_BY_FOCUS.kultur],
+      ["POST", /^\/api\/sources\/bulk$/, async () => {
+        const added = core.addSources(db, b?.sources);
+        await this.flush();
+        await this.requestRefresh(false);
+        return { ok: true, added };
+      }],
+      ["POST", /^\/api\/sources\/test$/, async () => {
+        const items = await fetchSourceItems(core.cleanSource(b, { type: "rss" }));
+        return { ok: true, count: items.length, sample: items.slice(0, 5) };
+      }],
+      ["POST", /^\/api\/sources$/, async () => {
+        const s = core.cleanSource(b, core.newSourceDefaults(db));
+        core.validateSource(s);
+        db.sources.push(s);
+        await this.refreshSource(s);
+        await this.flush();
+        this.ctx.waitUntil(this.ai.classifyPending().then(() => this.flush()));
+        return core.publicSource(db, s);
+      }],
+      ["PUT", /^\/api\/sources\/([^/]+)$/, (m) => withSave(core.publicSource(db, core.updateSource(db, m[1], b)))],
+      ["DELETE", /^\/api\/sources\/([^/]+)$/, (m) => {
+        core.deleteSource(db, m[1]);
+        return withSave({ ok: true });
+      }],
+      ["POST", /^\/api\/refresh$/, async () => ({ ok: true, started: await this.requestRefresh(true), background: true })],
+      ["POST", /^\/api\/refresh\/pause$/, () => ({ ok: this.setPaused(true) })],
+      ["POST", /^\/api\/refresh\/resume$/, () => ({ ok: this.setPaused(false) })],
+      ["POST", /^\/api\/refresh\/stop$/, () => {
+        if (!this.refreshing) return { ok: false };
+        this.stopRequested = true;
+        this.paused = false;
+        return { ok: true };
+      }],
+      ["POST", /^\/api\/reclassify$/, async () => {
+        for (const i of core.focusItems(db)) i.ai = null;
+        await this.flush();
+        await this.requestRefresh(false);
+        return { ok: true };
+      }],
+      ["GET", /^\/api\/status$/, () => ({
+        ai: { ...this.ai.status, configured: this.ai.isConfigured(), pending: core.focusItems(db).filter((i) => !i.ai).length },
+        briefsRunning: core.briefsRunning(),
+        refreshing: this.refreshing,
+        paused: this.paused,
+        progress: this.progress,
+        items: db.items.length,
+        sources: db.sources.length,
+        lastRefresh: db.lastRefresh || null,
+        fresh: Boolean(db.fresh),
+      })],
+      ["GET", /^\/api\/settings$/, () => core.publicSettings(db, { mode: "cloud", apiKeyFromEnv: Boolean(this.env.ANTHROPIC_API_KEY) })],
+      ["PUT", /^\/api\/settings$/, async () => {
+        const before = db.settings.focus;
+        core.updateSettings(db, b);
+        const focusChanged = db.settings.focus !== before;
+        if (focusChanged) core.ensureFocusSources(db);
+        await this.flush();
+        await this.requestRefresh(false);
+        return { ok: true, focusChanged };
+      }],
+      ["GET", /^\/api\/usage$/, () => usage.usageSummary(db, db.settings.sekPerUsd)],
+      ["POST", /^\/api\/usage\/reset$/, () => {
+        usage.resetUsage(db);
+        return withSave({ ok: true });
+      }],
+      ["GET", /^\/api\/export$/, () => db],
+      // Flyttar över allt från appens fristående läge (ersätter det som finns här).
+      ["POST", /^\/api\/import$/, async () => {
+        if (!b || !Array.isArray(b.sources) || !Array.isArray(b.items)) throw new Error("Ogiltig export");
+        const next = { feedback: [], ...b, settings: core.migrateSettings(b.settings || {}) };
+        core.upgradeDb(next);
+        delete next.fresh;
+        this.db = next;
+        await this.flush();
+        await this.requestRefresh(true);
+        return { ok: true, sources: next.sources.length, items: next.items.length };
+      }],
+    ];
+    for (const [m, re, fn] of routes) {
+      const match = m === method && path.match(re);
+      if (match) return fn(match);
+    }
+    const err = new Error(`Okänd adress ${method} ${path}`);
+    err.status = 404;
+    throw err;
+  }
+
+  setPaused(value) {
+    if (!this.refreshing) return false;
+    this.paused = value;
+    if (this.progress) this.progress.paused = value;
+    return true;
+  }
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

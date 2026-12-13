@@ -18,6 +18,7 @@ En mobilvänlig webbapp (PWA) som samlar kultur- och nöjesnyheter från RSS-fl�
 - **Tummarna:** 👎 tar inte bort artikeln direkt; den ligger kvar en minut med en Ångra-knapp. Tummarna kan döljas under Inställningar → Visning.
 - **Extra flöde (dator):** knappen med två spalter i Flöde delar flödet i två halvor. I den högra väljer du egen visning, region och kategori, till exempel bara Utland eller bara Film. Valet sparas.
 - **Ingen dubbelanalys:** artiklar som redan finns hämtas inte in igen, så AI:n bedömer dem bara en gång. När appen öppnas hämtas bara källor som inte hämtats inom uppdateringsintervallet. Har fler medier rapporterat om en nyhet sedan den sammanfattades visas en knapp för att uppdatera sammanfattningen.
+- **Molnläge (Cloudflare):** med en egen tjänst hos Cloudflare hämtas och sorteras flödet dygnet runt, även när appen är stängd, och dator och mobil delar samma källor, sparade och lästa artiklar. Se [cloudflare/app/README.md](cloudflare/app/README.md).
 - **Pausa uppdateringen:** medan källorna hämtas visas en **Pausa**-knapp under Källor. Pausad uppdatering kan **fortsätta** där den var, eller **stoppas** helt (det som hunnit hämtas behålls och sorteras). Gäller det fristående läget, där källorna hämtas en i taget.
 - Utan API-nyckel fungerar appen som en vanlig flödesläsare, och grupperingen av rubriker fungerar ändå.
 

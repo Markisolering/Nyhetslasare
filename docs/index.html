@@ -19,6 +19,10 @@
       <input type="password" id="login-password" placeholder="Lösenord" autocomplete="current-password" required>
       <button type="submit" class="primary">Logga in</button>
       <p id="login-error" class="error"></p>
+      <div id="login-cloud" class="hidden">
+        <p class="muted small">Molntjänst: <span id="login-cloud-url"></span></p>
+        <button type="button" id="login-disconnect" class="block">Använd fristående läge i stället</button>
+      </div>
     </form>
   </div>
 
@@ -171,7 +175,7 @@
 
           <div class="local-only">
             <h2>Fristående läge</h2>
-            <p class="muted small">Appen körs helt i din webbläsare. Allt sparas bara på den här enheten, och flödet uppdateras bara när appen är öppen.</p>
+            <p class="muted small">Appen körs helt i din webbläsare. Allt sparas bara på den här enheten, och flödet uppdateras bara när appen är öppen. Med <strong>Molnläge</strong> längre ned uppdateras det även när appen är stängd.</p>
             <p class="muted small">De flesta nyhetssajter blockerar hämtning direkt från webbläsare. Då provar appen flera gratis mellanhänder, men de är opålitliga. För stabil hämtning: skapa en egen gratis proxy på Cloudflare enligt <a href="https://github.com/Markisolering/Nyhetslasare/blob/claude/news-sorting-ai-filter-dnxqn9/cloudflare/README.md" target="_blank" rel="noopener">den här guiden</a> (ca 5 min) och klistra in adressen nedan.</p>
             <label>Egen CORS-proxy (valfritt) <input id="s-corsProxy" placeholder="https://nyhetsproxy.ditt-namn.workers.dev/?url={url}"></label>
           </div>
@@ -179,6 +183,20 @@
           <button type="submit" class="primary block">Spara inställningar</button>
           <p id="settings-msg" class="muted small"></p>
         </form>
+        <div class="card form cloud-card" id="cloud-card">
+          <h2>Molnläge (Cloudflare)</h2>
+          <div class="local-only">
+            <p class="muted small">Med din egen molntjänst hos Cloudflare hämtas och sorteras flödet dygnet runt, även när appen är stängd, och dator och mobil delar samma källor, sparade och lästa artiklar. Så sätter du upp tjänsten: <a href="https://github.com/Markisolering/Nyhetslasare/blob/claude/news-sorting-ai-filter-dnxqn9/cloudflare/app/README.md" target="_blank" rel="noopener">guiden</a>.</p>
+            <label>Tjänstens adress <input id="cloud-url" type="url" placeholder="https://nyhetslasare.ditt-namn.workers.dev" autocomplete="off"></label>
+            <label>Lösenord <input id="cloud-password" type="password" autocomplete="off" placeholder="APP_PASSWORD"></label>
+            <button type="button" id="cloud-connect" class="primary block">Anslut</button>
+          </div>
+          <div class="cloud-only">
+            <p id="cloud-status" class="muted small"></p>
+            <button type="button" id="cloud-disconnect" class="block">Koppla från den här enheten</button>
+          </div>
+          <p id="cloud-msg" class="muted small"></p>
+        </div>
         <div class="card form" id="usage-card">
           <h2>AI-kostnad</h2>
           <div id="usage-body" class="usage"><p class="muted small">Laddar…</p></div>

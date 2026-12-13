@@ -1,5 +1,7 @@
 # Egen proxy på Cloudflare (gratis)
 
+> Vill du att flödet uppdateras även när appen är stängd, och att dator och mobil delar samma data? Använd [molnläget](app/README.md) i stället. Då behövs ingen proxy.
+
 När appen körs utan server (GitHub Pages) blockerar de flesta nyhetssajter hämtning direkt från webbläsaren. Då går hämtningen via gratisproxyer som ofta är nere eller överbelastade. Med en egen proxy på Cloudflare blir hämtningen stabil. Gratisnivån tillåter 100 000 anrop per dag. Med alla bevakningsområden och lokaltidningar påslagna blir det några tusen anrop per dag, så det räcker gott.
 
 ## Så här gör du (ungefär 5–10 minuter)
