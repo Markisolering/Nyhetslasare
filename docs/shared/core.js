@@ -191,7 +191,7 @@ function fromAggregator(r) {
   return { ...r, title, summary };
 }
 
-// Nyhetskarta (Google News sitemap, t.ex. Reuters): <url><loc>, <news:title>,
+// Nyhetskarta (Google News sitemap): <url><loc>, <news:title>,
 // <news:publication_date>. Rubrik saknas ibland; då tas den ur adressen.
 export function parseSitemap(xml) {
   const tag = (block, name) => {
@@ -603,17 +603,13 @@ export function setRead(db, id, body = {}) {
 
 // Uppgraderar sparad data till nyaste formatet. Returnerar true om något ändrats.
 export function upgradeDb(db) {
-  // Reuters hämtades först via Google Nyheter; nu direkt från reuters.com.
   let changed = false;
-  for (const src of db.sources) {
-    if (!/news\.google\.com/.test(src.url) || !/reuters\.com/.test(src.url)) continue;
-    const next = lateSeeds().find((x) => x.focus === itemFocus(src) && x.name === src.name);
-    if (next) {
-      src.url = next.url;
-      src.lastError = null;
-      src.via = null;
-      changed = true;
-    }
+  // Reuters-källorna som appen lade in själv är borttagna (en gång; en
+  // Reuters-källa du lägger in senare får vara kvar). Sparade artiklar behålls.
+  if (!db.reutersRemovedV1) {
+    for (const src of db.sources.filter((x) => /reuters\.com/.test(x.url) && /^Reuters – /.test(x.name || ""))) deleteSource(db, src.id);
+    db.reutersRemovedV1 = true;
+    changed = true;
   }
   if (addLateSeeds(db) > 0) changed = true;
   // Förr försvann lästa artiklar ur flödet efter fem minuter. Nu ligger de

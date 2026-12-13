@@ -439,29 +439,12 @@ const UTRIKES_GROUPS = [
 
 // Källförslag per bevakningsområde (se focus.js).
 
-// Reuters har inga öppna RSS-flöden, men publicerar en nyhetskarta (news
-// sitemap) på reuters.com med de senaste artiklarna. Delen efter # väljer
-// avdelning: bara artiklar vars adress eller rubrik innehåller något av
-// orden (kommaseparerade) tas med.
-const REUTERS_SITEMAP = "https://www.reuters.com/arc/outboundfeeds/news-sitemap/?outputType=xml";
-const REUTERS = {
-  kultur: [{ name: "Reuters – kultur och nöje", url: REUTERS_SITEMAP + "#/lifestyle/", seed: true, late: "reuters2" }],
-  sport: [{ name: "Reuters – sport", url: REUTERS_SITEMAP + "#/sports/", seed: true, late: "reuters2" }],
-  ekonomi: [
-    { name: "Reuters – ekonomi", url: REUTERS_SITEMAP + "#/business/", seed: true, late: "reuters2" },
-    { name: "Reuters – marknader", url: REUTERS_SITEMAP + "#/markets/", seed: true, late: "reuters2" },
-  ],
-  inrikes: [{ name: "Reuters – om Sverige", url: REUTERS_SITEMAP + "#sweden,swedish,stockholm", seed: true, late: "reuters2" }],
-  utrikes: [{ name: "Reuters – världen", url: REUTERS_SITEMAP + "#/world/", seed: true, late: "reuters2" }],
-};
-const reutersGroup = (focus) => ({ name: "Internationellt – Reuters", sources: REUTERS[focus] });
-
 export const SUGGESTIONS_BY_FOCUS = {
-  kultur: [...KULTUR_GROUPS, reutersGroup("kultur")],
-  sport: [...SPORT_GROUPS, reutersGroup("sport")],
-  ekonomi: [...EKONOMI_GROUPS, reutersGroup("ekonomi")],
-  inrikes: [...INRIKES_GROUPS, reutersGroup("inrikes")],
-  utrikes: [...UTRIKES_GROUPS, reutersGroup("utrikes")],
+  kultur: KULTUR_GROUPS,
+  sport: SPORT_GROUPS,
+  ekonomi: EKONOMI_GROUPS,
+  inrikes: INRIKES_GROUPS,
+  utrikes: UTRIKES_GROUPS,
 };
 // Bakåtkompatibelt namn: förslagen för kultur och nöje.
 export const SUGGESTION_GROUPS = KULTUR_GROUPS;
