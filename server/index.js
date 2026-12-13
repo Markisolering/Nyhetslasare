@@ -68,7 +68,7 @@ app.post("/api/items/:id/brief", handle(async (req) => {
   return brief;
 }));
 app.post("/api/items/:id/read", handle((req) => {
-  const r = core.setRead(db, req.params.id, req.body?.read !== false);
+  const r = core.setRead(db, req.params.id, req.body || {});
   store.save();
   return r;
 }));

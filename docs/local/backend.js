@@ -32,7 +32,7 @@ function load() {
     const raw = JSON.parse(localStorage.getItem(KEY));
     if (raw) {
       const loaded = { sources: [], items: [], feedback: [], ...raw, settings: core.migrateSettings(raw.settings) };
-      if (core.addLateSeeds(loaded)) persist(loaded);
+      if (core.upgradeDb(loaded)) persist(loaded);
       return loaded;
     }
   } catch {}
@@ -44,7 +44,7 @@ function load() {
     feedback: [],
     lastRefresh: null,
   };
-  core.addLateSeeds(fresh);
+  core.upgradeDb(fresh);
   persist(fresh);
   return fresh;
 }
@@ -101,7 +101,7 @@ async function fetchVia(source, parse, headers = {}) {
       continue;
     }
     try {
-      const res = await fetch(m.url(source.url), {
+      const res = await fetch(m.url(source.url.split("#")[0]), {
         headers: m.id === "direkt" || m.id === "egen proxy" ? headers : {},
         signal: AbortSignal.timeout(15000),
       });
@@ -138,6 +138,7 @@ async function fetchVia(source, parse, headers = {}) {
 }
 
 function parseFeed(xml) {
+  if (/<urlset[\s>]/.test(xml)) return core.parseSitemap(xml);
   const doc = new DOMParser().parseFromString(xml, "text/xml");
   if (doc.querySelector("parsererror")) throw new Error("Svaret är inte ett giltigt RSS/Atom-flöde");
   const text = (el, ...names) => {
@@ -188,7 +189,7 @@ async function fetchSourceItems(source) {
     }
     return fetchVia(source, (text) => core.mapJsonItems(JSON.parse(text), source.json), headers);
   }
-  return fetchVia(source, parseFeed);
+  return fetchVia(source, (text) => core.sectionFilter(parseFeed(text), source.url));
 }
 
 // Letar efter en fungerande flödesadress på sajten när den angivna är fel.
@@ -353,7 +354,7 @@ async function runQueue(sources, pass) {
     await gate();
     const source = queue.shift();
     if (!source) break;
-    if (!db.sources.includes(source)) {
+    if (!db.sources.includes(source) || !source.enabled) {
       progress.total--;
       continue; // borttagen under tiden
     }
@@ -414,7 +415,7 @@ const routes = [
     if (r.starred) core.briefInBackground(db, m[1], briefer.generateBrief, save);
     return withSave(r);
   }],
-  ["POST", /^\/api\/items\/([^/]+)\/read$/, (m, q, b) => withSave(core.setRead(db, m[1], b?.read !== false))],
+  ["POST", /^\/api\/items\/([^/]+)\/read$/, (m, q, b) => withSave(core.setRead(db, m[1], b || {}))],
   ["GET", /^\/api\/sources$/, () => core.focusSources(db).map((s) => core.publicSource(db, s))],
   ["GET", /^\/api\/suggestions$/, () => SUGGESTIONS_BY_FOCUS[db.settings.focus] || SUGGESTIONS_BY_FOCUS.kultur],
   ["POST", /^\/api\/sources\/bulk$/, (m, q, b) => {

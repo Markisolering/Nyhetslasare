@@ -191,6 +191,37 @@ function fromAggregator(r) {
   return { ...r, title, summary };
 }
 
+// Nyhetskarta (Google News sitemap, t.ex. Reuters): <url><loc>, <news:title>,
+// <news:publication_date>. Rubrik saknas ibland; då tas den ur adressen.
+export function parseSitemap(xml) {
+  const tag = (block, name) => {
+    const m = block.match(new RegExp(`<${name}[^>]*>([\\s\\S]*?)</${name}>`, "i"));
+    return m ? decodeXml(m[1].replace(/^<!\[CDATA\[|\]\]>$/g, "").trim()) : "";
+  };
+  const out = [];
+  for (const m of xml.matchAll(/<url>([\s\S]*?)<\/url>/gi)) {
+    const link = tag(m[1], "loc");
+    if (!link) continue;
+    const slug = link.split("?")[0].replace(/\/$/, "").split("/").pop() || "";
+    const fromSlug = slug.replace(/-\d{4}-\d{2}-\d{2}$/, "").replace(/-/g, " ");
+    const title = tag(m[1], "news:title") || (fromSlug ? fromSlug[0].toUpperCase() + fromSlug.slice(1) : "");
+    out.push({ title, link, guid: link, summary: "", published: toDate(tag(m[1], "news:publication_date") || tag(m[1], "lastmod")) });
+  }
+  return out;
+}
+function decodeXml(s) {
+  return s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;|&#39;/g, "'").replace(/&amp;/g, "&");
+}
+
+// Delen efter # i en källas adress väljer ut artiklar: kommaseparerade ord
+// som ska finnas i artikelns adress eller rubrik (t.ex. "#/world/").
+export function sectionFilter(items, url = "") {
+  const hash = url.split("#")[1];
+  if (!hash) return items;
+  const terms = decodeURIComponent(hash).toLowerCase().split(",").map((t) => t.trim()).filter(Boolean);
+  return items.filter((i) => terms.some((t) => `${i.link} ${i.title}`.toLowerCase().includes(t)));
+}
+
 function normTitle(t = "") {
   return t.toLowerCase().replace(/\s+/g, " ").trim();
 }
@@ -375,9 +406,20 @@ function storyOptions(db) {
   return { exclude: (i) => hide.includes(textType(i)) || isList(i.title) };
 }
 
-// Lästa artiklar ligger kvar i flödet, grönmarkerade, i fem minuter.
-export const READ_LINGER_MS = 5 * 60e3;
-const readGone = (i) => i.readAt && Date.now() - new Date(i.readAt).getTime() > READ_LINGER_MS;
+// Lästa artiklar ligger kvar i flödet, grönmarkerade. Borttagna (bocken
+// tryckt två gånger) och tummen ned försvinner först efter en fördröjning,
+// så att valet hinner ångras.
+export const LEAVE_DELAY_MS = 60e3;
+const since = (t) => (t ? Date.now() - new Date(t).getTime() : Infinity);
+const downPending = (i) => i.feedback === "down" && since(i.feedbackAt) < LEAVE_DELAY_MS;
+const dismissGone = (i) => i.dismissedAt && since(i.dismissedAt) >= LEAVE_DELAY_MS;
+
+// På väg bort ur flödet: { kind: "down" | "dismiss", until } (millisekunder).
+function leavingOf(i) {
+  if (i.dismissedAt && !dismissGone(i)) return { kind: "dismiss", until: new Date(i.dismissedAt).getTime() + LEAVE_DELAY_MS };
+  if (downPending(i)) return { kind: "down", until: new Date(i.feedbackAt).getTime() + LEAVE_DELAY_MS };
+  return null;
+}
 
 export function queryItems(db, query = {}) {
   const { view = "sorted", region = "", q = "", source = "", category = "" } = query;
@@ -392,9 +434,10 @@ export function queryItems(db, query = {}) {
       if (!i.readAt) return false;
     } else if (view === "starred") {
       if (!i.starred) return false;
-    } else if (readGone(i)) return false;
-    if (view === "sorted" && verdict === "irrelevant") return false;
-    if (view === "relevant" && verdict !== "relevant") return false;
+    } else if (dismissGone(i)) return false;
+    // Nyss tummad ned: ligger kvar en minut i flödet så att det går att ångra.
+    if (view === "sorted" && verdict === "irrelevant" && !downPending(i)) return false;
+    if (view === "relevant" && verdict !== "relevant" && !downPending(i)) return false;
     if (view === "hidden" && verdict !== "irrelevant") return false;
     if (view === "hot") {
       const s = itemToStory.get(i.id);
@@ -407,7 +450,7 @@ export function queryItems(db, query = {}) {
     return true;
   });
 
-  if (view === "read") items.sort((a, b) => new Date(b.readAt) - new Date(a.readAt));
+  if (view === "read") items.sort((a, b) => new Date(b.dismissedAt || b.readAt) - new Date(a.dismissedAt || a.readAt));
   else items.sort((a, b) => new Date(b.published) - new Date(a.published));
   const total = items.length;
   items = items.slice(0, Number(query.limit) || 300).map((i) => {
@@ -432,6 +475,8 @@ export function queryItems(db, query = {}) {
         : null,
       copied: Boolean(s?.copiedIds.has(i.id)),
       read: Boolean(i.readAt),
+      dismissed: Boolean(i.dismissedAt),
+      leaving: leavingOf(i),
       countries: countriesOf(i),
     };
   });
@@ -520,6 +565,7 @@ export function setFeedback(db, id, rawVote) {
   if (!item) throw new Error("Hittades inte");
   const vote = rawVote === "up" || rawVote === "down" ? rawVote : null;
   item.feedback = vote;
+  item.feedbackAt = vote ? new Date().toISOString() : null;
   db.feedback = db.feedback.filter((f) => f.itemId !== item.id);
   if (vote) {
     db.feedback.push({ itemId: item.id, title: item.title, sourceName: item.sourceName, vote, focus: itemFocus(item), at: new Date().toISOString() });
@@ -535,12 +581,49 @@ export function toggleStar(db, id) {
   return { ok: true, starred: item.starred };
 }
 
-// Markerar en artikel som läst, eller återställer den till flödet.
-export function setRead(db, id, read) {
+// Läst-bocken. state:
+//   "read"    läst, ligger kvar i flödet (även: ångra en borttagning)
+//   "dismiss" läst och borttagen; försvinner ur flödet efter en minut
+//   "unread"  tillbaka till flödet som oläst
+// Påverkar inte vad AI:n tror att du är intresserad av.
+export function setRead(db, id, body = {}) {
   const item = db.items.find((i) => i.id === id);
   if (!item) throw new Error("Hittades inte");
-  item.readAt = read ? new Date().toISOString() : null;
-  return { ok: true, readAt: item.readAt };
+  const state = ["read", "dismiss", "unread"].includes(body.state) ? body.state : body.read === false ? "unread" : "read";
+  const now = new Date().toISOString();
+  if (state === "unread") {
+    item.readAt = null;
+    item.dismissedAt = null;
+  } else {
+    item.readAt = item.readAt || now;
+    item.dismissedAt = state === "dismiss" ? now : null;
+  }
+  return { ok: true, readAt: item.readAt, dismissedAt: item.dismissedAt || null };
+}
+
+// Uppgraderar sparad data till nyaste formatet. Returnerar true om något ändrats.
+export function upgradeDb(db) {
+  // Reuters hämtades först via Google Nyheter; nu direkt från reuters.com.
+  let changed = false;
+  for (const src of db.sources) {
+    if (!/news\.google\.com/.test(src.url) || !/reuters\.com/.test(src.url)) continue;
+    const next = lateSeeds().find((x) => x.focus === itemFocus(src) && x.name === src.name);
+    if (next) {
+      src.url = next.url;
+      src.lastError = null;
+      src.via = null;
+      changed = true;
+    }
+  }
+  if (addLateSeeds(db) > 0) changed = true;
+  // Förr försvann lästa artiklar ur flödet efter fem minuter. Nu ligger de
+  // kvar; de som redan försvunnit räknas som borttagna.
+  if (!db.readKeptV1) {
+    for (const i of db.items) if (i.readAt && !i.dismissedAt && since(i.readAt) > 5 * 60e3) i.dismissedAt = i.readAt;
+    db.readKeptV1 = true;
+    changed = true;
+  }
+  return changed;
 }
 
 // ---------- Inställningar ----------

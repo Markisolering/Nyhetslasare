@@ -7,12 +7,16 @@ const VERDICT_LABEL = { relevant: "Viktigt", maybe: "Kanske", irrelevant: "Ointr
 const TAB_TITLE = { feed: "Flöde", stories: "Stort nu", saved: "Sparat", sources: "Källor", settings: "Inställningar" };
 // Sammanfattningar hålls isär per flik, så att samma nyhet kan vara öppen på ett ställe men inte ett annat.
 const TAB_CTX = { feed: "feed", stories: "story", saved: "saved" };
-const READ_LINGER_MS = 5 * 60e3;
 
 const state = {
   tab: "feed", view: "sorted", region: "", category: "", q: "", editing: null, savedView: "starred",
   time: localStorage.getItem("nyhetslasare-time") || "1",
+  // Extra flödet bredvid (datorvyn).
+  view2: "sorted", region2: "int", category2: "",
+  ...JSON.parse(localStorage.getItem("nyhetslasare-feed2") || "{}"),
 };
+const showThumbs = () => localStorage.getItem("nyhetslasare-thumbs") !== "off";
+const splitOn = () => isDesktop() && localStorage.getItem("nyhetslasare-split") === "on";
 
 // Läge: "server" om appen körs med Node-servern, annars "local" där allt
 // sker i webbläsaren (t.ex. på GitHub Pages).
@@ -136,7 +140,10 @@ const FILTERS = {
     ],
   },
 };
-const DEFAULTS = { view: "sorted", region: "", category: "", time: "1" };
+FILTERS.view2 = { ...FILTERS.view };
+FILTERS.region2 = { ...FILTERS.region };
+FILTERS.category2 = { label: "Kategori", options: [{ value: "", label: "Alla" }] };
+const DEFAULTS = { view: "sorted", region: "", category: "", time: "1", view2: "sorted", region2: "int", category2: "" };
 
 function renderDropdown(key) {
   const f = FILTERS[key];
@@ -173,7 +180,12 @@ $$(".dd").forEach((el) => {
       if (key === "time") {
         localStorage.setItem("nyhetslasare-time", state.time);
         loadStories();
-      } else loadFeed();
+      } else {
+        if (key.endsWith("2")) {
+          localStorage.setItem("nyhetslasare-feed2", JSON.stringify({ view2: state.view2, region2: state.region2, category2: state.category2 }));
+        }
+        loadFeed();
+      }
     } else if (e.target.closest(".dd-btn")) {
       closeDropdowns(el);
       setOpen(el, !el.classList.contains("open"));
@@ -308,9 +320,15 @@ function isDesktop() {
 function applyLayout() {
   document.body.classList.toggle("desktop", isDesktop());
   $$("[name=layout]").forEach((r) => (r.checked = r.value === layoutChoice()));
+  applySplit();
   rerenderCurrent();
 }
 wideQuery.addEventListener("change", applyLayout);
+$("#show-thumbs").checked = showThumbs();
+$("#show-thumbs").addEventListener("change", (e) => {
+  localStorage.setItem("nyhetslasare-thumbs", e.target.checked ? "on" : "off");
+  rerenderCurrent();
+});
 $$("[name=layout]").forEach((r) =>
   r.addEventListener("change", () => {
     localStorage.setItem("nyhetslasare-layout", r.value);
@@ -363,7 +381,28 @@ const ICON_SAVE = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" s
 const ICON_SAVED = `<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg>`;
 const ICON_READ = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>`;
 
-function itemHtml(i, ctx = "feed") {
+// Nedräkning för inlägg som är på väg bort ur flödet.
+function leaveText(until) {
+  const s = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+function leaveBar(i) {
+  const down = i.leaving.kind === "down";
+  return `<div class="leave-bar">
+    <span>${down ? "Ointressant" : "Borttagen, hamnar i Läst"} · försvinner om <span class="leave-count" data-until="${i.leaving.until}">${leaveText(i.leaving.until)}</span></span>
+    <button data-act="${down ? "undo-down" : "undismiss"}">Ångra</button>
+  </div>`;
+}
+
+// Läst-bocken: en tryckning = läst (ligger kvar), två = tas bort efter en minut.
+function readButton(i, ctx) {
+  if (ctx === "saved" && i.read) return `<button data-act="unread" class="restore-btn" title="Återställ till flödet">Återställ</button>`;
+  if (i.dismissed) return `<button data-act="undismiss" class="icon-act on read-on gone" title="Ångra borttagningen" aria-label="Ångra">${ICON_READ}</button>`;
+  if (i.read) return `<button data-act="dismiss" class="icon-act on read-on" title="Tryck igen för att ta bort ur flödet" aria-label="Ta bort">${ICON_READ}</button>`;
+  return `<button data-act="read" class="icon-act" title="Läst. Tryck två gånger för att ta bort ur flödet" aria-label="Läst">${ICON_READ}</button>`;
+}
+
+function itemHtml(i, ctx = "feed", view = state.view) {
   if (i.brief && !briefs.has(i.id)) briefs.set(i.id, i.brief);
   currentSources.set(i.id, i.story?.sourceCount || 1);
   const verdict = i.verdict;
@@ -375,11 +414,13 @@ function itemHtml(i, ctx = "feed") {
     i.textType && i.textType !== "news" ? `<span class="badge type">${esc(i.textTypeLabel)}</span>` : "",
     verdict ? `<span class="badge ${verdict}">${VERDICT_LABEL[verdict]}${i.ai && !i.feedback ? " · " + i.ai.score : ""}</span>` : `<span class="badge">Osorterad</span>`,
   ].join("");
-  const dim = ctx === "feed" && verdict === "irrelevant" && state.view !== "hidden";
-  const readBtn = ctx === "saved" && i.read
-    ? `<button data-act="unread" class="restore-btn" title="Återställ till flödet">Återställ</button>`
-    : `<button data-act="${i.read ? "unread" : "read"}" class="icon-act ${i.read ? "on read-on" : ""}" title="${i.read ? "Markera som oläst" : "Läst"}" aria-label="Läst">${ICON_READ}</button>`;
-  return `<article class="card item ${dim ? "dim" : ""} ${i.read ? "read" : i.starred ? "saved" : ""}" data-id="${i.id}">
+  const dim = ctx === "feed" && verdict === "irrelevant" && view !== "hidden";
+  const leaving = ctx === "feed" && i.leaving && view !== "hidden" ? i.leaving : null;
+  const thumbs = showThumbs()
+    ? `<button data-act="up" class="${i.feedback === "up" ? "on" : ""}" title="Intressant">👍</button>
+      <button data-act="down" class="${i.feedback === "down" ? "on" : ""}" title="Ointressant">👎</button>`
+    : "";
+  return `<article class="card item ${dim ? "dim" : ""} ${leaving ? "leaving" : ""} ${i.read ? "read" : i.starred ? "saved" : ""}" data-id="${i.id}">
     ${flagsHtml(i.countries)}
     <div class="item-meta head"><strong>${esc(i.sourceName)}</strong> · ${ago(i.published)}${i.read && ctx === "feed" ? ` · <span class="read-note">Läst</span>` : ""}</div>
     <a class="item-title" href="${esc(i.link)}" target="_blank" rel="noopener">${esc(i.title)}</a>
@@ -389,32 +430,71 @@ function itemHtml(i, ctx = "feed") {
     <div class="item-actions">
       ${briefButton(i.id, ctx)}
       <span class="spacer"></span>
-      <button data-act="up" class="${i.feedback === "up" ? "on" : ""}" title="Intressant">👍</button>
-      <button data-act="down" class="${i.feedback === "down" ? "on" : ""}" title="Ointressant">👎</button>
+      ${thumbs}
       <button data-act="star" class="icon-act ${i.starred ? "on saved-on" : ""}" title="${i.starred ? "Ta bort från Sparat" : "Spara"}" aria-label="Spara">${i.starred ? ICON_SAVED : ICON_SAVE}</button>
-      ${readBtn}
+      ${readButton(i, ctx)}
     </div>
+    ${leaving ? leaveBar(i) : ""}
     ${briefHtml(i.id, ctx)}
   </article>`;
 }
 
 // Ritar om flödet från senaste data utan att hämta igen (för sammanfattningar).
 let lastFeedData = null;
+let lastFeed2Data = null;
 function rerenderFeed() {
   if (lastFeedData) $("#feed-list").innerHTML = lastFeedData.items.map((i) => itemHtml(i, "feed")).join("");
+  if (lastFeed2Data && splitOn()) $("#feed2-list").innerHTML = lastFeed2Data.items.map((i) => itemHtml(i, "feed", state.view2)).join("");
 }
+
+const countText = (d) => `${d.total} artiklar` + (d.total > d.items.length ? ` (visar ${d.items.length})` : "");
 
 async function loadFeed() {
   const params = new URLSearchParams({ view: state.view, region: state.region, category: state.category, q: state.q });
-  const data = await api("/api/items?" + params);
+  const params2 = new URLSearchParams({ view: state.view2, region: state.region2, category: state.category2 });
+  const [data, data2] = await Promise.all([api("/api/items?" + params), splitOn() ? api("/api/items?" + params2) : null]);
   lastFeedData = data;
-  FILTERS.category.options = [{ value: "", label: "Alla" }, ...data.categories.map((c) => ({ value: c, label: c }))];
-  if (!$('.dd[data-key="category"]').classList.contains("open")) renderDropdown("category");
-  $("#feed-count").textContent = `${data.total} artiklar` + (data.total > data.items.length ? ` (visar ${data.items.length})` : "");
+  lastFeed2Data = data2;
+  const cats = [{ value: "", label: "Alla" }, ...data.categories.map((c) => ({ value: c, label: c }))];
+  FILTERS.category.options = cats;
+  FILTERS.category2.options = cats;
+  for (const key of ["category", "category2"]) if (!$(`.dd[data-key="${key}"]`).classList.contains("open")) renderDropdown(key);
+  $("#feed-count").textContent = countText(data);
   $("#feed-list").innerHTML = data.items.length
     ? data.items.map((i) => itemHtml(i, "feed")).join("")
     : `<div class="empty">Inga artiklar här än.<br>Tryck på uppdateringsknappen eller lägg till källor under Källor.</div>`;
+  if (data2) {
+    $("#feed2-count").textContent = countText(data2);
+    $("#feed2-list").innerHTML = data2.items.length
+      ? data2.items.map((i) => itemHtml(i, "feed", state.view2)).join("")
+      : `<div class="empty">Inga artiklar med de här valen.</div>`;
+  }
+  scheduleLeave([...data.items, ...(data2?.items || [])]);
 }
+
+// Ladda om flödet när ett inlägg som är på väg bort ska försvinna.
+let leaveTimer;
+function scheduleLeave(items) {
+  clearTimeout(leaveTimer);
+  const next = Math.min(...items.filter((i) => i.leaving).map((i) => i.leaving.until));
+  if (Number.isFinite(next)) leaveTimer = setTimeout(() => state.tab === "feed" && loadFeed(), Math.max(0, next - Date.now()) + 400);
+}
+setInterval(() => $$(".leave-count").forEach((el) => (el.textContent = leaveText(Number(el.dataset.until)))), 1000);
+
+// Extra flöde bredvid (datorvyn).
+function applySplit() {
+  document.body.classList.toggle("split-feed", splitOn());
+  $("#split-toggle").classList.toggle("changed", splitOn());
+}
+$("#split-toggle").addEventListener("click", () => {
+  localStorage.setItem("nyhetslasare-split", splitOn() ? "off" : "on");
+  applySplit();
+  loadFeed();
+});
+$("#split-close").addEventListener("click", () => {
+  localStorage.setItem("nyhetslasare-split", "off");
+  applySplit();
+});
 
 // Knapparna på ett inlägg, i Flöde och i Sparat.
 function itemClicks(listEl, ctx, rerender, reload) {
@@ -435,10 +515,11 @@ function itemClicks(listEl, ctx, rerender, reload) {
     if (act === "star") {
       await api(`/api/items/${id}/star`, { method: "POST" });
       pollStatus(); // följ sammanfattningen som startar i bakgrunden
-    } else if (act === "read" || act === "unread") {
-      await api(`/api/items/${id}/read`, { method: "POST", body: { read: act === "read" } });
-      // Läst-markerade ligger kvar en stund i flödet och försvinner sedan.
-      if (act === "read") setTimeout(() => state.tab === "feed" && loadFeed(), READ_LINGER_MS + 1000);
+    } else if (["read", "dismiss", "undismiss", "unread"].includes(act)) {
+      const readState = { read: "read", dismiss: "dismiss", undismiss: "read", unread: "unread" }[act];
+      await api(`/api/items/${id}/read`, { method: "POST", body: { state: readState } });
+    } else if (act === "undo-down") {
+      await api(`/api/items/${id}/feedback`, { method: "POST", body: { vote: null } });
     } else {
       const vote = btn.classList.contains("on") ? null : act;
       await api(`/api/items/${id}/feedback`, { method: "POST", body: { vote } });
@@ -447,6 +528,7 @@ function itemClicks(listEl, ctx, rerender, reload) {
   });
 }
 itemClicks($("#feed-list"), "feed", () => rerenderFeed(), () => loadFeed());
+itemClicks($("#feed2-list"), "feed", () => rerenderFeed(), () => loadFeed());
 itemClicks($("#saved-list"), "saved", () => rerenderSaved(), () => loadSaved());
 
 // ---------- Sparat ----------
@@ -584,13 +666,22 @@ async function loadSources() {
     ? sources.map((s) => `<div class="card source ${s.enabled ? "" : "disabled"}" data-id="${s.id}">
         <div>
           <div class="name">${esc(s.name)} <span class="badge region">${s.region === "se" ? "SE" : "INT"}</span> <span class="badge">${s.type.toUpperCase()}</span></div>
-          <div class="muted small">${s.itemCount} ${s.itemCount === 1 ? "artikel" : "artiklar"}${s.lastFetched ? " · hämtad " + (ago(s.lastFetched) === "nyss" ? "nyss" : ago(s.lastFetched) + " sedan") : ""}</div>
+          <div class="muted small">${s.enabled ? "" : "<strong>Pausad</strong> · "}${s.itemCount} ${s.itemCount === 1 ? "artikel" : "artiklar"}${s.lastFetched ? " · hämtad " + (ago(s.lastFetched) === "nyss" ? "nyss" : ago(s.lastFetched) + " sedan") : ""}</div>
           ${sourceErrorHtml(s)}
         </div>
-        <button data-edit="${s.id}">Ändra</button>
+        <div class="source-btns">
+          <button data-toggle="${s.id}" class="${s.enabled ? "" : "primary"}" title="${s.enabled ? "Hämta inte den här källan tills vidare" : "Hämta källan igen"}">${s.enabled ? "Pausa" : "Starta"}</button>
+          <button data-edit="${s.id}">Ändra</button>
+        </div>
       </div>`).join("")
     : `<div class="empty">Inga källor än. Lägg till ett RSS-flöde eller välj bland förslagen nedan.</div>`;
   $$("[data-edit]").forEach((b) => b.addEventListener("click", () => openSource(sources.find((s) => s.id === b.dataset.edit))));
+  $$("[data-toggle]").forEach((b) => b.addEventListener("click", async () => {
+    const s = sources.find((x) => x.id === b.dataset.toggle);
+    b.disabled = true;
+    await api(`/api/sources/${s.id}`, { method: "PUT", body: { enabled: !s.enabled } });
+    loadSources();
+  }));
 
   const have = new Set(sources.map((s) => s.url));
   const regionOf = (g) => (g.name.startsWith("Sverige") ? "se" : "int");

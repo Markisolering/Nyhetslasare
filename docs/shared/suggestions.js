@@ -439,25 +439,20 @@ const UTRIKES_GROUPS = [
 
 // Källförslag per bevakningsområde (se focus.js).
 
-// Reuters har inga egna öppna RSS-flöden sedan 2020. Artiklarna hämtas i
-// stället via Google Nyheters sökflöde, avgränsat till reuters.com.
+// Reuters har inga öppna RSS-flöden, men publicerar en nyhetskarta (news
+// sitemap) på reuters.com med de senaste artiklarna. Delen efter # väljer
+// avdelning: bara artiklar vars adress eller rubrik innehåller något av
+// orden (kommaseparerade) tas med.
+const REUTERS_SITEMAP = "https://www.reuters.com/arc/outboundfeeds/news-sitemap/?outputType=xml";
 const REUTERS = {
-  kultur: [
-    { name: "Reuters – kultur och nöje", url: "https://news.google.com/rss/search?q=site%3Areuters.com/lifestyle%20when%3A2d&hl=en-US&gl=US&ceid=US:en", seed: true, late: "reuters" },
-  ],
-  sport: [
-    { name: "Reuters – sport", url: "https://news.google.com/rss/search?q=site%3Areuters.com/sports%20when%3A2d&hl=en-US&gl=US&ceid=US:en", seed: true, late: "reuters" },
-  ],
+  kultur: [{ name: "Reuters – kultur och nöje", url: REUTERS_SITEMAP + "#/lifestyle/", seed: true, late: "reuters2" }],
+  sport: [{ name: "Reuters – sport", url: REUTERS_SITEMAP + "#/sports/", seed: true, late: "reuters2" }],
   ekonomi: [
-    { name: "Reuters – ekonomi", url: "https://news.google.com/rss/search?q=site%3Areuters.com/business%20when%3A2d&hl=en-US&gl=US&ceid=US:en", seed: true, late: "reuters" },
-    { name: "Reuters – marknader", url: "https://news.google.com/rss/search?q=site%3Areuters.com/markets%20when%3A2d&hl=en-US&gl=US&ceid=US:en", seed: true, late: "reuters" },
+    { name: "Reuters – ekonomi", url: REUTERS_SITEMAP + "#/business/", seed: true, late: "reuters2" },
+    { name: "Reuters – marknader", url: REUTERS_SITEMAP + "#/markets/", seed: true, late: "reuters2" },
   ],
-  inrikes: [
-    { name: "Reuters – om Sverige", url: "https://news.google.com/rss/search?q=site%3Areuters.com%20%28Sweden%20OR%20Swedish%29%20when%3A7d&hl=en-US&gl=US&ceid=US:en", seed: true, late: "reuters" },
-  ],
-  utrikes: [
-    { name: "Reuters – världen", url: "https://news.google.com/rss/search?q=site%3Areuters.com/world%20when%3A2d&hl=en-US&gl=US&ceid=US:en", seed: true, late: "reuters" },
-  ],
+  inrikes: [{ name: "Reuters – om Sverige", url: REUTERS_SITEMAP + "#sweden,swedish,stockholm", seed: true, late: "reuters2" }],
+  utrikes: [{ name: "Reuters – världen", url: REUTERS_SITEMAP + "#/world/", seed: true, late: "reuters2" }],
 };
 const reutersGroup = (focus) => ({ name: "Internationellt – Reuters", sources: REUTERS[focus] });
 

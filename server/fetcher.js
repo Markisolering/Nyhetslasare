@@ -1,16 +1,20 @@
 // Hämtar artiklar från RSS/Atom-flöden och JSON-API:er (serverversionen).
 import Parser from "rss-parser";
 import * as store from "./store.js";
-import { addItems, feedCandidates, focusSources, looksLikeWrongFeedUrl, mapJsonItems, prune, stripHtml, toDate } from "../docs/shared/core.js";
+import { addItems, feedCandidates, focusSources, looksLikeWrongFeedUrl, mapJsonItems, parseSitemap, prune, sectionFilter, stripHtml, toDate } from "../docs/shared/core.js";
 
 const UA = "Nyhetslasare/0.1 (personlig nyhetsläsare)";
 const parser = new Parser({ timeout: 20000, headers: { "User-Agent": UA }, customFields: { item: [["source", "source", { keepArray: true }]] } });
 
 async function fetchRss(source) {
-  const feed = await parser.parseURL(source.url).catch((err) => {
+  const res = await fetch(source.url.split("#")[0], { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(20000) });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const text = await res.text();
+  if (/<urlset[\s>]/.test(text)) return sectionFilter(parseSitemap(text), source.url);
+  const feed = await parser.parseString(text).catch((err) => {
     throw new Error(String(err.message || err));
   });
-  return (feed.items || []).map((it) => ({
+  return sectionFilter((feed.items || []).map((it) => ({
     title: stripHtml(it.title),
     link: it.link || it.guid || "",
     outletUrl: it.source?.[0]?.$?.url || undefined,
@@ -18,7 +22,7 @@ async function fetchRss(source) {
     guid: it.guid || it.id || it.link,
     summary: stripHtml(it.contentSnippet || it.summary || it.content || "").slice(0, 600),
     published: toDate(it.isoDate || it.pubDate),
-  }));
+  })), source.url);
 }
 
 async function fetchJson(source) {
