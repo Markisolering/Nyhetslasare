@@ -137,6 +137,9 @@ body:not([data-mode="local"]) .local-only { display: none; }
 .btn-pair button:disabled { opacity: .6; }
 .progress { display: grid; gap: 8px; padding: 12px 14px; }
 .progress-text { font-size: 14px; }
+.progress-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.progress-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.progress.paused .progress-bar div { background: var(--muted); }
 .progress-bar { height: 6px; border-radius: 3px; background: var(--card2); overflow: hidden; }
 .progress-bar div { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
 .badge.wire { border-style: dashed; color: var(--muted); }

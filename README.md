@@ -16,6 +16,7 @@ En mobilvänlig webbapp (PWA) som samlar kultur- och nöjesnyheter från RSS-fl�
 - **Bevakning:** under Inställningar väljer du *Kultur och nöje*, *Sport*, *Ekonomi*, *Inrikes* eller *Utrikes*. Varje område har egna källor, en egen profil för AI:n och egna kategorier. Bara valt område hämtas och sorteras. Första gången du väljer ett område läggs några standardkällor in.
 - **Sparat och Läst:** bokmärket sparar en artikel under fliken Sparat och sammanfattar den direkt i bakgrunden, så att sammanfattningen är klar när du vill läsa. Bocken markerar den som läst: den blir grön och försvinner ur flödet efter fem minuter. Lästa artiklar finns under Sparat → Läst och kan återställas därifrån.
 - **Ingen dubbelanalys:** artiklar som redan finns hämtas inte in igen, så AI:n bedömer dem bara en gång. När appen öppnas hämtas bara källor som inte hämtats inom uppdateringsintervallet. Har fler medier rapporterat om en nyhet sedan den sammanfattades visas en knapp för att uppdatera sammanfattningen.
+- **Pausa uppdateringen:** medan källorna hämtas visas en **Pausa**-knapp under Källor. Pausad uppdatering kan **fortsätta** där den var, eller **stoppas** helt (det som hunnit hämtas behålls och sorteras). Gäller det fristående läget, där källorna hämtas en i taget.
 - Utan API-nyckel fungerar appen som en vanlig flödesläsare, och grupperingen av rubriker fungerar ändå.
 
 ## Prova direkt, utan server

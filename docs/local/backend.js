@@ -276,6 +276,38 @@ let refreshing = false;
 let progress = null; // { total, done, index, current, failed, pass, waiting }
 let queue = []; // källor som väntar i pågående omgång
 
+// Paus och stopp. Källan som hämtas just då hämtas klart; pausen gäller
+// från nästa källa (och fryser väntetiden före nya försök).
+let paused = false;
+let stopRequested = false;
+const STOPPED = Symbol("stoppad");
+async function gate() {
+  while (paused && !stopRequested) await sleep(250);
+  if (stopRequested) throw STOPPED;
+}
+async function wait(ms) {
+  let left = ms;
+  while (left > 0) {
+    await gate();
+    await sleep(250);
+    if (!paused) left -= 250;
+  }
+  await gate();
+}
+function setPaused(value) {
+  if (!refreshing) return false;
+  paused = value;
+  if (progress) progress.paused = value;
+  return true;
+}
+function stopRefresh() {
+  if (!refreshing) return false;
+  stopRequested = true;
+  paused = false;
+  queue = [];
+  return true;
+}
+
 // Startar en uppdatering i bakgrunden. Pågår redan en, ställs källor som inte
 // redan står i kön sist i den (t.ex. nyss tillagda).
 // onlyStale: hämta bara källor som inte hämtats inom uppdateringsintervallet
@@ -296,20 +328,31 @@ function refreshAll(onlyStale = false) {
     return false;
   }
   refreshing = true;
-  runRefresh(wanted).finally(() => {
-    refreshing = false;
-    progress = null;
-    queue = [];
-  });
+  runRefresh(wanted)
+    .catch((err) => {
+      if (err !== STOPPED) throw err;
+      // Stoppad: behåll det som hunnit hämtas och låt AI:n sortera det.
+      save();
+      ai.classifyPending();
+    })
+    .finally(() => {
+      refreshing = false;
+      paused = false;
+      stopRequested = false;
+      progress = null;
+      queue = [];
+    });
   return true;
 }
 
 async function runQueue(sources, pass) {
   queue = [...sources, ...queue.filter((s) => !sources.includes(s))];
-  progress = { total: queue.length, done: 0, index: 0, current: null, failed: 0, pass };
+  progress = { total: queue.length, done: 0, index: 0, current: null, failed: 0, pass, paused };
   while (queue.length) {
+    if (progress.done > 0) await wait(PAUSE_MS);
+    await gate();
     const source = queue.shift();
-    if (progress.done > 0) await sleep(PAUSE_MS);
+    if (!source) break;
     if (!db.sources.includes(source)) {
       progress.total--;
       continue; // borttagen under tiden
@@ -332,16 +375,16 @@ async function runRefresh(sources) {
 
   const failed = sources.filter((s) => s.enabled && s.lastError && db.sources.includes(s));
   if (failed.length) {
-    progress = { total: failed.length, done: 0, current: null, failed: 0, pass: 2, waiting: true };
-    await sleep(RETRY_PAUSE_MS);
+    progress = { total: failed.length, done: 0, current: null, failed: 0, pass: 2, waiting: true, paused };
+    await wait(RETRY_PAUSE_MS);
     await runQueue(failed, 2);
     save();
     ai.classifyPending();
     // Gratistjänsterna har ofta tillfälliga problem: ett sista försök en stund senare.
     const still = failed.filter((s) => s.lastError && db.sources.includes(s));
     if (still.length) {
-      progress = { total: still.length, done: 0, current: null, failed: 0, pass: 3, waiting: true };
-      await sleep(LAST_RETRY_PAUSE_MS);
+      progress = { total: still.length, done: 0, current: null, failed: 0, pass: 3, waiting: true, paused };
+      await wait(LAST_RETRY_PAUSE_MS);
       await runQueue(still, 3);
       save();
       ai.classifyPending();
@@ -399,6 +442,9 @@ const routes = [
     return withSave({ ok: true });
   }],
   ["POST", /^\/api\/refresh$/, () => ({ ok: true, started: refreshAll(), background: true })],
+  ["POST", /^\/api\/refresh\/pause$/, () => ({ ok: setPaused(true) })],
+  ["POST", /^\/api\/refresh\/resume$/, () => ({ ok: setPaused(false) })],
+  ["POST", /^\/api\/refresh\/stop$/, () => ({ ok: stopRefresh() })],
   ["POST", /^\/api\/reclassify$/, () => {
     for (const i of core.focusItems(db)) i.ai = null;
     save();
@@ -409,6 +455,7 @@ const routes = [
     ai: { ...ai.status, configured: ai.isConfigured(), pending: core.focusItems(db).filter((i) => !i.ai).length },
     briefsRunning: core.briefsRunning(),
     refreshing,
+    paused,
     progress,
     items: db.items.length,
     sources: db.sources.length,

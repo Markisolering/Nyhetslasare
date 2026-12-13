@@ -78,7 +78,14 @@
           <button id="add-source-btn">+ Lägg till källa</button>
         </div>
         <div id="refresh-progress" class="card progress hidden">
-          <div class="progress-text"></div>
+          <div class="progress-head">
+            <div class="progress-text"></div>
+            <div class="progress-actions">
+              <button id="refresh-pause" class="small">Pausa</button>
+              <button id="refresh-resume" class="small primary hidden">Fortsätt</button>
+              <button id="refresh-stop" class="small danger hidden">Stoppa</button>
+            </div>
+          </div>
           <div class="progress-bar"><div></div></div>
         </div>
         <div id="sources-list" class="list"></div>

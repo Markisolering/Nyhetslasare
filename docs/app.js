@@ -836,7 +836,20 @@ async function startRefresh() {
 $("#refresh-btn").addEventListener("click", startRefresh);
 $("#refresh-all-btn").addEventListener("click", startRefresh);
 
+async function refreshControl(action) {
+  try {
+    await api(`/api/refresh/${action}`, { method: "POST" });
+  } catch (err) {
+    console.error(err);
+  }
+  pollStatus();
+}
+$("#refresh-pause").addEventListener("click", () => refreshControl("pause"));
+$("#refresh-resume").addEventListener("click", () => refreshControl("resume"));
+$("#refresh-stop").addEventListener("click", () => refreshControl("stop"));
+
 function progressText(p) {
+  if (p.paused) return `Pausad – ${p.done} av ${p.total} hämtade${p.pass >= 2 ? " i nytt försök" : ""}`;
   if (p.pass >= 2 && p.waiting) return `${p.total === 1 ? "1 källa" : p.total + " källor"} misslyckades. Försöker igen om en stund…`;
   const what = p.pass >= 2 ? "Försöker igen" : "Hämtar";
   return `${what} ${p.index || 1} av ${p.total}${p.current ? ": " + p.current : ""}`;
@@ -853,9 +866,9 @@ async function pollStatus() {
     return;
   }
   const busy = st.refreshing;
-  $("#refresh-btn").classList.toggle("spin", busy);
+  $("#refresh-btn").classList.toggle("spin", busy && !st.paused);
   $("#refresh-all-btn").disabled = busy;
-  $("#refresh-all-btn").textContent = busy ? "Uppdaterar…" : "Uppdatera alla";
+  $("#refresh-all-btn").textContent = st.paused ? "Pausad" : busy ? "Uppdaterar…" : "Uppdatera alla";
 
   const box = $("#refresh-progress");
   box.classList.toggle("hidden", !st.progress);
@@ -863,10 +876,15 @@ async function pollStatus() {
     $(".progress-text", box).textContent = progressText(st.progress);
     const pct = st.progress.waiting ? 0 : (st.progress.done / Math.max(1, st.progress.total)) * 100;
     $(".progress-bar div", box).style.width = pct + "%";
+    box.classList.toggle("paused", !!st.paused);
+    $("#refresh-pause").classList.toggle("hidden", !!st.paused);
+    $("#refresh-resume").classList.toggle("hidden", !st.paused);
+    $("#refresh-stop").classList.toggle("hidden", !st.paused);
   }
 
   const el = $("#ai-status");
-  if (st.progress) el.textContent = st.progress.waiting ? "Väntar…" : `Hämtar ${st.progress.done}/${st.progress.total}`;
+  if (st.paused) el.textContent = "Pausad";
+  else if (st.progress) el.textContent = st.progress.waiting ? "Väntar…" : `Hämtar ${st.progress.done}/${st.progress.total}`;
   else if (busy) el.textContent = "Hämtar…";
   else if (!st.ai.configured) el.textContent = "AI av – lägg in nyckel";
   else if (st.ai.running) el.textContent = `Sorterar… (${st.ai.pending} kvar)`;
