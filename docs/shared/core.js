@@ -4,8 +4,8 @@ import { buildStories, outletOf } from "./stories.js";
 import { FOCUSES, DEFAULT_FOCUS, focusOf, itemFocus, profileFor } from "./focus.js";
 import { lateSeeds, seedSources } from "./suggestions.js";
 import { aiBlock } from "./limits.js";
-export { aiBlock, aiLimitStatus, inQuietHours } from "./limits.js";
-import { pendingCount, inQuietHours } from "./limits.js";
+export { aiBlock, aiLimitStatus, inQuietHours, quietEndsIn } from "./limits.js";
+import { pendingCount, inHourWindow } from "./limits.js";
 export const pendingForAi = (db) => pendingCount(db, focusItems(db));
 
 export { FOCUSES, itemFocus, profileFor };
@@ -801,7 +801,15 @@ export function alertSettings(settings) {
     keywords: { on: a.keywords?.on ?? false, words: Array.isArray(a.keywords?.words) ? a.keywords.words : [] },
     focuses: Array.isArray(a.focuses) ? a.focuses.filter((f) => FOCUSES[f]) : Object.keys(FOCUSES),
     maxPerHour: a.maxPerHour ?? 6,
+    // Klockslag då larm skickas: hela dygnet eller mellan from och to.
+    hours: { all: a.hours?.all ?? true, from: a.hours?.from ?? 7, to: a.hours?.to ?? 23 },
   };
+}
+
+// Får larm skickas just nu?
+export function alertTimeOk(settings, d = new Date()) {
+  const h = alertSettings(settings).hours;
+  return h.all || inHourWindow(settings.timeZone, h.from, h.to, d);
 }
 
 function updateAlerts(s, b) {
@@ -821,6 +829,12 @@ function updateAlerts(s, b) {
     if (Array.isArray(b.keywords.words)) a.keywords.words = [...new Set(b.keywords.words.map((w) => String(w).trim()).filter(Boolean))].slice(0, 50);
   }
   if (Array.isArray(b.focuses)) a.focuses = b.focuses.filter((f) => FOCUSES[f]);
+  if (b.hours && typeof b.hours === "object") {
+    if (typeof b.hours.all === "boolean") a.hours.all = b.hours.all;
+    const hr = (v, d) => (v === undefined || v === "" ? d : Math.max(0, Math.min(23, Math.round(Number(v)) || 0)));
+    a.hours.from = hr(b.hours.from, a.hours.from);
+    a.hours.to = hr(b.hours.to, a.hours.to);
+  }
   if (b.maxPerHour !== undefined) a.maxPerHour = Math.max(1, Math.min(60, Math.round(Number(b.maxPerHour)) || 6));
   s.alerts = a;
 }
@@ -838,7 +852,7 @@ export function checkAlerts(db, now = Date.now()) {
   const since = a.since ? time(a.since) : now;
   const sent = new Set(db.alertLog.filter((e) => now - time(e.at) < 72 * 3600e3).map((e) => e.key));
   let lastHour = db.alertLog.filter((e) => !e.held && now - time(e.at) < 3600e3).length;
-  const quiet = inQuietHours(db.settings, new Date(now));
+  const outside = !alertTimeOk(db.settings, new Date(now));
   const aiActive = db.settings.aiEnabled && !db.settings.aiPaused;
   const prio = new Set(db.sources.filter((s) => s.priority).map((s) => s.id));
   const words = a.keywords.on ? a.keywords.words : [];
@@ -852,7 +866,7 @@ export function checkAlerts(db, now = Date.now()) {
     if (sent.has(key)) return;
     sent.add(key);
     const entry = { id: i.id, key, title, source: i.sourceName, link: i.link, reason, focus: itemFocus(i), at: new Date(now).toISOString() };
-    if (quiet) entry.held = "nattpaus";
+    if (outside) entry.held = "utanför larmtiden";
     else if (lastHour >= a.maxPerHour) entry.held = "taket per timme";
     else {
       lastHour++;

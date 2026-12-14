@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
-  <link rel="stylesheet" href="style.css?v=47">
+  <link rel="stylesheet" href="style.css?v=48">
 </head>
 <body>
   <div id="login" class="screen hidden">
@@ -182,8 +182,17 @@
           </div>
           <h3>Ämnen som larmar</h3>
           <div id="alert-focuses" class="alert-focuses"></div>
+          <h3>Larmtider</h3>
+          <div class="segmented" id="alert-hours-choice" role="radiogroup" aria-label="Larmtider">
+            <label><input type="radio" name="alert-hours" value="all"><span>Hela dygnet</span></label>
+            <label><input type="radio" name="alert-hours" value="window"><span>Bara vissa tider</span></label>
+          </div>
+          <div class="quiet-row" id="alert-hours-row">
+            <label>Från <select id="alert-from"></select></label>
+            <label>till <select id="alert-to"></select></label>
+          </div>
           <label>Högst <input type="number" id="alert-max" min="1" max="60"> larm per timme</label>
-          <p class="muted small">Samma händelse larmar bara en gång, även när fler medier skriver om den. Larmen följer nattpausen och flödets av/på. Poängreglerna gäller bara artiklar som AI:n inte sorterat bort. Bevakningsord larmar alltid. Ändringar sparas direkt.</p>
+          <p class="muted small">Samma händelse larmar bara en gång, även när fler medier skriver om den. Utanför larmtiderna skickas inga larm (de syns ändå under Senaste larm). Under nattpausen och med flödet avstängt kommer inga nya artiklar, och då blir det inga larm. Poängreglerna gäller bara artiklar som AI:n inte sorterat bort. Bevakningsord larmar alltid. Ändringar sparas direkt.</p>
           <details class="alert-log-wrap"><summary>Senaste larm</summary><div id="alert-log"></div></details>
           </div>
         </details>
@@ -399,6 +408,6 @@
       };
     })();
   </script>
-  <script src="app.js?v=47" type="module"></script>
+  <script src="app.js?v=48" type="module"></script>
 </body>
 </html>

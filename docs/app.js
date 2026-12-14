@@ -310,7 +310,7 @@ async function loadAlerts() {
   $("#alerts-switch").setAttribute("aria-checked", String(a.enabled));
   $("#alerts-switch").closest(".ctrl-row").classList.toggle("off", !a.enabled);
   $("#alerts-text").textContent = a.enabled
-    ? `På${a.since ? " sedan " + when(a.since) : ""}. Gäller alla enheter.` + (info.push ? ` Larm skickas till ${info.devices.length} ${info.devices.length === 1 ? "enhet" : "enheter"}.` : "")
+    ? `På${a.since ? " sedan " + when(a.since) : ""}. Gäller alla enheter.` + (a.hours.all ? "" : ` Larm skickas ${String(a.hours.from).padStart(2, "0")}–${String(a.hours.to).padStart(2, "0")}.`) + (info.push ? ` Larm skickas till ${info.devices.length} ${info.devices.length === 1 ? "enhet" : "enheter"}.` : "")
     : "Av. Inga larm skickas till någon enhet.";
   const ds = await deviceState();
   const local = !info.push;
@@ -332,6 +332,15 @@ async function loadAlerts() {
   $('[data-rule="keywords"]').checked = a.keywords.on;
   if (document.activeElement !== $("#alert-words")) $("#alert-words").value = a.keywords.words.join(", ");
   $("#alert-max").value = a.maxPerHour;
+  const hourOpts = Array.from({ length: 24 }, (_, h) => `<option value="${h}">${String(h).padStart(2, "0")}:00</option>`).join("");
+  if (!$("#alert-from").options.length) {
+    $("#alert-from").innerHTML = hourOpts;
+    $("#alert-to").innerHTML = hourOpts;
+  }
+  $$("[name=alert-hours]").forEach((r) => (r.checked = r.value === (a.hours.all ? "all" : "window")));
+  $("#alert-from").value = String(a.hours.from);
+  $("#alert-to").value = String(a.hours.to);
+  $("#alert-hours-row").classList.toggle("hidden", a.hours.all);
   $("#alert-focuses").innerHTML = (s.focuses || []).map((f) =>
     `<label class="switch-row"><input type="checkbox" value="${f.id}" ${a.focuses.includes(f.id) ? "checked" : ""}> ${esc(f.label)}</label>`).join("");
   $("#alert-log").innerHTML = info.log.length
@@ -344,11 +353,12 @@ async function saveAlertRules() {
   for (const k of ["score", "hot", "swedish", "priority"]) body[k] = { on: $(`[data-rule="${k}"]`).checked, min: $(`[data-min="${k}"]`).value };
   body.focuses = $$("#alert-focuses input:checked").map((c) => c.value);
   body.maxPerHour = $("#alert-max").value;
+  body.hours = { all: $("[name=alert-hours]:checked")?.value !== "window", from: $("#alert-from").value, to: $("#alert-to").value };
   await api("/api/settings", { method: "PUT", body: { alerts: body } });
   loadAlerts();
 }
 $("#alerts-card").addEventListener("change", (e) => {
-  if (e.target.matches(".alert-rules input, .alert-rules textarea, #alert-focuses input, #alert-max")) saveAlertRules();
+  if (e.target.matches(".alert-rules input, .alert-rules textarea, #alert-focuses input, #alert-max, [name=alert-hours], #alert-from, #alert-to")) saveAlertRules();
 });
 $("#alert-device-btn").addEventListener("click", async (e) => {
   const b = e.currentTarget;

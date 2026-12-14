@@ -264,7 +264,13 @@ export class NewsDB extends DurableObject {
   async alarm() {
     const full = this.fullRefresh;
     this.fullRefresh = false;
-    if (!this.db.settings.feedPaused) await this.ctx.storage.setAlarm(Date.now() + tickMs(this.db));
+    const s = this.db.settings;
+    if (!s.feedPaused) {
+      // Under nattpausen sover tjänsten tills pausen är slut (om inget pågår).
+      // Ändras inställningarna väcks den direkt.
+      const sleep = full || this.refreshing || this.prioRunning ? 0 : core.quietEndsIn(s);
+      await this.ctx.storage.setAlarm(Date.now() + Math.max(tickMs(this.db), sleep));
+    }
     this.tick(full);
   }
 

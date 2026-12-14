@@ -20,14 +20,31 @@ export function localHour(tz, d = new Date()) {
   return Number(parts(tz, d).hour) % 24;
 }
 
+// Är klockan (i användarens tidszon) mellan from och to? Går över midnatt om from > to.
+export function inHourWindow(tz, from, to, d = new Date()) {
+  from = Number(from);
+  to = Number(to);
+  if (from === to) return false;
+  const h = localHour(tz, d);
+  return from < to ? h >= from && h < to : h >= from || h < to;
+}
+
 // Nattpaus: ingen automatisk uppdatering mellan quietFrom och quietTo.
 export function inQuietHours(settings, d = new Date()) {
   if (!settings.quietEnabled) return false;
-  const from = Number(settings.quietFrom);
-  const to = Number(settings.quietTo);
-  if (from === to) return false;
-  const h = localHour(settings.timeZone, d);
-  return from < to ? h >= from && h < to : h >= from || h < to;
+  return inHourWindow(settings.timeZone, settings.quietFrom, settings.quietTo, d);
+}
+
+// Millisekunder tills nattpausen är slut (0 om det inte är nattpaus nu).
+// Pausen slutar på ett helt klockslag, så det räcker att pröva varje timskifte.
+export function quietEndsIn(settings, now = Date.now()) {
+  if (!inQuietHours(settings, new Date(now))) return 0;
+  let t = Math.floor(now / 3600e3) * 3600e3;
+  for (let n = 0; n < 26; n++) {
+    t += 3600e3;
+    if (!inQuietHours(settings, new Date(t))) return t - now;
+  }
+  return 0;
 }
 
 // Antal artiklar som AI:n sorterat i dag.
