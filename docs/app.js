@@ -591,17 +591,20 @@ document.addEventListener("click", (e) => {
   if (e.target.isConnected && !e.target.closest(".dd")) closeDropdowns();
 });
 
-$("#search-toggle").addEventListener("click", () => {
+function toggleSearch() {
   const input = $("#search");
   const show = !input.classList.toggle("hidden");
   $("#search-toggle").classList.toggle("changed", show);
+  $("#search-toggle-top").classList.toggle("on", show);
   if (show) input.focus();
   else if (state.q) {
     input.value = "";
     state.q = "";
     loadFeed();
   }
-});
+}
+$("#search-toggle").addEventListener("click", toggleSearch);
+$("#search-toggle-top").addEventListener("click", toggleSearch);
 let searchTimer;
 $("#search").addEventListener("input", (e) => {
   clearTimeout(searchTimer);
@@ -948,9 +951,9 @@ function applySplit() {
   document.body.dataset.cols = String(n + 1);
   for (const k of EXTRA_COLS) $(`#feed${k}-col`).classList.toggle("hidden", k > n + 1);
   const b = $("#split-toggle");
-  b.classList.toggle("changed", n > 0);
   b.disabled = n >= 3;
-  b.title = n >= 3 ? "Fyra flöden är max" : "Lägg till ett flöde bredvid (upp till fyra)";
+  $("#split-text").textContent = n >= 3 ? "4 av 4 flöden visas" : `Lägg till flöde bredvid · ${n + 1} av 4 visas`;
+  b.title = n >= 3 ? "Fyra flöden är max. Stäng ett med krysset ovanför det." : "Lägg till ett flöde bredvid med egna val för Visa, Region och Typ (upp till fyra)";
 }
 $("#split-toggle").addEventListener("click", () => {
   const n = savedExtra();

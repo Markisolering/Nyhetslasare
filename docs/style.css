@@ -238,21 +238,19 @@ body.desktop .side-panel .brief { background: transparent; padding: 0; }
 body.desktop .item { padding: 16px 20px; }
 body.desktop .item-title { font-size: 19px; }
 body.desktop .item-summary { -webkit-line-clamp: 4; font-size: 15px; }
-body.desktop .filter-bar { grid-template-columns: repeat(4, minmax(0, 200px)) auto auto; }
+body.desktop .filter-bar { grid-template-columns: repeat(4, minmax(0, 200px)); }
 body.desktop .desktop-only { display: inline-flex !important; }
 body.desktop.split-feed .feed-cols { grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); gap: 16px; align-items: start; }
 body.desktop[data-cols="2"] .feed-cols { --cols: 2; }
 body.desktop[data-cols="3"] .feed-cols { --cols: 3; gap: 12px; }
 body.desktop[data-cols="4"] .feed-cols { --cols: 4; gap: 10px; }
 body.desktop.split-feed .feed2:not(.hidden) { display: grid !important; }
-body.desktop.split-feed .filter-bar { grid-template-columns: repeat(4, minmax(0, 1fr)) auto auto; }
+body.desktop.split-feed .filter-bar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 body.desktop.split-feed .filter-bar.f2 { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
 body.desktop.split-feed #tab-feed .item { padding: 14px 16px; }
 body.desktop.split-feed #tab-feed .item-title { font-size: 17px; }
 /* Tre och fyra flöden: bredare sida och tätare inlägg */
 body.desktop[data-cols="3"] main, body.desktop[data-cols="4"] main { max-width: 2200px; }
-body.desktop[data-cols="3"] #tab-feed .filter-bar:not(.f2), body.desktop[data-cols="4"] #tab-feed .filter-bar:not(.f2) { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
-body.desktop[data-cols="3"] #split-toggle, body.desktop[data-cols="4"] #split-toggle { grid-column: 4; grid-row: 2; }
 body.desktop[data-cols="3"] #tab-feed .filter-bar.f2, body.desktop[data-cols="4"] #tab-feed .filter-bar.f2 { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
 body.desktop[data-cols="4"] .dd-value { font-size: 14px; }
 body.desktop[data-cols="3"] #tab-feed .item, body.desktop[data-cols="4"] #tab-feed .item { padding: 12px 13px; }
@@ -260,7 +258,6 @@ body.desktop[data-cols="3"] #tab-feed .item-title { font-size: 16px; }
 body.desktop[data-cols="4"] #tab-feed .item-title { font-size: 15px; }
 body.desktop[data-cols="4"] #tab-feed .item-summary { font-size: 14px; -webkit-line-clamp: 3; }
 body.desktop[data-cols="3"] .dd-btn, body.desktop[data-cols="4"] .dd-btn { min-height: 44px; padding: 5px 8px; }
-#split-toggle:disabled { opacity: .45; cursor: default; }
 body.desktop .filter-bar.single { grid-template-columns: minmax(0, 240px); }
 
 /* Flikarna flyttas upp i sidhuvudet */
@@ -450,3 +447,16 @@ html, body { overflow-x: clip; }
 /* Talrader (siffra och enhet i egen kolumn), t.ex. i kontrollpanelen */
 .num-rows { display: grid; }
 .num-row { display: grid !important; grid-template-columns: 1fr auto; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+
+/* Datorvyn: Rubriker, Sök och Lägg till flöde ligger i raden under rubriken,
+   så att alla kolumner börjar på samma höjd. */
+.quick-desk { display: none; align-items: center; gap: 8px; margin-left: 6px; padding-left: 14px; border-left: 1px solid var(--border); }
+body.desktop .quick-desk { display: inline-flex !important; }
+.quick-btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.quick-btn.on { color: var(--accent); border-color: var(--accent); }
+#split-toggle { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+#split-toggle:disabled { opacity: .5; cursor: default; color: var(--muted); border-color: var(--border); }
+body.desktop #search-toggle, body.desktop .feed-col .compact-toggle { display: none !important; }
+body.desktop.split-feed .feed-col { padding: 10px; border-radius: calc(var(--radius) + 4px); }
+body.desktop.split-feed .feed-col:nth-child(even) { background: color-mix(in srgb, var(--text) 5%, transparent); }
+body.desktop.split-feed .feed-cols { gap: 8px !important; }
