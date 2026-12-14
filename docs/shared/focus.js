@@ -34,11 +34,15 @@ Ointressant:
     desk: "sportredaktion",
     audience: "en svensk sportpublik",
     categories: "Fotboll, Ishockey, Handboll, Friidrott, Skidor, Tennis, Golf, Motorsport, Bandy, Innebandy, Basket, Cykel, Kampsport, OS & mästerskap, Övergångar, Dopning, Idrottspolitik, Dödsfall, Övrigt",
+    guidance: `- Internationella sportnyheter är intressanta i sig: bedöm dem efter nyhetsvärde, inte bara efter om de rör Sverige. Stora internationella nyheter är "relevant" även utan svensk koppling.
+- Svensk koppling väger tyngst: svenska idrottare, tränare, domare, lag eller ledare i utländska ligor och tävlingar, svenska framgångar och motgångar och internationella beslut som påverkar svensk idrott ska få högre score än en motsvarande nyhet utan svensk koppling.
+- Nämn den svenska kopplingen i reason när den finns.`,
     profile: `Jag är sportjournalist i Sverige.
 
 Intressant för mig:
 - Svensk idrott på elitnivå: Allsvenskan, SHL, landslagen, svenska stjärnor utomlands och svenska framgångar i mästerskap.
-- Stora internationella sportnyheter som svensk publik bryr sig om: Premier League, Champions League, NHL, OS, VM och EM, Grand Slam, Formel 1.
+- Internationella sportnyheter i stort: Premier League, Champions League, NHL, NBA, OS, VM och EM, Grand Slam, Formel 1, cykel, golf, friidrott och andra stora idrotter.
+- Särskilt intresserad av internationella nyheter med svensk koppling: svenska idrottare, tränare och ledare utomlands, svenska lag i Europa, svenska framgångar och motgångar.
 - Övergångar, tränarbyten, skador på nyckelspelare, avstängningar, dopning, matchfixning och idrottspolitik.
 - Avlidna idrottsprofiler, rekord och historiska prestationer.
 

@@ -205,8 +205,10 @@ function render() {
 }
 
 // ---------- Flöde ----------
-// Rullgardinsknappar: Visa, Region, Kategori
+// Rullgardinsknappar: Ämne (bevakningsområde), Visa, Region, Typ
 const FILTERS = {
+  // Ämne byter bevakningsområde (samma val som under Inställningar → Bevakning).
+  focus: { label: "Ämne", options: [] },
   view: {
     label: "Visa",
     options: [
@@ -225,7 +227,7 @@ const FILTERS = {
       { value: "int", label: "Internationellt", short: "Utland" },
     ],
   },
-  category: { label: "Kategori", options: [{ value: "", label: "Alla" }] },
+  category: { label: "Typ", options: [{ value: "", label: "Alla" }] },
   time: {
     label: "Visa först",
     options: [
@@ -240,15 +242,15 @@ const FILTERS = {
 };
 FILTERS.view2 = { ...FILTERS.view };
 FILTERS.region2 = { ...FILTERS.region };
-FILTERS.category2 = { label: "Kategori", options: [{ value: "", label: "Alla" }] };
+FILTERS.category2 = { label: "Typ", options: [{ value: "", label: "Alla" }] };
 const DEFAULTS = { view: "sorted", region: "", category: "", time: "1", view2: "sorted", region2: "int", category2: "" };
 
 function renderDropdown(key) {
   const f = FILTERS[key];
   const el = $(`.dd[data-key="${key}"]`);
-  const current = f.options.find((o) => o.value === state[key]) || f.options[0];
+  const current = f.options.find((o) => o.value === state[key]) || f.options[0] || { label: "…" };
   const open = el.classList.contains("open");
-  el.classList.toggle("changed", state[key] !== DEFAULTS[key]);
+  el.classList.toggle("changed", key !== "focus" && state[key] !== DEFAULTS[key]);
   el.innerHTML = `<button class="dd-btn" aria-haspopup="listbox" aria-expanded="${open}">
       <span class="dd-label">${f.label}<svg class="dd-chevron" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
       <span class="dd-value">${esc(current.short || current.label)}</span>
@@ -272,6 +274,11 @@ $$(".dd").forEach((el) => {
     const opt = e.target.closest(".dd-menu button");
     const key = el.dataset.key;
     if (opt) {
+      if (key === "focus") {
+        setOpen(el, false);
+        if (opt.dataset.value !== state.focus) setFocus(opt.dataset.value);
+        return;
+      }
       state[key] = opt.dataset.value;
       setOpen(el, false);
       renderDropdown(key);
@@ -983,24 +990,37 @@ $("#source-form").addEventListener("submit", async (e) => {
 // ---------- Bevakningsområde ----------
 function showFocus(s) {
   const f = s.focuses.find((x) => x.id === s.focus);
+  state.focus = s.focus;
+  FILTERS.focus.options = s.focuses.map((x) => ({ value: x.id, label: x.label, short: x.label.split(" ")[0] }));
+  if (!$('.dd[data-key="focus"]').classList.contains("open")) renderDropdown("focus");
   $("#focus-label").textContent = f ? f.label : "";
   $("#focus-choice").innerHTML = s.focuses.map((x) =>
     `<label><input type="radio" name="focus" value="${x.id}" ${x.id === s.focus ? "checked" : ""}><span>${esc(x.label)}</span></label>`).join("");
   $("#s-profile-focus").textContent = f ? f.label.toLowerCase() : "";
 }
 
-$("#focus-choice").addEventListener("change", async (e) => {
+$("#focus-choice").addEventListener("change", (e) => {
   if (e.target.name !== "focus") return;
   $$("[name=focus]").forEach((r) => (r.disabled = true));
-  await api("/api/settings", { method: "PUT", body: { focus: e.target.value } });
+  setFocus(e.target.value);
+});
+
+// Byter bevakningsområde, från menyn Ämne i Flöde eller från Inställningar.
+async function setFocus(id) {
+  state.focus = id;
+  renderDropdown("focus");
+  await api("/api/settings", { method: "PUT", body: { focus: id } });
   // Filter och sammanfattningar från förra området gäller inte längre.
   state.category = "";
+  state.category2 = "";
   renderDropdown("category");
+  renderDropdown("category2");
   panel = null;
   lastFeedData = lastStoriesData = lastSavedData = null;
-  await loadSettings();
+  showFocus(await api("/api/settings"));
+  render();
   pollStatus();
-});
+}
 
 async function loadSettings() {
   const [s, st0] = await Promise.all([api("/api/settings"), api("/api/status")]);

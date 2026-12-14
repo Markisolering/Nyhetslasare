@@ -56,7 +56,8 @@ code { background: var(--card2); padding: 1px 4px; border-radius: 4px; }
 main { padding: 12px 12px calc(72px + env(safe-area-inset-bottom)); max-width: 760px; margin: 0 auto; }
 .tab { display: grid; gap: 10px; }
 
-.filter-bar { display: grid; grid-template-columns: 1.3fr 1fr 1.15fr auto; gap: 6px; }
+.filter-bar { display: grid; grid-template-columns: 1fr 1.1fr 0.9fr 1fr auto; gap: 5px; }
+.filter-bar.f2 { grid-template-columns: 1.3fr 1fr 1.15fr auto; }
 .dd { position: relative; min-width: 0; }
 .dd-btn { width: 100%; display: grid; align-content: center; gap: 1px; padding: 6px 10px;
   text-align: left; min-height: 50px; }
@@ -233,11 +234,11 @@ body.desktop .side-panel .brief { background: transparent; padding: 0; }
 body.desktop .item { padding: 16px 20px; }
 body.desktop .item-title { font-size: 19px; }
 body.desktop .item-summary { -webkit-line-clamp: 4; font-size: 15px; }
-body.desktop .filter-bar { grid-template-columns: repeat(3, minmax(0, 200px)) auto auto; }
+body.desktop .filter-bar { grid-template-columns: repeat(4, minmax(0, 200px)) auto auto; }
 body.desktop .desktop-only { display: inline-flex !important; }
 body.desktop.split-feed .feed-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 body.desktop.split-feed .feed2 { display: grid !important; }
-body.desktop.split-feed .filter-bar { grid-template-columns: repeat(3, minmax(0, 1fr)) auto auto; }
+body.desktop.split-feed .filter-bar { grid-template-columns: repeat(4, minmax(0, 1fr)) auto auto; }
 body.desktop.split-feed .filter-bar.f2 { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
 body.desktop.split-feed #tab-feed .item { padding: 14px 16px; }
 body.desktop.split-feed #tab-feed .item-title { font-size: 17px; }
@@ -337,3 +338,10 @@ html, body { overflow-x: clip; }
 .origin-note { margin: 6px 0 0; }
 .origin-own { margin-top: 6px; color: var(--muted); font-size: 13px; }
 .story .item-actions { flex-wrap: wrap; justify-content: flex-start; }
+
+/* Fyra menyer i flödet på mobil: lite tätare */
+@media (max-width: 640px) {
+  .filter-bar:not(.single) .dd-btn:not(.icon-only) { padding: 6px 8px; }
+  .filter-bar:not(.single) .dd-value { font-size: 13.5px; }
+  .filter-bar:not(.single) .dd-btn.icon-only { width: 42px; }
+}

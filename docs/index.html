@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
-  <link rel="stylesheet" href="style.css?v=38">
+  <link rel="stylesheet" href="style.css?v=39">
 </head>
 <body>
   <div id="login" class="screen hidden">
@@ -46,6 +46,7 @@
        <div class="feed-cols">
         <div class="feed-col">
         <div class="filter-bar">
+          <div class="dd" data-key="focus"></div>
           <div class="dd" data-key="view"></div>
           <div class="dd" data-key="region"></div>
           <div class="dd" data-key="category"></div>
@@ -151,7 +152,7 @@
         <div class="card form">
           <h2>Bevakning</h2>
           <div class="segmented wrap" id="focus-choice" role="radiogroup" aria-label="Bevakning"></div>
-          <p class="muted small">Varje område har egna källor, en egen profil för AI:n och egna kategorier. Bara källorna i valt område hämtas och sorteras, de andra vilar. Första gången du väljer ett område läggs några standardkällor in, och fler finns under Källor → Förslag på källor.</p>
+          <p class="muted small">Varje område har egna källor, en egen profil för AI:n och egna typer (t.ex. Film eller Fotboll). Området kan också bytas med menyn Ämne i Flöde. Bara källorna i valt område hämtas och sorteras, de andra vilar. Första gången du väljer ett område läggs några standardkällor in, och fler finns under Källor → Förslag på källor.</p>
         </div>
         <form id="settings-form" class="card form">
           <h2>AI-sortering</h2>
@@ -342,6 +343,6 @@
       };
     })();
   </script>
-  <script src="app.js?v=38" type="module"></script>
+  <script src="app.js?v=39" type="module"></script>
 </body>
 </html>
