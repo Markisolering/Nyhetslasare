@@ -90,9 +90,12 @@ export async function refreshSource(source) {
 }
 
 // onlyStale: hämta bara källor vars intervall har gått.
-export async function refreshAll(onlyStale = false) {
+// priority: true = bara prioriterade, false = bara vanliga, undefined = alla.
+export async function refreshAll(onlyStale = false, priority) {
   const db = store.get();
-  const results = await Promise.all(focusSources(db).filter((s) => s.enabled && (!onlyStale || isStale(db, s))).map(refreshSource));
+  const results = await Promise.all(focusSources(db)
+    .filter((s) => s.enabled && (!onlyStale || isStale(db, s)) && (priority === undefined || Boolean(s.priority) === priority))
+    .map(refreshSource));
   prune(db);
   store.save();
   return results.reduce((a, b) => a + b, 0);

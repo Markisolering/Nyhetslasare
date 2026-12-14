@@ -276,7 +276,9 @@ const briefer = createBriefer({
 let refreshing = false;
 let progress = null; // { total, done, index, current, failed, pass, waiting }
 let queue = []; // källor som väntar i pågående omgång
-let currentSource = null; // källan som hämtas just nu
+let prioRunning = false; // egen kö för prioriterade källor
+let prioQueue = [];
+let prioCurrent = null;
 
 // Paus och stopp. Källan som hämtas just då hämtas klart; pausen gäller
 // från nästa källa (och fryser väntetiden före nya försök).
@@ -297,17 +299,53 @@ async function wait(ms) {
   await gate();
 }
 function setPaused(value) {
-  if (!refreshing) return false;
+  if (!refreshing && !prioRunning) return false;
   paused = value;
   if (progress) progress.paused = value;
   return true;
 }
 function stopRefresh() {
-  if (!refreshing) return false;
+  if (!refreshing && !prioRunning) return false;
   stopRequested = true;
   paused = false;
   queue = [];
+  prioQueue = [];
   return true;
+}
+// Paus och stopp nollställs först när båda köerna är klara.
+function laneDone() {
+  if (refreshing || prioRunning) return;
+  paused = false;
+  stopRequested = false;
+}
+
+// Prioriterade källor hämtas i en egen kö, samtidigt som den vanliga.
+function startPrio(sources) {
+  const busy = new Set([...prioQueue, prioCurrent].filter(Boolean));
+  prioQueue.push(...sources.filter((s) => !busy.has(s)));
+  if (prioRunning || !prioQueue.length) return;
+  prioRunning = true;
+  (async () => {
+    while (prioQueue.length) {
+      while (paused && !stopRequested) await sleep(250);
+      if (stopRequested) break;
+      const source = prioQueue.shift();
+      if (!db.sources.includes(source) || !source.enabled) continue;
+      prioCurrent = source;
+      await refreshSource(source);
+      prioCurrent = null;
+      save();
+      if (prioQueue.length) await sleep(PAUSE_MS);
+    }
+  })()
+    .finally(() => {
+      prioRunning = false;
+      prioCurrent = null;
+      prioQueue = [];
+      save();
+      ai.classifyPending();
+      laneDone();
+    });
 }
 
 // Startar en uppdatering i bakgrunden. Pågår redan en, ställs källor som inte
@@ -317,19 +355,19 @@ function stopRefresh() {
 function refreshAll(onlyStale = false, auto = false) {
   // Nattpaus: automatisk uppdatering väntar, Uppdatera alla fungerar ändå.
   if (auto && (core.inQuietHours(db.settings) || db.settings.feedPaused)) return false;
-  const wanted = core.focusSources(db).filter((s) => s.enabled && (!onlyStale || core.isStale(db, s))).sort(core.queueOrder);
+  const all = core.focusSources(db).filter((s) => s.enabled && (!onlyStale || core.isStale(db, s))).sort(core.queueOrder);
+  const prio = all.filter((s) => s.priority);
+  const wanted = all.filter((s) => !s.priority);
+  if (prio.length) startPrio(prio);
   if (!wanted.length) {
-    ai.classifyPending();
-    return false;
+    if (!prio.length) ai.classifyPending();
+    return prio.length > 0;
   }
   if (refreshing) {
     const queued = new Set(queue.map((s) => s.id));
     const fresh = wanted.filter((s) => !queued.has(s.id) && !s.lastFetched);
     queue.push(...fresh);
-    // Prioriterade källor som är på tur går före resten av kön.
-    const due = core.duePriority(db, new Set([...queue, currentSource].filter(Boolean)));
-    queue.unshift(...due);
-    if (progress && progress.pass === 1) progress.total += fresh.length + due.length;
+    if (progress && progress.pass === 1) progress.total += fresh.length;
     return false;
   }
   refreshing = true;
@@ -342,10 +380,9 @@ function refreshAll(onlyStale = false, auto = false) {
     })
     .finally(() => {
       refreshing = false;
-      paused = false;
-      stopRequested = false;
       progress = null;
       queue = [];
+      laneDone();
     });
   return true;
 }
@@ -364,9 +401,7 @@ async function runQueue(sources, pass) {
     }
     progress.current = source.name;
     progress.index = progress.done + 1;
-    currentSource = source;
     await refreshSource(source);
-    currentSource = null;
     if (source.lastError) progress.failed++;
     progress.done++;
     save();

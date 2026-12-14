@@ -113,18 +113,24 @@ app.delete("/api/sources/:id", handle((req) => {
 }));
 
 // ---------- Uppdatering & AI ----------
-let refreshing = false;
-async function refreshAndClassify(onlyStale = false) {
-  if (refreshing) return 0;
-  refreshing = true;
+// Två separata köer: prioriterade källor och vanliga hämtas var för sig, så
+// att en lång vanlig omgång inte håller tillbaka de prioriterade.
+const lanes = { prio: false, normal: false };
+async function refreshLane(name, onlyStale) {
+  if (lanes[name]) return 0;
+  lanes[name] = true;
   try {
-    const added = await fetcher.refreshAll(onlyStale);
-    db.settings.feedResumeCutoff = null;
+    const added = await fetcher.refreshAll(onlyStale, name === "prio");
+    if (name === "normal") db.settings.feedResumeCutoff = null;
     ai.classifyPending();
     return added;
   } finally {
-    refreshing = false;
+    lanes[name] = false;
   }
+}
+async function refreshAndClassify(onlyStale = false) {
+  const [a, b] = await Promise.all([refreshLane("prio", onlyStale), refreshLane("normal", onlyStale)]);
+  return a + b;
 }
 
 app.post("/api/refresh", handle(async () => ({ ok: true, added: await refreshAndClassify() })));
@@ -138,7 +144,8 @@ app.post("/api/reclassify", handle(() => {
 app.get("/api/status", handle(() => ({
   ai: { ...ai.status, configured: ai.isConfigured(), pending: core.pendingForAi(db), limit: core.aiLimitStatus(db) },
   briefsRunning: core.briefsRunning(),
-  refreshing,
+  refreshing: lanes.normal,
+  prio: { running: lanes.prio },
   control: core.controlStatus(db),
   items: db.items.length,
   sources: db.sources.length,

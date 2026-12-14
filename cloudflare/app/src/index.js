@@ -22,7 +22,10 @@ const UA = "Mozilla/5.0 (compatible; Nyhetslasare/1.0; +https://github.com/Marki
 const TICK_MS = 5 * 60e3; // hur ofta tjänsten som längst sover mellan kontrollerna
 // Vaknar oftare när flödet ska uppdateras oftare än var 5:e minut.
 const tickMs = (db) => Math.min(TICK_MS, core.tickMinutes(db) * 60e3);
-const CONCURRENCY = 6; // källor som hämtas samtidigt
+// Källor som hämtas samtidigt. Cloudflare tillåter sex öppna anslutningar åt
+// gången, så de delas mellan den vanliga kön och kön för prioriterade källor.
+const CONCURRENCY = 4;
+const PRIO_CONCURRENCY = 2;
 const FETCH_TIMEOUT_MS = 20000;
 const AI_ROUNDS_PER_TICK = 6; // högst så många sorteringsomgångar per väckning
 
@@ -158,7 +161,9 @@ export class NewsDB extends DurableObject {
     this.written = new Map(); // id -> JSON som senast skrevs
     this.writtenMeta = "";
     this.saveTimer = null;
-    this.refreshing = false;
+    this.refreshing = false; // vanliga kön
+    this.prioRunning = false; // kön för prioriterade källor
+    this.prioCurrent = null;
     this.paused = false;
     this.stopRequested = false;
     this.progress = null;
@@ -251,20 +256,21 @@ export class NewsDB extends DurableObject {
     return true;
   }
 
+  // Larmet sätter nästa väckning direkt och startar köerna i bakgrunden. Bara
+  // ett larm kan köra åt gången, så om det väntade på en lång vanlig omgång
+  // skulle de prioriterade källorna också få vänta.
   async alarm() {
     const full = this.fullRefresh;
     this.fullRefresh = false;
-    try {
-      await this.tick(full);
-    } finally {
-      if (!this.db.settings.feedPaused) await this.ctx.storage.setAlarm(Date.now() + tickMs(this.db));
-    }
+    if (!this.db.settings.feedPaused) await this.ctx.storage.setAlarm(Date.now() + tickMs(this.db));
+    this.tick(full);
   }
 
   // Hämtar källor som är äldre än uppdateringsintervallet (alla om full) och
   // sorterar det nya. Körs av larmet, så det sker även när appen är stängd.
-  async tick(full = false) {
-    if (this.refreshing) return;
+  // Två separata köer som går samtidigt: prioriterade källor i sin egen takt
+  // och de vanliga i sin. En kö som redan är igång får köra klart.
+  tick(full = false) {
     const db = this.db;
     // Nattpaus och avstängt flöde: bara Uppdatera alla (full) hämtar, men
     // väntande artiklar sorteras.
@@ -272,23 +278,65 @@ export class NewsDB extends DurableObject {
     const wanted = full === null ? [] : core.focusSources(db)
       .filter((s) => s.enabled && (full || core.isStale(db, s)))
       .sort(core.queueOrder);
-    if (wanted.length) {
-      this.refreshing = true;
+    const prio = wanted.filter((s) => s.priority);
+    const normal = wanted.filter((s) => !s.priority);
+    const jobs = [];
+    if (prio.length && !this.prioRunning) jobs.push(this.runPrio(prio));
+    if (normal.length && !this.refreshing) jobs.push(this.runNormal(normal));
+    if (!jobs.length && !this.refreshing && !this.prioRunning) jobs.push(this.classifyRounds());
+    const all = Promise.all(jobs).catch((err) => console.error("Uppdateringen misslyckades:", err));
+    this.ctx.waitUntil(all);
+    return all;
+  }
+
+  async runNormal(sources) {
+    const db = this.db;
+    this.refreshing = true;
+    this.paused = false;
+    this.stopRequested = false;
+    this.progress = { total: sources.length, done: 0, index: 0, current: null, failed: 0, pass: 1, paused: false };
+    try {
+      await this.runQueue(sources);
+    } finally {
+      db.settings.feedResumeCutoff = null;
+      core.prune(db);
+      db.lastRefresh = new Date().toISOString();
+      this.refreshing = false;
       this.paused = false;
       this.stopRequested = false;
-      this.progress = { total: wanted.length, done: 0, index: 0, current: null, failed: 0, pass: 1, paused: false };
-      try {
-        await this.runQueue(wanted);
-      } finally {
-        db.settings.feedResumeCutoff = null;
-        core.prune(db);
-        db.lastRefresh = new Date().toISOString();
-        this.refreshing = false;
-        this.paused = false;
-        this.progress = null;
-        await this.flush();
-      }
+      this.progress = null;
+      await this.flush();
     }
+    await this.classifyRounds();
+  }
+
+  // Prioriterade källor: egen, kort kö som inte syns i förloppet. Paus och
+  // stopp gäller den också.
+  async runPrio(sources) {
+    this.prioRunning = true;
+    const queue = [...sources];
+    const worker = async () => {
+      while (queue.length) {
+        while (this.paused && !this.stopRequested) await sleep(300);
+        if (this.stopRequested) return;
+        const source = queue.shift();
+        if (!this.db.sources.includes(source) || !source.enabled) continue;
+        this.prioCurrent = source.name;
+        await this.refreshSource(source);
+        this.save();
+      }
+    };
+    try {
+      await Promise.all(Array.from({ length: PRIO_CONCURRENCY }, worker));
+    } finally {
+      this.prioRunning = false;
+      this.prioCurrent = null;
+      await this.flush();
+    }
+    await this.classifyRounds();
+  }
+
+  async classifyRounds() {
     for (let round = 0; round < AI_ROUNDS_PER_TICK; round++) {
       const done = await this.ai.classifyPending();
       await this.flush();
@@ -298,17 +346,10 @@ export class NewsDB extends DurableObject {
 
   async runQueue(sources) {
     const queue = [...sources];
-    const inFlight = new Set();
     const worker = async () => {
       while (queue.length) {
         while (this.paused && !this.stopRequested) await sleep(300);
         if (this.stopRequested) return;
-        // Prioriterade källor som hunnit bli på tur under en lång omgång går före.
-        const due = core.duePriority(this.db, new Set([...queue, ...inFlight]));
-        if (due.length) {
-          queue.unshift(...due);
-          this.progress.total += due.length;
-        }
         const source = queue.shift();
         if (!this.db.sources.includes(source) || !source.enabled) {
           this.progress.total--;
@@ -316,9 +357,7 @@ export class NewsDB extends DurableObject {
         }
         this.progress.current = source.name;
         this.progress.index = this.progress.done + 1;
-        inFlight.add(source);
         await this.refreshSource(source);
-        inFlight.delete(source);
         if (source.lastError) this.progress.failed++;
         this.progress.done++;
         this.save();
@@ -422,7 +461,7 @@ export class NewsDB extends DurableObject {
       ["POST", /^\/api\/refresh\/pause$/, () => ({ ok: this.setPaused(true) })],
       ["POST", /^\/api\/refresh\/resume$/, () => ({ ok: this.setPaused(false) })],
       ["POST", /^\/api\/refresh\/stop$/, () => {
-        if (!this.refreshing) return { ok: false };
+        if (!this.refreshing && !this.prioRunning) return { ok: false };
         this.stopRequested = true;
         this.paused = false;
         return { ok: true };
@@ -439,6 +478,7 @@ export class NewsDB extends DurableObject {
         ai: { ...this.ai.status, configured: this.ai.isConfigured(), pending: core.pendingForAi(db), limit: core.aiLimitStatus(db) },
         briefsRunning: core.briefsRunning(),
         refreshing: this.refreshing,
+        prio: { running: this.prioRunning, current: this.prioCurrent },
         paused: this.paused,
         progress: this.progress,
         items: db.items.length,
@@ -494,7 +534,7 @@ export class NewsDB extends DurableObject {
   }
 
   setPaused(value) {
-    if (!this.refreshing) return false;
+    if (!this.refreshing && !this.prioRunning) return false;
     this.paused = value;
     if (this.progress) this.progress.paused = value;
     return true;
