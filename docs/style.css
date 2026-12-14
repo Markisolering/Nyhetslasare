@@ -306,11 +306,11 @@ html, body { overflow-x: clip; }
 .item.saved { background: color-mix(in srgb, var(--saved) 18%, var(--card)); border-color: color-mix(in srgb, var(--saved) 60%, var(--border)); }
 .item.saved.dim { opacity: 1; }
 .item-actions .icon-act.saved-on { color: #8a6500; border-color: var(--saved); background: color-mix(in srgb, var(--saved) 35%, var(--card)); }
-@media (prefers-color-scheme: dark) { .item-actions .icon-act.saved-on { color: var(--saved); } }
+html[data-scheme="dark"] .item-actions .icon-act.saved-on { color: var(--saved); }
 
 /* Fel hos källor */
 .warn { color: #b7791f; }
-@media (prefers-color-scheme: dark) { .warn { color: #f0b54a; } }
+html[data-scheme="dark"] .warn { color: #f0b54a; }
 .err-details summary { cursor: pointer; text-decoration: underline; display: inline; }
 .err-details[open] { color: var(--muted); }
 .item-actions .brief-btn.ready { border-color: var(--accent2); }
@@ -482,3 +482,20 @@ body.desktop[data-cols="4"] .layout:not(:has(.side-panel.hidden)) { grid-templat
 /* "+ Visa 25 till" längst ned i flödet */
 .more-btn { width: 100%; padding: 12px; font-size: 15px; font-weight: 600; color: var(--accent); border-style: dashed; background: transparent; }
 .more-btn .muted { font-weight: 400; font-size: 13px; }
+
+/* Designprofiler (Inställningar → Visning). Standard följer enhetens ljusa/mörka läge. */
+html[data-theme="ljus"] { --bg: #f4f4f6; --card: #ffffff; --card2: #eef0f3; --text: #1b1d21; --muted: #6b7280; --border: #e2e4e8; --accent: #ff7a45; --accent2: #4ea1ff; --good: #1f9d63; color-scheme: light; }
+html[data-theme="mork"] { --bg: #14161a; --card: #1e2127; --card2: #262a31; --text: #e8e9ec; --muted: #9097a3; --border: #2f343c; --accent: #ff7a45; --accent2: #4ea1ff; --good: #3ccf8e; color-scheme: dark; }
+html[data-theme="ljusbla"] { --bg: #e9f3fc; --card: #ffffff; --card2: #dcebf8; --text: #132a40; --muted: #566f88; --border: #c8ddf0; --accent: #1d7fd8; --accent2: #0c5ea8; --good: #1f9d63; color-scheme: light; }
+html[data-theme="midnatt"] { --bg: #0c1525; --card: #142039; --card2: #1b2a47; --text: #e5ecf7; --muted: #8ea0bc; --border: #25375a; --accent: #5aa9ff; --accent2: #8bc5ff; --good: #3ccf8e; color-scheme: dark; }
+html[data-theme="salvia"] { --bg: #edf3ee; --card: #ffffff; --card2: #e0eae1; --text: #1c2a20; --muted: #5d6e61; --border: #cddbce; --accent: #3a8a5c; --accent2: #3a75b5; --good: #2b9a5f; color-scheme: light; }
+html[data-theme="sand"] { --bg: #f6f0e6; --card: #fffbf4; --card2: #efe6d7; --text: #2b2319; --muted: #7a6a56; --border: #e3d7c3; --accent: #c2592b; --accent2: #3a6ea5; --good: #3d8f5a; color-scheme: light; }
+html[data-theme="lavendel"] { --bg: #f2f0fa; --card: #ffffff; --card2: #e7e3f5; --text: #221d36; --muted: #6a6386; --border: #d9d3ee; --accent: #7454d6; --accent2: #3f7fd0; --good: #2b9a5f; color-scheme: light; }
+.theme-choice { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+.theme-choice label { display: block !important; position: relative; }
+.theme-choice input { position: absolute; opacity: 0; pointer-events: none; }
+.theme-choice .theme-card { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 10px; border: 2px solid var(--border); cursor: pointer; font-size: 14px; }
+.theme-choice input:checked + .theme-card { border-color: var(--accent); font-weight: 650; }
+.theme-choice input:focus-visible + .theme-card { outline: 2px solid var(--accent2); outline-offset: 2px; }
+.theme-swatch { display: flex; height: 26px; border-radius: 6px; overflow: hidden; border: 1px solid rgba(0,0,0,.12); }
+.theme-swatch i { flex: 1; }

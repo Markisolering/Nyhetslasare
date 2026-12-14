@@ -10,7 +10,22 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
-  <link rel="stylesheet" href="style.css?v=62">
+  <link rel="stylesheet" href="style.css?v=63">
+  <script>
+    // Designprofil (sparas per enhet). Sätts före första ritningen så att färgerna inte blinkar.
+    window.NL_THEMES = {ljus:["light","#f4f4f6"],mork:["dark","#14161a"],ljusbla:["light","#e9f3fc"],midnatt:["dark","#0c1525"],salvia:["light","#edf3ee"],sand:["light","#f6f0e6"],lavendel:["light","#f2f0fa"]};
+    window.applyTheme = function () {
+      var id = localStorage.getItem("nyhetslasare-theme") || "standard";
+      var t = window.NL_THEMES[id];
+      var dark = t ? t[0] === "dark" : !matchMedia("(prefers-color-scheme: light)").matches;
+      var root = document.documentElement;
+      if (t) root.dataset.theme = id; else delete root.dataset.theme;
+      root.dataset.scheme = dark ? "dark" : "light";
+      var meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.content = t ? t[1] : dark ? "#14161a" : "#f4f4f6";
+    };
+    window.applyTheme();
+  </script>
 </head>
 <body>
   <div id="login" class="screen hidden">
@@ -332,6 +347,18 @@
             <option value="10">10</option><option value="25">25</option><option value="50">50</option><option value="100">100</option><option value="300">300</option>
           </select></span></label>
           <p class="muted small">Färre artiklar åt gången gör appen snabbare, särskilt med flera flöden bredvid varandra. Gäller den här enheten.</p>
+          <h3 class="small">Designprofil</h3>
+          <div class="theme-choice" id="theme-choice" role="radiogroup" aria-label="Designprofil">
+            <label><input type="radio" name="theme" value="standard"><span class="theme-card"><span class="theme-swatch"><i style="background:#f4f4f6"></i><i style="background:#14161a"></i><i style="background:#ff7a45"></i></span>Standard<small class="muted">följer enheten</small></span></label>
+            <label><input type="radio" name="theme" value="ljus"><span class="theme-card"><span class="theme-swatch"><i style="background:#f4f4f6"></i><i style="background:#eef0f3"></i><i style="background:#ff7a45"></i></span>Ljus</span></label>
+            <label><input type="radio" name="theme" value="mork"><span class="theme-card"><span class="theme-swatch"><i style="background:#14161a"></i><i style="background:#262a31"></i><i style="background:#ff7a45"></i></span>Mörk</span></label>
+            <label><input type="radio" name="theme" value="ljusbla"><span class="theme-card"><span class="theme-swatch"><i style="background:#e9f3fc"></i><i style="background:#dcebf8"></i><i style="background:#1d7fd8"></i></span>Ljusblå</span></label>
+            <label><input type="radio" name="theme" value="midnatt"><span class="theme-card"><span class="theme-swatch"><i style="background:#0c1525"></i><i style="background:#1b2a47"></i><i style="background:#5aa9ff"></i></span>Midnattsblå</span></label>
+            <label><input type="radio" name="theme" value="salvia"><span class="theme-card"><span class="theme-swatch"><i style="background:#edf3ee"></i><i style="background:#e0eae1"></i><i style="background:#3a8a5c"></i></span>Salvia</span></label>
+            <label><input type="radio" name="theme" value="sand"><span class="theme-card"><span class="theme-swatch"><i style="background:#f6f0e6"></i><i style="background:#efe6d7"></i><i style="background:#c2592b"></i></span>Sand</span></label>
+            <label><input type="radio" name="theme" value="lavendel"><span class="theme-card"><span class="theme-swatch"><i style="background:#f2f0fa"></i><i style="background:#e7e3f5"></i><i style="background:#7454d6"></i></span>Lavendel</span></label>
+          </div>
+          <p class="muted small">Färgerna i hela appen. Gäller den här enheten och ändras direkt.</p>
           <label class="switch-row"><input type="checkbox" id="show-thumbs"> Visa tumme upp och tumme ned på inläggen</label>
           <p class="muted small">Tummarna lär AI:n vad du tycker är intressant. Läst-bocken påverkar inte det.</p>
           </div>
@@ -461,6 +488,6 @@
       };
     })();
   </script>
-  <script src="app.js?v=62" type="module"></script>
+  <script src="app.js?v=63" type="module"></script>
 </body>
 </html>

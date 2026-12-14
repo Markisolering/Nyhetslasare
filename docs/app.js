@@ -759,6 +759,16 @@ function applyLayout() {
   rerenderCurrent();
 }
 wideQuery.addEventListener("change", applyLayout);
+// Designprofil (färgtema) per enhet. applyTheme finns i index.html.
+const themeNow = () => localStorage.getItem("nyhetslasare-theme") || "standard";
+$$("[name=theme]").forEach((r) => {
+  r.checked = r.value === themeNow();
+  r.addEventListener("change", () => {
+    localStorage.setItem("nyhetslasare-theme", r.value);
+    window.applyTheme?.();
+  });
+});
+window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => window.applyTheme?.());
 $("#show-thumbs").checked = showThumbs();
 $("#page-size").value = localStorage.getItem("nyhetslasare-pagesize") || "25";
 $("#page-size").addEventListener("change", (e) => {
