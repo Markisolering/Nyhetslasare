@@ -412,3 +412,12 @@ html, body { overflow-x: clip; }
 .settings-msg { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(80px + env(safe-area-inset-bottom)); z-index: 20; margin: 0; padding: 6px 14px; border-radius: 999px; background: var(--card); border: 1px solid var(--border); box-shadow: 0 2px 10px rgba(0,0,0,.15); }
 .settings-msg:empty { display: none; }
 #alert-hours-choice { display: grid; grid-template-columns: 1fr 1fr; }
+
+/* Underflikar inne i en kategori */
+.sub-list { display: grid; gap: 0; }
+.sub-group { padding: 0; border-top: 1px solid var(--border); }
+.sub-group:first-child { border-top: 0; }
+.sub-group > summary { padding: 12px 0; gap: 9px; }
+.sub-group > summary::before { border-left-width: 7px; border-top-width: 5px; border-bottom-width: 5px; }
+.sub-group > summary h3 { margin: 0; font-size: 15px; font-weight: 650; }
+.sub-group > .set-body { padding: 0 0 14px 16px; }

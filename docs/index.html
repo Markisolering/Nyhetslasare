@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
-  <link rel="stylesheet" href="style.css?v=48">
+  <link rel="stylesheet" href="style.css?v=49">
 </head>
 <body>
   <div id="login" class="screen hidden">
@@ -196,16 +196,19 @@
           <details class="alert-log-wrap"><summary>Senaste larm</summary><div id="alert-log"></div></details>
           </div>
         </details>
-        <details class="card set-group" data-group="focus">
-          <summary><h2>Bevakning</h2></summary>
-          <div class="form set-body">
+        <details class="card set-group" data-group="ai">
+          <summary><h2>Bevakning och AI-sortering</h2></summary>
+          <div class="set-body sub-list">
+          <details class="set-group sub-group" data-group="ai-focus">
+            <summary><h3>Bevakningsområde</h3></summary>
+            <div class="form set-body">
           <div class="segmented wrap" id="focus-choice" role="radiogroup" aria-label="Bevakning"></div>
           <p class="muted small">Varje område har egna källor, en egen profil för AI:n och egna typer (t.ex. Film eller Fotboll). Området kan också bytas med menyn Ämne i Flöde. Bara källorna i valt område hämtas och sorteras, de andra vilar. Första gången du väljer ett område läggs några standardkällor in, och fler finns under Källor → Förslag på källor.</p>
-          </div>
-        </details>
-        <details class="card set-group" data-group="ai">
-          <summary><h2>AI-sortering</h2></summary>
-          <div class="form set-body">
+            </div>
+          </details>
+          <details class="set-group sub-group" data-group="ai-main">
+            <summary><h3>AI-sortering, nyckel och modell</h3></summary>
+            <div class="form set-body">
           <label class="switch-row"><input type="checkbox" id="s-aiEnabled"> Sortera flödet med AI</label>
           <details class="key-box" id="apikey-box" open>
             <summary id="apikey-summary">Anthropic API-nyckel</summary>
@@ -222,18 +225,31 @@
               <option value="high">Hög</option>
             </select>
           </label>
+            </div>
+          </details>
+          <details class="set-group sub-group" data-group="ai-profile">
+            <summary><h3>Profil för AI:n</h3></summary>
+            <div class="form set-body">
           <label><span>Din profil för <span id="s-profile-focus"></span> – vad är intressant och vad är ointressant?</span>
             <textarea id="s-profile" rows="14"></textarea>
           </label>
           <p class="muted small">AI:n lär sig också av dina 👍/👎 i flödet.</p>
-
-          
-          <h3>Sammanfatta</h3>
+            </div>
+          </details>
+          <details class="set-group sub-group" data-group="ai-brief">
+            <summary><h3>Sammanfatta</h3></summary>
+            <div class="form set-body">
           <label class="switch-row"><input type="checkbox" id="s-briefWebSearch"> Låt AI:n söka på webben för bakgrund och turer</label>
           <p class="muted small">Ger bättre och mer aktuell bakgrund men tar längre tid och kostar lite mer (webbsökningar debiteras separat av Anthropic). Sammanfattningar görs bara när du trycker på knappen och sparas.</p>
-          <h3>Sortera om</h3>
+            </div>
+          </details>
+          <details class="set-group sub-group" data-group="ai-reclassify">
+            <summary><h3>Sortera om</h3></summary>
+            <div class="form set-body">
           <p class="muted small">Låt AI:n bedöma alla artiklar på nytt, t.ex. efter att du ändrat profilen. Kostar API-anrop.</p>
           <button id="reclassify-btn" class="block">Sortera om allt</button>
+            </div>
+          </details>
           </div>
         </details>
         <details class="card set-group" data-group="types">
@@ -408,6 +424,6 @@
       };
     })();
   </script>
-  <script src="app.js?v=48" type="module"></script>
+  <script src="app.js?v=49" type="module"></script>
 </body>
 </html>
