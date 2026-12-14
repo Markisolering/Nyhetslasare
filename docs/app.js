@@ -377,9 +377,16 @@ $("#alert-test-btn").addEventListener("click", async (e) => {
   }
 });
 
+// Snabbraden under rubriken (🇸🇪-koppling, larm, av/på) visas bara i Flöde.
+function updateQuickRow() {
+  $("#quick-row").classList.toggle("hidden", state.tab !== "feed");
+}
+
 function render() {
+  updateQuickRow();
   updateSeToggle();
   updateAlertToggle();
+  updatePowerToggle();
   if (state.tab === "settings") loadAlerts();
   if (state.tab === "feed") loadFeed();
   if (state.tab === "stories") loadStories();
@@ -1314,8 +1321,25 @@ async function loadSettings() {
   }
 }
 
-$("#settings-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
+// Inställningarna sparas direkt när något ändras (ingen spara-knapp).
+const AUTO_SAVE_IDS = ["s-aiEnabled", "s-briefWebSearch", "s-apiKey", "s-model", "s-effort", "s-profile", "s-refreshMinutes",
+  "s-priorityMinutes", "s-quietEnabled", "s-quietFrom", "s-quietTo", "s-dailyBudgetSek", "s-dailyMaxItems", "s-aiMaxAgeHours",
+  "s-hotThreshold", "s-keepDays", "s-corsProxy"];
+let saveTimer = null;
+let msgTimer = null;
+function flashSaved(text = "Sparat ✓") {
+  $("#settings-msg").textContent = text;
+  clearTimeout(msgTimer);
+  msgTimer = setTimeout(() => ($("#settings-msg").textContent = ""), 1800);
+}
+function queueSave() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => saveSettings().catch((err) => flashSaved("Kunde inte spara: " + err.message)), 300);
+}
+for (const id of AUTO_SAVE_IDS) $("#" + id).addEventListener("change", queueSave);
+$$("[name=hideTypes]").forEach((c) => c.addEventListener("change", queueSave));
+
+async function saveSettings() {
   const body = {
     aiEnabled: $("#s-aiEnabled").checked,
     briefWebSearch: $("#s-briefWebSearch").checked,
@@ -1336,12 +1360,30 @@ $("#settings-form").addEventListener("submit", async (e) => {
     keepDays: $("#s-keepDays").value,
     corsProxy: $("#s-corsProxy").value,
   };
-  if ($("#s-apiKey").value.trim()) body.apiKey = $("#s-apiKey").value.trim();
+  const newKey = $("#s-apiKey").value.trim();
+  if (newKey) body.apiKey = newKey;
   await api("/api/settings", { method: "PUT", body });
-  $("#settings-msg").textContent = "Sparat ✓";
+  flashSaved();
   pollStatus();
-  setTimeout(() => ($("#settings-msg").textContent = ""), 2000);
-  loadSettings();
+  // Ladda bara om allt när en ny nyckel sparats (texterna om nyckeln ändras),
+  // så att det man skriver i andra fält inte skrivs över.
+  if (newKey) loadSettings();
+  else {
+    const [s, st] = await Promise.all([api("/api/settings"), api("/api/status")]);
+    showControl(s, st.ai.limit, st);
+  }
+}
+
+// Kategorierna i Inställningar: kom ihåg vilka som är utfällda på enheten.
+const OPEN_KEY = "nyhetslasare-settings-open";
+const openGroups = new Set(JSON.parse(localStorage.getItem(OPEN_KEY) || "[]"));
+$$(".set-group").forEach((d) => {
+  d.open = openGroups.has(d.dataset.group);
+  d.addEventListener("toggle", () => {
+    if (d.open) openGroups.add(d.dataset.group);
+    else openGroups.delete(d.dataset.group);
+    localStorage.setItem(OPEN_KEY, JSON.stringify([...openGroups]));
+  });
 });
 
 // Ingressen är en trestegare med en mening per rad. Äldre sammanfattningar
@@ -1362,6 +1404,8 @@ function freqText(min) {
 function showControl(s, limit, st = {}) {
   const feedOn = !s.feedPaused;
   const aiOn = !s.aiPaused;
+  powerState = { feedPaused: !feedOn, aiPaused: !aiOn };
+  updatePowerToggle();
   $("#ctrl-feed").setAttribute("aria-checked", String(feedOn));
   $("#ctrl-ai").setAttribute("aria-checked", String(aiOn));
   $("#ctrl-feed").closest(".ctrl-row").classList.toggle("off", !feedOn);
@@ -1394,6 +1438,45 @@ for (const id of ["s-resumeFeedHours", "s-resumeAiHours"]) {
   $("#" + id).addEventListener("change", (e) =>
     api("/api/settings", { method: "PUT", body: { [id.slice(2)]: e.target.value } }).catch(() => {}));
 }
+// Av/på-knappen i snabbraden styr båda reglagen i kontrollpanelen samtidigt.
+let powerState = null; // { feedPaused, aiPaused }
+function updatePowerToggle() {
+  const b = $("#power-toggle");
+  b.classList.toggle("hidden", !powerState);
+  if (!powerState) return;
+  const feedOn = !powerState.feedPaused;
+  const aiOn = !powerState.aiPaused;
+  const all = feedOn && aiOn;
+  const none = !feedOn && !aiOn;
+  b.classList.toggle("on", all);
+  b.classList.toggle("partial", !all && !none);
+  b.setAttribute("aria-pressed", String(!none));
+  $("#power-text").textContent = all ? "På" : none ? "Av" : feedOn ? "AI av" : "Flöde av";
+  b.title = none ? "Flödet och AI:n är avstängda. Tryck för att slå på båda."
+    : all ? "Flödet och AI:n är på. Tryck för att stänga av båda (även i molnet)."
+    : "Delvis avstängt. Tryck för att stänga av båda.";
+}
+$("#power-toggle").addEventListener("click", async (e) => {
+  const b = e.currentTarget;
+  if (!powerState) return;
+  const turnOn = powerState.feedPaused && powerState.aiPaused;
+  b.disabled = true;
+  try {
+    await api("/api/settings", { method: "PUT", body: { feedPaused: !turnOn, aiPaused: !turnOn } });
+    powerState = { feedPaused: !turnOn, aiPaused: !turnOn };
+    updatePowerToggle();
+    if (state.tab === "settings") {
+      const [s, st] = await Promise.all([api("/api/settings"), api("/api/status")]);
+      showControl(s, st.ai.limit, st);
+    }
+    pollStatus();
+  } catch (err) {
+    alert(err.message);
+  } finally {
+    b.disabled = false;
+  }
+});
+
 // Statusen uppe till höger leder till kontrollpanelen när något är avstängt.
 $("#ai-status").addEventListener("click", () => {
   if ($("#ai-status").classList.contains("blocked")) $('.tabbar button[data-tab="settings"]').click();
@@ -1508,6 +1591,10 @@ async function pollStatus() {
     $("#refresh-stop").classList.toggle("hidden", !st.paused);
   }
 
+  if (st.control) {
+    powerState = { feedPaused: Boolean(st.control.feedPaused), aiPaused: Boolean(st.control.aiPaused) };
+    updatePowerToggle();
+  }
   const el = $("#ai-status");
   const limit = st.ai.limit;
   const feedOff = st.control?.feedPaused;

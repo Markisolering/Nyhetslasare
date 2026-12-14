@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
-  <link rel="stylesheet" href="style.css?v=46">
+  <link rel="stylesheet" href="style.css?v=47">
 </head>
 <body>
   <div id="login" class="screen hidden">
@@ -28,17 +28,22 @@
 
   <div id="app" class="hidden">
     <header class="topbar">
+      <div class="topbar-main">
       <div class="title-wrap">
         <div class="title-row">
           <h1 id="view-title">Flöde</h1>
-          <button type="button" id="se-toggle" class="se-toggle hidden" aria-pressed="false" title="Visa bara nyheter med svenskkoppling">🇸🇪-koppling</button>
-          <button type="button" id="alert-toggle" class="alert-toggle hidden" aria-pressed="false" aria-label="Larm på eller av" title="Larm på eller av (alla enheter)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path class="bell-slash" d="M3 3l18 18"/></svg></button>
         </div>
         <span id="focus-label" class="focus-label"></span>
       </div>
       <div class="topbar-actions">
         <span id="ai-status" class="ai-status" title="AI-status"></span>
         <button id="refresh-btn" class="icon-btn" aria-label="Uppdatera"><span>⟳</span></button>
+      </div>
+      </div>
+      <div id="quick-row" class="quick-row hidden">
+        <button type="button" id="se-toggle" class="se-toggle hidden" aria-pressed="false" title="Visa bara nyheter med svenskkoppling">🇸🇪-koppling</button>
+        <button type="button" id="alert-toggle" class="alert-toggle hidden" aria-pressed="false" aria-label="Larm på eller av" title="Larm på eller av (alla enheter)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path class="bell-slash" d="M3 3l18 18"/></svg></button>
+        <button type="button" id="power-toggle" class="power-toggle hidden" aria-pressed="true" aria-label="Flöde och AI på eller av"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg><span id="power-text">På</span></button>
       </div>
     </header>
 
@@ -126,8 +131,10 @@
 
       <!-- INSTÄLLNINGAR -->
       <section id="tab-settings" class="tab hidden">
-        <div class="card form" id="control-card">
-          <h2>Kontrollpanel</h2>
+        <p id="settings-msg" class="settings-msg muted small" aria-live="polite"></p>
+        <details class="card set-group" data-group="control" id="control-card">
+          <summary><h2>Kontrollpanel</h2></summary>
+          <div class="form set-body">
           <div class="ctrl-row">
             <div class="ctrl-info">
               <strong>Flödet</strong>
@@ -145,9 +152,11 @@
           <label>När flödet slås på: hämta artiklar från de senaste <input type="number" id="s-resumeFeedHours" min="0" max="720"> timmarna</label>
           <label>När AI:n slås på: sortera artiklar från de senaste <input type="number" id="s-resumeAiHours" min="0" max="720"> timmarna</label>
           <p class="muted small">Stäng av när du är ledig. Avstängt flöde: ingenting hämtas, varken i appen eller hos Cloudflare, och molntjänsten sover. Avstängd AI: ingen sortering och inga sammanfattningar, alltså inga AI-kostnader. Uppdatera alla fungerar ändå om du vill hämta en gång för hand. 0 timmar betyder ingen gräns.</p>
-        </div>
-        <div class="card form" id="alerts-card">
-          <h2>Larm</h2>
+          </div>
+        </details>
+        <details class="card set-group" data-group="alerts" id="alerts-card">
+          <summary><h2>Larm</h2></summary>
+          <div class="form set-body">
           <div class="ctrl-row">
             <div class="ctrl-info">
               <strong>Larm på alla enheter</strong>
@@ -176,21 +185,18 @@
           <label>Högst <input type="number" id="alert-max" min="1" max="60"> larm per timme</label>
           <p class="muted small">Samma händelse larmar bara en gång, även när fler medier skriver om den. Larmen följer nattpausen och flödets av/på. Poängreglerna gäller bara artiklar som AI:n inte sorterat bort. Bevakningsord larmar alltid. Ändringar sparas direkt.</p>
           <details class="alert-log-wrap"><summary>Senaste larm</summary><div id="alert-log"></div></details>
-        </div>
-        <div class="card form" id="usage-card">
-          <h2>AI-kostnad</h2>
-          <div id="usage-body" class="usage"><p class="muted small">Laddar…</p></div>
-          <label>Växelkurs <input type="text" inputmode="decimal" id="s-sekPerUsd"> kr per dollar</label>
-          <p class="muted small">Räknat på Anthropics listpriser i dollar för varje anrop, inklusive webbsökningar (10 dollar per 1 000 sökningar). Det slutliga beloppet ser du på console.anthropic.com. Eventuell moms ingår inte.</p>
-          <button type="button" id="usage-reset" class="block">Nollställ räknaren</button>
-        </div>
-        <div class="card form">
-          <h2>Bevakning</h2>
+          </div>
+        </details>
+        <details class="card set-group" data-group="focus">
+          <summary><h2>Bevakning</h2></summary>
+          <div class="form set-body">
           <div class="segmented wrap" id="focus-choice" role="radiogroup" aria-label="Bevakning"></div>
           <p class="muted small">Varje område har egna källor, en egen profil för AI:n och egna typer (t.ex. Film eller Fotboll). Området kan också bytas med menyn Ämne i Flöde. Bara källorna i valt område hämtas och sorteras, de andra vilar. Första gången du väljer ett område läggs några standardkällor in, och fler finns under Källor → Förslag på källor.</p>
-        </div>
-        <form id="settings-form" class="card form">
-          <h2>AI-sortering</h2>
+          </div>
+        </details>
+        <details class="card set-group" data-group="ai">
+          <summary><h2>AI-sortering</h2></summary>
+          <div class="form set-body">
           <label class="switch-row"><input type="checkbox" id="s-aiEnabled"> Sortera flödet med AI</label>
           <details class="key-box" id="apikey-box" open>
             <summary id="apikey-summary">Anthropic API-nyckel</summary>
@@ -212,35 +218,29 @@
           </label>
           <p class="muted small">AI:n lär sig också av dina 👍/👎 i flödet.</p>
 
-          <h2>Sammanfatta</h2>
+          
+          <h3>Sammanfatta</h3>
           <label class="switch-row"><input type="checkbox" id="s-briefWebSearch"> Låt AI:n söka på webben för bakgrund och turer</label>
           <p class="muted small">Ger bättre och mer aktuell bakgrund men tar längre tid och kostar lite mer (webbsökningar debiteras separat av Anthropic). Sammanfattningar görs bara när du trycker på knappen och sparas.</p>
-
-          <h2>Sortera bort texttyper</h2>
+          <h3>Sortera om</h3>
+          <p class="muted small">Låt AI:n bedöma alla artiklar på nytt, t.ex. efter att du ändrat profilen. Kostar API-anrop.</p>
+          <button id="reclassify-btn" class="block">Sortera om allt</button>
+          </div>
+        </details>
+        <details class="card set-group" data-group="types">
+          <summary><h2>Sortera bort texttyper</h2></summary>
+          <div class="form set-body">
           <p class="muted small">Valda texttyper hamnar under Bortsorterat och räknas inte under Många medier. Gäller direkt.</p>
           <label class="switch-row"><input type="checkbox" name="hideTypes" value="opinion"> Åsiktstexter (krönikor, ledare, debatt, kommentarer)</label>
           <label class="switch-row"><input type="checkbox" name="hideTypes" value="analysis"> Analyser</label>
           <label class="switch-row"><input type="checkbox" name="hideTypes" value="review"> Recensioner</label>
           <label class="switch-row"><input type="checkbox" name="hideTypes" value="feature"> Reportage och intervjuer utan nyhet</label>
           <p class="muted small">AI:n avgör texttypen. Utan AI används enklare regler (t.ex. "Krönika:" i rubriken eller /debatt/ i adressen). Artiklar som AI:n bedömde innan den här inställningen fanns får texttyp om du trycker Sortera om allt längre ned.</p>
-
-          <h2>Visning</h2>
-          <div class="segmented" id="layout-choice" role="radiogroup" aria-label="Visning">
-            <label><input type="radio" name="layout" value="auto"><span>Automatisk</span></label>
-            <label><input type="radio" name="layout" value="mobile"><span>Mobil</span></label>
-            <label><input type="radio" name="layout" value="desktop"><span>Dator</span></label>
           </div>
-          <p class="muted small">Datorvyn ger bredare inlägg och visar sammanfattningar i en egen kolumn till höger. Där kan du också lägga ett extra flöde bredvid det vanliga (knappen med två spalter i Flöde). Automatisk väljer efter skärmens bredd. Gäller den här enheten och ändras direkt.</p>
-          <label class="switch-row"><input type="checkbox" id="show-thumbs"> Visa tumme upp och tumme ned på inläggen</label>
-          <p class="muted small">Tummarna lär AI:n vad du tycker är intressant. Läst-bocken påverkar inte det.</p>
-
-          <h2>Begränsa AI:n</h2>
-          <label>Dagsbudget <input type="text" inputmode="decimal" id="s-dailyBudgetSek" placeholder="0"> kr per dygn</label>
-          <label>Sortera högst <input type="number" id="s-dailyMaxItems" min="0" max="100000" placeholder="0"> artiklar per dygn</label>
-          <label>Sortera bara artiklar från de senaste <input type="number" id="s-aiMaxAgeHours" min="0" max="720" placeholder="0"> timmarna</label>
-          <p class="muted small">0 eller tomt betyder ingen gräns. När dagsbudgeten är nådd pausar AI:n helt till nästa dygn, både sortering och sammanfattningar. När artikelgränsen är nådd sorteras inget mer det dygnet. Artiklar som inte sorteras visas som Osorterad. Budgeten räknas som under AI-kostnad nedan.</p>
-
-          <h2>Flöde</h2>
+        </details>
+        <details class="card set-group" data-group="feed">
+          <summary><h2>Flöde och uppdatering</h2></summary>
+          <div class="form set-body">
           <label>Uppdatera flödet <select id="s-refreshMinutes"></select></label>
           <label>Prioriterade källor <select id="s-priorityMinutes"></select></label>
           <p class="muted small">Markera källor som prioriterade med Prio-knappen under Källor. De hämtas i sin egen takt, övriga i den vanliga.</p>
@@ -252,19 +252,38 @@
           <p class="muted small">Gäller den automatiska uppdateringen, även i molnläge. Uppdatera alla fungerar alltid. Det som kommit in under natten hämtas och sorteras när pausen är slut.</p>
           <label>"Många medier" från <input type="number" id="s-hotThreshold" min="2" max="20"> källor</label>
           <label>Spara artiklar i <input type="number" id="s-keepDays" min="1" max="60"> dagar</label>
-
-          <div class="local-only">
-            <h2>Fristående läge</h2>
-            <p class="muted small">Appen körs helt i din webbläsare. Allt sparas bara på den här enheten, och flödet uppdateras bara när appen är öppen. Med <strong>Molnläge</strong> längre ned uppdateras det även när appen är stängd.</p>
-            <p class="muted small">De flesta nyhetssajter blockerar hämtning direkt från webbläsare. Då provar appen flera gratis mellanhänder, men de är opålitliga. För stabil hämtning: skapa en egen gratis proxy på Cloudflare enligt <a href="https://github.com/Markisolering/Nyhetslasare/blob/claude/news-sorting-ai-filter-dnxqn9/cloudflare/README.md" target="_blank" rel="noopener">den här guiden</a> (ca 5 min) och klistra in adressen nedan.</p>
-            <label>Egen CORS-proxy (valfritt) <input id="s-corsProxy" placeholder="https://nyhetsproxy.ditt-namn.workers.dev/?url={url}"></label>
           </div>
-
-          <button type="submit" class="primary block">Spara inställningar</button>
-          <p id="settings-msg" class="muted small"></p>
-        </form>
-        <div class="card form cloud-card" id="cloud-card">
-          <h2>Molnläge (Cloudflare)</h2>
+        </details>
+        <details class="card set-group" data-group="cost" id="usage-card">
+          <summary><h2>AI-kostnad och gränser</h2></summary>
+          <div class="form set-body">
+          <div id="usage-body" class="usage"><p class="muted small">Laddar…</p></div>
+          <label>Växelkurs <input type="text" inputmode="decimal" id="s-sekPerUsd"> kr per dollar</label>
+          <p class="muted small">Räknat på Anthropics listpriser i dollar för varje anrop, inklusive webbsökningar (10 dollar per 1 000 sökningar). Det slutliga beloppet ser du på console.anthropic.com. Eventuell moms ingår inte.</p>
+          <button type="button" id="usage-reset" class="block">Nollställ räknaren</button>
+          <h3>Begränsa AI:n</h3>
+          <label>Dagsbudget <input type="text" inputmode="decimal" id="s-dailyBudgetSek" placeholder="0"> kr per dygn</label>
+          <label>Sortera högst <input type="number" id="s-dailyMaxItems" min="0" max="100000" placeholder="0"> artiklar per dygn</label>
+          <label>Sortera bara artiklar från de senaste <input type="number" id="s-aiMaxAgeHours" min="0" max="720" placeholder="0"> timmarna</label>
+          <p class="muted small">0 eller tomt betyder ingen gräns. När dagsbudgeten är nådd pausar AI:n helt till nästa dygn, både sortering och sammanfattningar. När artikelgränsen är nådd sorteras inget mer det dygnet. Artiklar som inte sorteras visas som Osorterad. Budgeten räknas som under AI-kostnad nedan.</p>
+          </div>
+        </details>
+        <details class="card set-group" data-group="view">
+          <summary><h2>Visning</h2></summary>
+          <div class="form set-body">
+          <div class="segmented" id="layout-choice" role="radiogroup" aria-label="Visning">
+            <label><input type="radio" name="layout" value="auto"><span>Automatisk</span></label>
+            <label><input type="radio" name="layout" value="mobile"><span>Mobil</span></label>
+            <label><input type="radio" name="layout" value="desktop"><span>Dator</span></label>
+          </div>
+          <p class="muted small">Datorvyn ger bredare inlägg och visar sammanfattningar i en egen kolumn till höger. Där kan du också lägga ett extra flöde bredvid det vanliga (knappen med två spalter i Flöde). Automatisk väljer efter skärmens bredd. Gäller den här enheten och ändras direkt.</p>
+          <label class="switch-row"><input type="checkbox" id="show-thumbs"> Visa tumme upp och tumme ned på inläggen</label>
+          <p class="muted small">Tummarna lär AI:n vad du tycker är intressant. Läst-bocken påverkar inte det.</p>
+          </div>
+        </details>
+        <details class="card set-group cloud-card" data-group="cloud" id="cloud-card">
+          <summary><h2>Molnläge och fristående läge</h2></summary>
+          <div class="form set-body">
           <div class="local-only">
             <p class="muted small">Med din egen molntjänst hos Cloudflare hämtas och sorteras flödet dygnet runt, även när appen är stängd, och dator och mobil delar samma källor, sparade och lästa artiklar. Så sätter du upp tjänsten: <a href="https://github.com/Markisolering/Nyhetslasare/blob/claude/news-sorting-ai-filter-dnxqn9/cloudflare/app/README.md" target="_blank" rel="noopener">guiden</a>.</p>
             <label>Tjänstens adress <input id="cloud-url" type="url" placeholder="https://nyhetslasare.ditt-namn.workers.dev" autocomplete="off"></label>
@@ -276,12 +295,14 @@
             <button type="button" id="cloud-disconnect" class="block">Koppla från den här enheten</button>
           </div>
           <p id="cloud-msg" class="muted small"></p>
-        </div>
-        <div class="card form">
-          <h2>Sortera om</h2>
-          <p class="muted small">Låt AI:n bedöma alla artiklar på nytt, t.ex. efter att du ändrat profilen. Kostar API-anrop.</p>
-          <button id="reclassify-btn" class="block">Sortera om allt</button>
-        </div>
+          <div class="local-only">
+            <h3>Fristående läge</h3>
+            <p class="muted small">Appen körs helt i din webbläsare. Allt sparas bara på den här enheten, och flödet uppdateras bara när appen är öppen. Med <strong>Molnläge</strong> längre ned uppdateras det även när appen är stängd.</p>
+            <p class="muted small">De flesta nyhetssajter blockerar hämtning direkt från webbläsare. Då provar appen flera gratis mellanhänder, men de är opålitliga. För stabil hämtning: skapa en egen gratis proxy på Cloudflare enligt <a href="https://github.com/Markisolering/Nyhetslasare/blob/claude/news-sorting-ai-filter-dnxqn9/cloudflare/README.md" target="_blank" rel="noopener">den här guiden</a> (ca 5 min) och klistra in adressen nedan.</p>
+            <label>Egen CORS-proxy (valfritt) <input id="s-corsProxy" placeholder="https://nyhetsproxy.ditt-namn.workers.dev/?url={url}"></label>
+          </div>
+          </div>
+        </details>
         <p id="stats" class="muted small center"></p>
       </section>
         </div>
@@ -378,6 +399,6 @@
       };
     })();
   </script>
-  <script src="app.js?v=46" type="module"></script>
+  <script src="app.js?v=47" type="module"></script>
 </body>
 </html>
