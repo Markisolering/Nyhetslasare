@@ -121,6 +121,17 @@
 
       <!-- INSTÄLLNINGAR -->
       <section id="tab-settings" class="tab hidden">
+        <div class="card form" id="usage-card">
+          <h2>AI-kostnad</h2>
+          <div id="ai-stop-box" class="ai-stop">
+            <p id="ai-stop-text" class="small"></p>
+            <button type="button" id="ai-stop-btn" class="danger block">Stoppa all AI nu</button>
+          </div>
+          <div id="usage-body" class="usage"><p class="muted small">Laddar…</p></div>
+          <label>Växelkurs <input type="text" inputmode="decimal" id="s-sekPerUsd"> kr per dollar</label>
+          <p class="muted small">Räknat på Anthropics listpriser i dollar för varje anrop, inklusive webbsökningar (10 dollar per 1 000 sökningar). Det slutliga beloppet ser du på console.anthropic.com. Eventuell moms ingår inte.</p>
+          <button type="button" id="usage-reset" class="block">Nollställ räknaren</button>
+        </div>
         <div class="card form">
           <h2>Bevakning</h2>
           <div class="segmented wrap" id="focus-choice" role="radiogroup" aria-label="Bevakning"></div>
@@ -168,8 +179,20 @@
           <label class="switch-row"><input type="checkbox" id="show-thumbs"> Visa tumme upp och tumme ned på inläggen</label>
           <p class="muted small">Tummarna lär AI:n vad du tycker är intressant. Läst-bocken påverkar inte det.</p>
 
+          <h2>Begränsa AI:n</h2>
+          <label>Dagsbudget <input type="text" inputmode="decimal" id="s-dailyBudgetSek" placeholder="0"> kr per dygn</label>
+          <label>Sortera högst <input type="number" id="s-dailyMaxItems" min="0" max="100000" placeholder="0"> artiklar per dygn</label>
+          <label>Sortera bara artiklar från de senaste <input type="number" id="s-aiMaxAgeHours" min="0" max="720" placeholder="0"> timmarna</label>
+          <p class="muted small">0 eller tomt betyder ingen gräns. När dagsbudgeten är nådd pausar AI:n helt till nästa dygn, både sortering och sammanfattningar. När artikelgränsen är nådd sorteras inget mer det dygnet. Artiklar som inte sorteras visas som Osorterad. Budgeten räknas som under AI-kostnad nedan.</p>
+
           <h2>Flöde</h2>
-          <label>Uppdatera var <input type="number" id="s-refreshMinutes" min="5" max="240"> minuter</label>
+          <label>Uppdatera flödet <select id="s-refreshMinutes"></select></label>
+          <label class="switch-row"><input type="checkbox" id="s-quietEnabled"> Nattpaus: ingen automatisk uppdatering nattetid</label>
+          <div class="quiet-row">
+            <label>Från <select id="s-quietFrom"><option value="0">00:00</option><option value="1">01:00</option><option value="2">02:00</option><option value="3">03:00</option><option value="4">04:00</option><option value="5">05:00</option><option value="6">06:00</option><option value="7">07:00</option><option value="8">08:00</option><option value="9">09:00</option><option value="10">10:00</option><option value="11">11:00</option><option value="12">12:00</option><option value="13">13:00</option><option value="14">14:00</option><option value="15">15:00</option><option value="16">16:00</option><option value="17">17:00</option><option value="18">18:00</option><option value="19">19:00</option><option value="20">20:00</option><option value="21">21:00</option><option value="22">22:00</option><option value="23">23:00</option></select></label>
+            <label>till <select id="s-quietTo"><option value="0">00:00</option><option value="1">01:00</option><option value="2">02:00</option><option value="3">03:00</option><option value="4">04:00</option><option value="5">05:00</option><option value="6">06:00</option><option value="7">07:00</option><option value="8">08:00</option><option value="9">09:00</option><option value="10">10:00</option><option value="11">11:00</option><option value="12">12:00</option><option value="13">13:00</option><option value="14">14:00</option><option value="15">15:00</option><option value="16">16:00</option><option value="17">17:00</option><option value="18">18:00</option><option value="19">19:00</option><option value="20">20:00</option><option value="21">21:00</option><option value="22">22:00</option><option value="23">23:00</option></select></label>
+          </div>
+          <p class="muted small">Gäller den automatiska uppdateringen, även i molnläge. Uppdatera alla fungerar alltid. Det som kommit in under natten hämtas och sorteras när pausen är slut.</p>
           <label>"Många medier" från <input type="number" id="s-hotThreshold" min="2" max="20"> källor</label>
           <label>Spara artiklar i <input type="number" id="s-keepDays" min="1" max="60"> dagar</label>
 
@@ -196,13 +219,6 @@
             <button type="button" id="cloud-disconnect" class="block">Koppla från den här enheten</button>
           </div>
           <p id="cloud-msg" class="muted small"></p>
-        </div>
-        <div class="card form" id="usage-card">
-          <h2>AI-kostnad</h2>
-          <div id="usage-body" class="usage"><p class="muted small">Laddar…</p></div>
-          <label>Växelkurs <input type="text" inputmode="decimal" id="s-sekPerUsd"> kr per dollar</label>
-          <p class="muted small">Räknat på Anthropics listpriser i dollar för varje anrop, inklusive webbsökningar (10 dollar per 1 000 sökningar). Det slutliga beloppet ser du på console.anthropic.com. Eventuell moms ingår inte.</p>
-          <button type="button" id="usage-reset" class="block">Nollställ räknaren</button>
         </div>
         <div class="card form">
           <h2>Sortera om</h2>

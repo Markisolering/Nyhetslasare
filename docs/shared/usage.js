@@ -29,9 +29,23 @@ export function costUsd(model, u) {
     u.searches * WEB_SEARCH_USD;
 }
 
-function localDay(d = new Date()) {
+// Dagens datum (ÅÅÅÅ-MM-DD) i användarens tidszon, om den är känd.
+export function localDay(d = new Date(), tz) {
+  if (tz) {
+    try {
+      return new Intl.DateTimeFormat("sv-SE", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+    } catch {}
+  }
   const z = (n) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`;
+}
+
+// Vad AI:n kostat hittills i dag, i kronor.
+export function todaySek(db) {
+  const day = db.usage?.days?.[localDay(new Date(), db.settings?.timeZone)] || {};
+  let usd = 0;
+  for (const v of Object.values(day)) usd += v.usd || 0;
+  return usd * (db.settings?.sekPerUsd || DEFAULT_SEK_PER_USD);
 }
 
 function empty() {
@@ -63,7 +77,7 @@ export function recordUsage(db, response, kind, fallbackModel) {
     usd: costUsd(response.model || fallbackModel, tokens),
   };
   if (!db.usage) db.usage = { since: new Date().toISOString(), days: {} };
-  const day = (db.usage.days[localDay()] ||= {});
+  const day = (db.usage.days[localDay(new Date(), db.settings?.timeZone)] ||= {});
   add((day[kind] ||= empty()), entry);
 
   const keys = Object.keys(db.usage.days).sort();
@@ -78,7 +92,7 @@ export function resetUsage(db) {
 // sortering och sammanfattningar. Kronor räknas med vald växelkurs.
 export function usageSummary(db, sekPerUsd = DEFAULT_SEK_PER_USD) {
   const days = db.usage?.days || {};
-  const today = localDay();
+  const today = localDay(new Date(), db.settings?.timeZone);
   const month = today.slice(0, 7);
   const periods = { today: {}, month: {}, total: {} };
   for (const [day, kinds] of Object.entries(days)) {

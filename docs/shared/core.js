@@ -3,6 +3,8 @@
 import { buildStories, outletOf } from "./stories.js";
 import { FOCUSES, DEFAULT_FOCUS, focusOf, itemFocus, profileFor } from "./focus.js";
 import { lateSeeds, seedSources } from "./suggestions.js";
+import { aiBlock } from "./limits.js";
+export { aiBlock, aiLimitStatus, inQuietHours } from "./limits.js";
 
 export { FOCUSES, itemFocus, profileFor };
 
@@ -22,6 +24,16 @@ export const DEFAULT_SETTINGS = {
   briefWebSearch: true, // låt AI:n söka på webben när den sammanfattar
   hideTypes: [], // texttyper som sorteras bort, t.ex. ["analysis", "opinion"]
   sekPerUsd: 9.5, // växelkurs för kostnadsräknaren
+  // Gränser för AI:n (0 = ingen gräns) och nödstopp.
+  aiPaused: false,
+  dailyBudgetSek: 0,
+  dailyMaxItems: 0,
+  aiMaxAgeHours: 0,
+  // Nattpaus för automatisk uppdatering (klockslag i användarens tidszon).
+  quietEnabled: false,
+  quietFrom: 23,
+  quietTo: 6,
+  timeZone: "",
   settingsVersion: 3,
 };
 
@@ -526,6 +538,8 @@ export async function getBrief(db, id, generateBrief, refresh = false) {
   const { item, related } = briefContext(db, id);
   if (item.brief && !refresh) return item.brief;
   if (briefsInFlight.has(id)) return briefsInFlight.get(id);
+  const block = aiBlock(db);
+  if (block) throw new Error(block.text);
   const job = (async () => {
     const brief = await generateBrief({ ...db.settings, profile: profileFor(db.settings) }, item, related);
     brief.sourceCount = Math.max(1, new Set(related.map(outletOf)).size);
@@ -546,6 +560,7 @@ export async function getBrief(db, id, generateBrief, refresh = false) {
 export function briefInBackground(db, id, generateBrief, save) {
   const item = db.items.find((i) => i.id === id);
   if (!item || !item.starred || item.brief || !db.settings.apiKey && !generateBrief.keyFromEnv) return;
+  if (aiBlock(db)) return;
   return getBrief(db, id, generateBrief)
     .then(() => save())
     .catch((err) => console.error("[sammanfatta i bakgrunden]", err.message || err));
@@ -650,7 +665,24 @@ export function updateSettings(db, b = {}) {
   if (typeof b.apiKey === "string") s.apiKey = b.apiKey.trim();
   if (MODELS.some((m) => m.id === b.model)) s.model = b.model;
   if (["low", "medium", "high"].includes(b.effort)) s.effort = b.effort;
-  if (b.refreshMinutes) s.refreshMinutes = Math.max(5, Math.min(240, Number(b.refreshMinutes) || 15));
+  if (b.refreshMinutes) s.refreshMinutes = Math.max(5, Math.min(1440, Number(b.refreshMinutes) || 15));
+  const whole = (v, min, max) => Math.max(min, Math.min(max, Math.round(Number(String(v).replace(",", ".")) || 0)));
+  if (typeof b.aiPaused === "boolean") s.aiPaused = b.aiPaused;
+  if (b.dailyMaxItems !== undefined) s.dailyMaxItems = whole(b.dailyMaxItems, 0, 100000);
+  if (b.aiMaxAgeHours !== undefined) s.aiMaxAgeHours = whole(b.aiMaxAgeHours, 0, 720);
+  if (b.dailyBudgetSek !== undefined) {
+    const kr = Number(String(b.dailyBudgetSek).replace(",", ".")) || 0;
+    s.dailyBudgetSek = kr > 0 ? Math.round(kr * 100) / 100 : 0;
+  }
+  if (typeof b.quietEnabled === "boolean") s.quietEnabled = b.quietEnabled;
+  if (b.quietFrom !== undefined) s.quietFrom = whole(b.quietFrom, 0, 23);
+  if (b.quietTo !== undefined) s.quietTo = whole(b.quietTo, 0, 23);
+  if (typeof b.timeZone === "string") {
+    try {
+      new Intl.DateTimeFormat("en", { timeZone: b.timeZone });
+      s.timeZone = b.timeZone;
+    } catch {}
+  }
   if (b.hotThreshold) s.hotThreshold = Math.max(2, Math.min(20, Number(b.hotThreshold) || 3));
   if (b.keepDays) s.keepDays = Math.max(1, Math.min(60, Number(b.keepDays) || 7));
   if (typeof b.aiEnabled === "boolean") s.aiEnabled = b.aiEnabled;

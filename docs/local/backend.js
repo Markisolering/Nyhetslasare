@@ -313,7 +313,9 @@ function stopRefresh() {
 // redan står i kön sist i den (t.ex. nyss tillagda).
 // onlyStale: hämta bara källor som inte hämtats inom uppdateringsintervallet
 // (används när appen öppnas, så att en omladdning inte hämtar allt igen).
-function refreshAll(onlyStale = false) {
+function refreshAll(onlyStale = false, auto = false) {
+  // Nattpaus: automatisk uppdatering väntar, Uppdatera alla fungerar ändå.
+  if (auto && core.inQuietHours(db.settings)) return false;
   const maxAge = db.settings.refreshMinutes * 60e3;
   const wanted = core.focusSources(db).filter((s) =>
     s.enabled && (!onlyStale || !s.lastFetched || Date.now() - new Date(s.lastFetched).getTime() > maxAge));
@@ -397,10 +399,10 @@ async function runRefresh(sources) {
 let timer;
 function schedule() {
   clearInterval(timer);
-  timer = setInterval(refreshAll, db.settings.refreshMinutes * 60e3);
+  timer = setInterval(() => refreshAll(false, true), db.settings.refreshMinutes * 60e3);
 }
 schedule();
-refreshAll(true);
+refreshAll(true, true);
 
 // ---------- "API" med samma adresser som serverversionen ----------
 const routes = [
@@ -453,7 +455,7 @@ const routes = [
     return { ok: true };
   }],
   ["GET", /^\/api\/status$/, () => ({
-    ai: { ...ai.status, configured: ai.isConfigured(), pending: core.focusItems(db).filter((i) => !i.ai).length },
+    ai: { ...ai.status, configured: ai.isConfigured(), pending: core.focusItems(db).filter((i) => !i.ai).length, limit: core.aiLimitStatus(db) },
     briefsRunning: core.briefsRunning(),
     refreshing,
     paused,

@@ -134,7 +134,7 @@ app.post("/api/reclassify", handle(() => {
   return { ok: true };
 }));
 app.get("/api/status", handle(() => ({
-  ai: { ...ai.status, configured: ai.isConfigured(), pending: core.focusItems(db).filter((i) => !i.ai).length },
+  ai: { ...ai.status, configured: ai.isConfigured(), pending: core.focusItems(db).filter((i) => !i.ai).length, limit: core.aiLimitStatus(db) },
   briefsRunning: core.briefsRunning(),
   refreshing,
   items: db.items.length,
@@ -174,7 +174,7 @@ app.use(express.static(path.resolve("docs"), { extensions: ["html"] }));
 let timer = null;
 function scheduleRefresh() {
   clearInterval(timer);
-  timer = setInterval(refreshAndClassify, db.settings.refreshMinutes * 60e3);
+  timer = setInterval(() => !core.inQuietHours(db.settings) && refreshAndClassify(), db.settings.refreshMinutes * 60e3);
 }
 scheduleRefresh();
 

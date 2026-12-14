@@ -256,8 +256,10 @@ export class NewsDB extends DurableObject {
   async tick(full = false) {
     if (this.refreshing) return;
     const db = this.db;
+    // Nattpaus: bara Uppdatera alla (full) hämtar, men väntande artiklar sorteras.
+    if (!full && core.inQuietHours(db.settings)) full = null;
     const maxAge = db.settings.refreshMinutes * 60e3;
-    const wanted = core.focusSources(db)
+    const wanted = full === null ? [] : core.focusSources(db)
       .filter((s) => s.enabled && (full || !s.lastFetched || Date.now() - new Date(s.lastFetched).getTime() > maxAge - 30e3))
       .sort((a, b) => new Date(a.lastFetched || 0) - new Date(b.lastFetched || 0));
     if (wanted.length) {
@@ -411,7 +413,7 @@ export class NewsDB extends DurableObject {
         return { ok: true };
       }],
       ["GET", /^\/api\/status$/, () => ({
-        ai: { ...this.ai.status, configured: this.ai.isConfigured(), pending: core.focusItems(db).filter((i) => !i.ai).length },
+        ai: { ...this.ai.status, configured: this.ai.isConfigured(), pending: core.focusItems(db).filter((i) => !i.ai).length, limit: core.aiLimitStatus(db) },
         briefsRunning: core.briefsRunning(),
         refreshing: this.refreshing,
         paused: this.paused,

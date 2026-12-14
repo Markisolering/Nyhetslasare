@@ -899,7 +899,7 @@ $("#focus-choice").addEventListener("change", async (e) => {
 });
 
 async function loadSettings() {
-  const s = await api("/api/settings");
+  const [s, st0] = await Promise.all([api("/api/settings"), api("/api/status")]);
   showFocus(s);
   $("#s-aiEnabled").checked = s.aiEnabled;
   $("#s-briefWebSearch").checked = s.briefWebSearch !== false;
@@ -914,7 +914,18 @@ async function loadSettings() {
   $("#s-model").innerHTML = s.models.map((m) => `<option value="${m.id}" ${m.id === s.model ? "selected" : ""}>${esc(m.label)}</option>`).join("");
   $("#s-effort").value = s.effort;
   $("#s-profile").value = s.profile;
-  $("#s-refreshMinutes").value = s.refreshMinutes;
+  const freq = [[5, "Var 5:e minut"], [10, "Var 10:e minut"], [15, "Var 15:e minut"], [30, "Var 30:e minut"], [60, "Varje timme"],
+    [120, "Varannan timme"], [240, "Var 4:e timme"], [480, "Var 8:e timme"], [720, "Två gånger per dygn"], [1440, "En gång per dygn"]];
+  if (!freq.some(([m]) => m === s.refreshMinutes)) freq.push([s.refreshMinutes, `Var ${s.refreshMinutes}:e minut`]);
+  $("#s-refreshMinutes").innerHTML = freq.sort((a, b) => a[0] - b[0])
+    .map(([m, label]) => `<option value="${m}" ${m === s.refreshMinutes ? "selected" : ""}>${label}</option>`).join("");
+  $("#s-quietEnabled").checked = Boolean(s.quietEnabled);
+  $("#s-quietFrom").value = String(s.quietFrom ?? 23);
+  $("#s-quietTo").value = String(s.quietTo ?? 6);
+  $("#s-dailyBudgetSek").value = s.dailyBudgetSek ? String(s.dailyBudgetSek).replace(".", ",") : "";
+  $("#s-dailyMaxItems").value = s.dailyMaxItems || "";
+  $("#s-aiMaxAgeHours").value = s.aiMaxAgeHours || "";
+  showAiStop(s.aiPaused, st0.ai.limit);
   $("#s-hotThreshold").value = s.hotThreshold;
   $("#s-keepDays").value = s.keepDays;
   $("#s-sekPerUsd").value = String(s.sekPerUsd ?? 9.5).replace(".", ",");
@@ -938,6 +949,13 @@ $("#settings-form").addEventListener("submit", async (e) => {
     effort: $("#s-effort").value,
     profile: $("#s-profile").value,
     refreshMinutes: $("#s-refreshMinutes").value,
+    quietEnabled: $("#s-quietEnabled").checked,
+    quietFrom: $("#s-quietFrom").value,
+    quietTo: $("#s-quietTo").value,
+    dailyBudgetSek: $("#s-dailyBudgetSek").value,
+    dailyMaxItems: $("#s-dailyMaxItems").value,
+    aiMaxAgeHours: $("#s-aiMaxAgeHours").value,
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "",
     hotThreshold: $("#s-hotThreshold").value,
     keepDays: $("#s-keepDays").value,
     corsProxy: $("#s-corsProxy").value,
@@ -957,6 +975,34 @@ function ingressLines(text) {
   if (lines.length === 1) lines = text.match(/[^.!?]+[.!?]+(?=\s+[A-ZÅÄÖ0-9"”»]|\s*$)/g)?.map((l) => l.trim()) || lines;
   return lines.map((l) => `<p>${esc(l)}</p>`).join("");
 }
+
+// ---------- Nödstopp för AI:n ----------
+let aiPausedNow = false;
+function showAiStop(paused, limit) {
+  aiPausedNow = Boolean(paused);
+  $("#ai-stop-box").classList.toggle("stopped", aiPausedNow || limit?.reason === "budget");
+  $("#ai-stop-text").textContent = aiPausedNow
+    ? "AI:n är stoppad. Ingen sortering eller sammanfattning görs, och nya artiklar visas som Osorterad."
+    : limit?.text || "";
+  const btn = $("#ai-stop-btn");
+  btn.textContent = aiPausedNow ? "Starta AI:n igen" : "Stoppa all AI nu";
+  btn.className = `${aiPausedNow ? "primary" : "danger"} block`;
+}
+$("#ai-stop-btn").addEventListener("click", async () => {
+  const pause = !aiPausedNow;
+  $("#ai-stop-btn").disabled = true;
+  try {
+    await api("/api/settings", { method: "PUT", body: { aiPaused: pause } });
+    showAiStop(pause, null);
+    pollStatus();
+  } finally {
+    $("#ai-stop-btn").disabled = false;
+  }
+});
+// Statusen uppe till höger leder till inställningarna när AI:n är spärrad.
+$("#ai-status").addEventListener("click", () => {
+  if ($("#ai-status").classList.contains("blocked")) $('.tabbar button[data-tab="settings"]').click();
+});
 
 // ---------- AI-kostnad ----------
 const kr = (v) => v.toLocaleString("sv-SE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " kr";
@@ -1068,14 +1114,17 @@ async function pollStatus() {
   }
 
   const el = $("#ai-status");
+  const limit = st.ai.limit;
+  el.classList.toggle("blocked", Boolean(limit) && !busy);
   if (st.paused) el.textContent = "Pausad";
+  else if (limit && !busy) el.textContent = { stopped: "AI stoppad", budget: "AI-budget nådd", items: "AI-gräns nådd" }[limit.reason];
   else if (st.progress) el.textContent = st.progress.waiting ? "Väntar…" : `Hämtar ${st.progress.done}/${st.progress.total}`;
   else if (busy) el.textContent = "Hämtar…";
   else if (!st.ai.configured) el.textContent = "AI av – lägg in nyckel";
   else if (st.ai.running) el.textContent = `Sorterar… (${st.ai.pending} kvar)`;
   else if (st.ai.lastError) el.textContent = "AI-fel";
   else el.textContent = st.ai.pending ? `${st.ai.pending} väntar på AI` : "AI klar";
-  el.title = st.ai.lastError || "";
+  el.title = limit?.text || st.ai.lastError || "";
 
   // Visa nya artiklar och källstatus allteftersom de kommer in.
   const done = `${st.progress?.pass}-${st.progress?.done}-${st.items}-${st.ai.pending}-${st.briefsRunning}`;
@@ -1094,6 +1143,9 @@ async function pollStatus() {
 
 async function start() {
   $("#app").classList.remove("hidden");
+  // Tidszonen behövs för dygnsgränser och nattpaus (även hos Cloudflare).
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  api("/api/settings").then((s) => tz && s.timeZone !== tz && api("/api/settings", { method: "PUT", body: { timeZone: tz } })).catch(() => {});
   api("/api/settings").then(showFocus).catch(() => {});
   applyLayout();
   render();
