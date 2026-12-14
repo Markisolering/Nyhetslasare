@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
-  <link rel="stylesheet" href="style.css?v=57">
+  <link rel="stylesheet" href="style.css?v=58">
 </head>
 <body>
   <div id="login" class="screen hidden">
@@ -350,6 +350,12 @@
             <button type="button" id="cloud-disconnect" class="block">Koppla från den här enheten</button>
           </div>
           <p id="cloud-msg" class="muted small"></p>
+          <h3>När den här enheten ansluter till ett moln som redan har data</h3>
+          <div class="segmented" id="cloud-existing-choice" role="radiogroup" aria-label="När molnet redan har data">
+            <label><input type="radio" name="cloud-existing" value="sync"><span>Synka med molnet</span></label>
+            <label><input type="radio" name="cloud-existing" value="replace"><span>Ersätt molnets data</span></label>
+          </div>
+          <p class="muted small" id="cloud-existing-text"></p>
           <div class="local-only">
             <h3>Fristående läge</h3>
             <p class="muted small">Appen körs helt i din webbläsare. Allt sparas bara på den här enheten, och flödet uppdateras bara när appen är öppen. Med <strong>Molnläge</strong> längre ned uppdateras det även när appen är stängd.</p>
@@ -455,6 +461,6 @@
       };
     })();
   </script>
-  <script src="app.js?v=57" type="module"></script>
+  <script src="app.js?v=58" type="module"></script>
 </body>
 </html>

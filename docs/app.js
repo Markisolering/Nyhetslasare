@@ -203,12 +203,9 @@ $("#cloud-connect").addEventListener("click", async () => {
     const st = await call("/api/status");
     const local = await api("/api/export");
     const hasLocal = local.sources.length > 0 || local.items.length > 0;
-    let move = false;
-    if (hasLocal && st.fresh) {
-      move = confirm("Flytta över källor, profiler, sparade och lästa artiklar och inställningar från den här webbläsaren till molnet?");
-    } else if (hasLocal) {
-      move = confirm(`Molnet har redan data (${st.sources} källor, ${st.items} artiklar).\n\nOK = ersätt molnets data med den här webbläsarens.\nAvbryt = använd molnets data (det vanliga när du ansluter ytterligare en enhet).`);
-    }
+    // Tomt moln: flytta över det som finns här. Moln med data: följ
+    // inställningen (standard är att synka, alltså använda molnets data).
+    const move = hasLocal && (st.fresh || cloudExisting() === "replace");
     if (move) {
       cloudMsg("Flyttar över…");
       const r = await call("/api/import", { method: "POST", body: local });
@@ -225,6 +222,27 @@ $("#cloud-connect").addEventListener("click", async () => {
     btn.disabled = false;
   }
 });
+
+// Inställning: vad som händer när enheten ansluter till ett moln som redan har data.
+const CLOUD_EXISTING_KEY = "nyhetslasare-cloud-existing";
+const cloudExisting = () => (localStorage.getItem(CLOUD_EXISTING_KEY) === "replace" ? "replace" : "sync");
+function showCloudExisting() {
+  const v = cloudExisting();
+  $$("[name=cloud-existing]").forEach((r) => (r.checked = r.value === v));
+  $("#cloud-existing-text").textContent = v === "sync"
+    ? "Enheten använder molnets källor, inställningar, sparade och lästa artiklar och synkar med dina andra enheter. Det som finns sparat lokalt på enheten rörs inte. Är molnet tomt flyttas enhetens data dit."
+    : "Varning: nästa gång den här enheten ansluter ersätts allt i molnet med enhetens data, även på dina andra enheter.";
+  $("#cloud-existing-text").classList.toggle("warn", v === "replace");
+}
+$("#cloud-existing-choice").addEventListener("change", (e) => {
+  if (e.target.value === "replace" && !confirm("Vill du verkligen ersätta molnets data när den här enheten ansluter?\n\nAllt i molnet (källor, profiler, inställningar, sparade och lästa artiklar) skrivs då över med den här enhetens data, och dina andra enheter får samma sak. Det går inte att ångra.")) {
+    showCloudExisting();
+    return;
+  }
+  localStorage.setItem(CLOUD_EXISTING_KEY, e.target.value);
+  showCloudExisting();
+});
+showCloudExisting();
 
 $("#cloud-disconnect").addEventListener("click", () => {
   if (!confirm("Koppla från molnet på den här enheten? Appen går tillbaka till fristående läge med det som finns sparat i den här webbläsaren. Molnets data finns kvar.")) return;
