@@ -682,7 +682,7 @@ export function updateSettings(db, b = {}) {
   if (typeof b.apiKey === "string") s.apiKey = b.apiKey.trim();
   if (MODELS.some((m) => m.id === b.model)) s.model = b.model;
   if (["low", "medium", "high"].includes(b.effort)) s.effort = b.effort;
-  if (b.refreshMinutes) s.refreshMinutes = Math.max(5, Math.min(1440, Number(b.refreshMinutes) || 15));
+  if (b.refreshMinutes) s.refreshMinutes = Math.max(1, Math.min(1440, Number(b.refreshMinutes) || 15));
   const whole = (v, min, max) => Math.max(min, Math.min(max, Math.round(Number(String(v).replace(",", ".")) || 0)));
   if (b.resumeFeedHours !== undefined) s.resumeFeedHours = whole(b.resumeFeedHours, 0, 720);
   if (b.resumeAiHours !== undefined) s.resumeAiHours = whole(b.resumeAiHours, 0, 720);

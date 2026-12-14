@@ -923,7 +923,7 @@ async function loadSettings() {
   $("#s-model").innerHTML = s.models.map((m) => `<option value="${m.id}" ${m.id === s.model ? "selected" : ""}>${esc(m.label)}</option>`).join("");
   $("#s-effort").value = s.effort;
   $("#s-profile").value = s.profile;
-  const freq = [[5, "Var 5:e minut"], [10, "Var 10:e minut"], [15, "Var 15:e minut"], [30, "Var 30:e minut"], [60, "Varje timme"],
+  const freq = [[1, "Varje minut"], [2, "Varannan minut"], [3, "Var 3:e minut"], [4, "Var 4:e minut"], [5, "Var 5:e minut"], [10, "Var 10:e minut"], [15, "Var 15:e minut"], [30, "Var 30:e minut"], [60, "Varje timme"],
     [120, "Varannan timme"], [240, "Var 4:e timme"], [480, "Var 8:e timme"], [720, "Två gånger per dygn"], [1440, "En gång per dygn"]];
   if (!freq.some(([m]) => m === s.refreshMinutes)) freq.push([s.refreshMinutes, `Var ${s.refreshMinutes}:e minut`]);
   $("#s-refreshMinutes").innerHTML = freq.sort((a, b) => a[0] - b[0])
@@ -943,7 +943,7 @@ async function loadSettings() {
   $("#stats").textContent = `${st.sources} källor · ${st.items} artiklar · ${st.ai.pending} väntar på AI` +
     (st.ai.lastError ? ` · Senaste AI-fel: ${st.ai.lastError}` : "");
   if (cloud) {
-    $("#cloud-status").textContent = `Ansluten till ${cloud.url}. Källorna hämtas och sorteras där var ${s.refreshMinutes}:e minut, även när appen är stängd.` +
+    $("#cloud-status").textContent = `Ansluten till ${cloud.url}. Källorna hämtas och sorteras där ${freqText(s.refreshMinutes)}, även när appen är stängd.` +
       (st.lastRefresh ? ` Senaste hämtning: ${ago(st.lastRefresh) === "nyss" ? "nyss" : ago(st.lastRefresh) + " sedan"}.` : "");
   }
 }
@@ -990,7 +990,7 @@ function when(iso) {
   return new Date(iso).toLocaleString("sv-SE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 }
 function freqText(min) {
-  return min >= 60 ? (min === 60 ? "varje timme" : min === 1440 ? "en gång per dygn" : `var ${min / 60}:e timme`) : `var ${min}:e minut`;
+  return min >= 60 ? (min === 60 ? "varje timme" : min === 1440 ? "en gång per dygn" : `var ${min / 60}:e timme`) : min === 1 ? "varje minut" : min === 2 ? "varannan minut" : `var ${min}:e minut`;
 }
 function showControl(s, limit, st = {}) {
   const feedOn = !s.feedPaused;
