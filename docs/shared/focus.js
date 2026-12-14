@@ -36,14 +36,18 @@ Ointressant:
     categories: "Fotboll, Ishockey, Handboll, Friidrott, Skidor, Tennis, Golf, Motorsport, Bandy, Innebandy, Basket, Cykel, Kampsport, OS & mästerskap, Övergångar, Dopning, Idrottspolitik, Dödsfall, Övrigt",
     guidance: `- Internationella sportnyheter är intressanta i sig: bedöm dem efter nyhetsvärde, inte bara efter om de rör Sverige. Stora internationella nyheter är "relevant" även utan svensk koppling.
 - Svensk koppling väger tyngst: svenska idrottare, tränare, domare, lag eller ledare i utländska ligor och tävlingar, svenska framgångar och motgångar och internationella beslut som påverkar svensk idrott ska få högre score än en motsvarande nyhet utan svensk koppling.
-- Nämn den svenska kopplingen i reason när den finns.`,
+- Nämn den svenska kopplingen i reason när den finns.
+- Ishockey är ett av journalistens viktigaste bevakningsområden: SHL, HockeyAllsvenskan, Tre Kronor, Damkronorna, SDHL, NHL (särskilt svenska spelare), KHL och Champions Hockey League, VM och OS. Ge ishockeynyheter högre score än motsvarande nyheter från andra idrotter, och sortera inte bort dem som är på elitnivå.
+- Skador på spelare är viktiga nyheter: skador, operationer, rehabilitering, comebacks och spelare som missar matcher eller mästerskap ska vara "relevant" när det gäller elitspelare, och särskilt svenska spelare eller ishockeyspelare.`,
     profile: `Jag är sportjournalist i Sverige.
 
 Intressant för mig:
+- Ishockey är ett av mina viktigaste områden: SHL, HockeyAllsvenskan, Tre Kronor, Damkronorna, NHL (särskilt svenska spelare), VM och OS.
+- Skador på spelare: skador, operationer, rehabilitering och comebacks, särskilt för svenska spelare och ishockeyspelare.
 - Svensk idrott på elitnivå: Allsvenskan, SHL, landslagen, svenska stjärnor utomlands och svenska framgångar i mästerskap.
 - Internationella sportnyheter i stort: Premier League, Champions League, NHL, NBA, OS, VM och EM, Grand Slam, Formel 1, cykel, golf, friidrott och andra stora idrotter.
 - Särskilt intresserad av internationella nyheter med svensk koppling: svenska idrottare, tränare och ledare utomlands, svenska lag i Europa, svenska framgångar och motgångar.
-- Övergångar, tränarbyten, skador på nyckelspelare, avstängningar, dopning, matchfixning och idrottspolitik.
+- Övergångar, tränarbyten, avstängningar, dopning, matchfixning och idrottspolitik.
 - Avlidna idrottsprofiler, rekord och historiska prestationer.
 
 Ointressant:
