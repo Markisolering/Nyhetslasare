@@ -301,3 +301,9 @@ html, body { overflow-x: clip; }
 
 /* Bevakningsval: radbryts när alternativen inte får plats */
 .segmented.wrap { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 2px; }
+
+/* API-nyckel: vanlig fältrubrik när den används, hopfälld rubrik när molnets/serverns nyckel gäller */
+.key-box > summary { display: none; }
+.key-box.detached > summary { display: list-item; cursor: pointer; font-weight: 600; color: var(--muted); padding: 4px 0; }
+.key-box.detached[open] > summary { margin-bottom: 8px; }
+.key-box.detached .key-label { display: none; }

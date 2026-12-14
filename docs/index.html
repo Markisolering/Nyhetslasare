@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
-  <link rel="stylesheet" href="style.css?v=30">
+  <link rel="stylesheet" href="style.css?v=31">
 </head>
 <body>
   <div id="login" class="screen hidden">
@@ -156,10 +156,13 @@
         <form id="settings-form" class="card form">
           <h2>AI-sortering</h2>
           <label class="switch-row"><input type="checkbox" id="s-aiEnabled"> Sortera flödet med AI</label>
-          <label>Anthropic API-nyckel
-            <input type="password" id="s-apiKey" placeholder="sk-ant-…" autocomplete="off">
-            <span class="muted small" id="s-apiKey-hint"></span>
-          </label>
+          <details class="key-box" id="apikey-box" open>
+            <summary id="apikey-summary">Anthropic API-nyckel</summary>
+            <label><span class="key-label">Anthropic API-nyckel</span>
+              <input type="password" id="s-apiKey" placeholder="sk-ant-…" autocomplete="off">
+              <span class="muted small" id="s-apiKey-hint"></span>
+            </label>
+          </details>
           <label>Modell <select id="s-model"></select></label>
           <label>Noggrannhet
             <select id="s-effort">
@@ -337,6 +340,6 @@
       };
     })();
   </script>
-  <script src="app.js?v=30" type="module"></script>
+  <script src="app.js?v=31" type="module"></script>
 </body>
 </html>

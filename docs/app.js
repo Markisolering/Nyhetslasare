@@ -907,8 +907,15 @@ async function loadSettings() {
   $("#s-briefWebSearch").checked = s.briefWebSearch !== false;
   $$("[name=hideTypes]").forEach((c) => (c.checked = (s.hideTypes || []).includes(c.value)));
   $("#s-apiKey").value = "";
+  // Används nyckeln i molnet/på servern är den lokala nyckeln bortkopplad: fäll ihop rutan.
+  const keyBox = $("#apikey-box");
+  keyBox.classList.toggle("detached", Boolean(s.apiKeyFromEnv));
+  keyBox.open = !s.apiKeyFromEnv;
+  $("#apikey-summary").textContent = s.apiKeyFromEnv
+    ? `Lokal AI-nyckel bortkopplad – ${s.mode === "cloud" ? "molnets" : "serverns"} nyckel används`
+    : "Anthropic API-nyckel";
   $("#s-apiKey-hint").textContent = (s.apiKeyFromEnv
-    ? (s.mode === "cloud" ? "Nyckeln är satt som hemlighet i Cloudflare (ANTHROPIC_API_KEY)." : "Nyckeln är satt på servern (ANTHROPIC_API_KEY).")
+    ? (s.mode === "cloud" ? "Nyckeln som är satt som hemlighet i Cloudflare (ANTHROPIC_API_KEY) används och går före den här. En nyckel du fyller i här sparas men används bara om hemligheten tas bort." : "Nyckeln som är satt på servern (ANTHROPIC_API_KEY) används och går före den här. En nyckel du fyller i här sparas men används bara om den tas bort.")
     : s.hasApiKey ? "En nyckel är sparad. Fyll i en ny för att byta." : "Ingen nyckel än. Skapa en på console.anthropic.com.") +
     (s.mode === "local" ? " Nyckeln sparas bara i den här webbläsaren." : "") +
     (s.mode === "cloud" && !s.apiKeyFromEnv ? " Nyckeln sparas i din molntjänst hos Cloudflare." : "");
