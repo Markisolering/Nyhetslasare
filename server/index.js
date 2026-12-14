@@ -91,7 +91,7 @@ app.get("/api/suggestions", handle((req) => SUGGESTIONS_BY_FOCUS[core.pickFocus(
 app.post("/api/sources/bulk", handle((req) => {
   const added = core.addSources(db, req.body?.sources, req.body?.focus);
   store.save();
-  if (core.pickFocus(db, req.body?.focus) === core.pickFocus(db)) refreshAndClassify();
+  if (core.activeFocuses(db).includes(core.pickFocus(db, req.body?.focus))) refreshAndClassify();
   return { ok: true, added };
 }));
 app.post("/api/sources/test", handle(async (req) => {
@@ -102,7 +102,7 @@ app.post("/api/sources", handle(async (req) => {
   const s = core.cleanSource(req.body, core.newSourceDefaults(db, req.body?.focus));
   core.validateSource(s);
   db.sources.push(s);
-  if (s.focus === core.pickFocus(db)) await fetcher.refreshSource(s);
+  if (core.activeFocuses(db).includes(s.focus)) await fetcher.refreshSource(s);
   store.save();
   ai.classifyPending();
   return core.publicSource(db, s);
@@ -225,10 +225,10 @@ app.get("/api/settings", handle(() =>
   core.publicSettings(db, { mode: "server", apiKeyFromEnv: Boolean(process.env.ANTHROPIC_API_KEY) }),
 ));
 app.put("/api/settings", handle((req) => {
-  const before = db.settings.focus;
+  const before = core.activeFocuses(db).join();
   const wasPaused = db.settings.feedPaused;
   core.updateSettings(db, req.body);
-  const focusChanged = db.settings.focus !== before;
+  const focusChanged = core.activeFocuses(db).join() !== before;
   if (focusChanged || (wasPaused && !db.settings.feedPaused)) {
     core.ensureFocusSources(db);
     refreshAndClassify();

@@ -485,7 +485,7 @@ const routes = [
   ["POST", /^\/api\/sources\/bulk$/, (m, q, b) => {
     const added = core.addSources(db, b?.sources, b?.focus);
     save();
-    if (core.pickFocus(db, b?.focus) === core.pickFocus(db)) refreshAll();
+    if (core.activeFocuses(db).includes(core.pickFocus(db, b?.focus))) refreshAll();
     return { ok: true, added };
   }],
   ["POST", /^\/api\/sources\/test$/, async (m, q, b) => {
@@ -497,7 +497,7 @@ const routes = [
     core.validateSource(s);
     db.sources.push(s);
     // Källor i andra områden än det valda hämtas först när området väljs.
-    if (s.focus === core.pickFocus(db)) await refreshSource(s);
+    if (core.activeFocuses(db).includes(s.focus)) await refreshSource(s);
     save();
     ai.classifyPending();
     return core.publicSource(db, s);
@@ -530,10 +530,10 @@ const routes = [
   })],
   ["GET", /^\/api\/settings$/, () => core.publicSettings(db, { mode: "local", apiKeyFromEnv: false })],
   ["PUT", /^\/api\/settings$/, (m, q, b) => {
-    const before = db.settings.focus;
+    const before = core.activeFocuses(db).join();
     const wasPaused = db.settings.feedPaused;
     core.updateSettings(db, b);
-    const focusChanged = db.settings.focus !== before;
+    const focusChanged = core.activeFocuses(db).join() !== before;
     if (focusChanged) core.ensureFocusSources(db);
     save();
     schedule();

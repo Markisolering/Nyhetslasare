@@ -1,12 +1,12 @@
 // Logik som delas av serverversionen (Node) och den fristående webbläsarversionen.
 // Ingen kod här får använda Node- eller webbläsarspecifika API:er.
 import { buildStories, outletOf } from "./stories.js";
-import { FOCUSES, DEFAULT_FOCUS, focusOf, itemFocus, profileFor } from "./focus.js";
+import { FOCUSES, DEFAULT_FOCUS, focusOf, itemFocus, profileFor, activeFocusList } from "./focus.js";
 import { lateSeeds, seedSources, SUGGESTIONS } from "./suggestions.js";
 import { aiBlock } from "./limits.js";
 export { aiBlock, aiLimitStatus, inQuietHours, quietEndsIn } from "./limits.js";
 import { pendingCount, inHourWindow } from "./limits.js";
-export const pendingForAi = (db) => pendingCount(db, focusItems(db));
+export const pendingForAi = (db) => pendingCount(db, activeItems(db));
 
 export { FOCUSES, itemFocus, profileFor };
 
@@ -41,6 +41,7 @@ export const DEFAULT_SETTINGS = {
   dailyMaxItems: 0,
   aiMaxAgeHours: 0,
   // Nattpaus för automatisk uppdatering (klockslag i användarens tidszon).
+  extraFocuses: [], // områden i extra flöden bredvid (hämtas och sorteras också)
   quietEnabled: false,
   quietFrom: 23,
   quietTo: 6,
@@ -302,16 +303,20 @@ export function sourcesIn(db, focus) {
 // Första gången ett bevakningsområde väljs läggs dess standardkällor in.
 // Returnerar antalet tillagda källor.
 export function ensureFocusSources(db) {
-  const focus = db.settings.focus || DEFAULT_FOCUS;
-  if (db.sources.some((src) => itemFocus(src) === focus)) return 0;
-  if ((db.seededFocuses || []).includes(focus)) return 0;
-  const have = new Set(db.sources.map((src) => src.url));
-  const list = seedSources(focus).filter((src) => !have.has(src.url));
-  for (const src of list) db.sources.push({ ...src, id: newId(), type: "rss", enabled: true, focus });
-  db.seededFocuses = [...new Set([...(db.seededFocuses || []), focus])];
+  let added = 0;
+  for (const focus of activeFocusList(db.settings)) {
+    if (db.sources.some((src) => itemFocus(src) === focus)) continue;
+    if ((db.seededFocuses || []).includes(focus)) continue;
+    const have = new Set(db.sources.map((src) => src.url));
+    const list = seedSources(focus).filter((src) => !have.has(src.url));
+    for (const src of list) db.sources.push({ ...src, id: newId(), type: "rss", enabled: true, focus });
+    db.seededFocuses = [...new Set([...(db.seededFocuses || []), focus])];
+    added += list.length;
+  }
   addLateSeeds(db);
-  return list.length;
+  return added;
 }
+export const activeFocuses = (db) => activeFocusList(db.settings);
 
 // Lägger in senare tillkomna standardkällor (en gång per källa) i områden som
 // redan har använts. Returnerar antalet tillagda.
@@ -333,10 +338,10 @@ export function addLateSeeds(db) {
   return added;
 }
 
-// Källor och artiklar i valt bevakningsområde.
+// Källor som hämtas: de i valt område och i områdena i extra flöden.
 export function focusSources(db) {
-  const f = db.settings.focus || DEFAULT_FOCUS;
-  return db.sources.filter((src) => itemFocus(src) === f);
+  const active = new Set(activeFocusList(db.settings));
+  return db.sources.filter((src) => active.has(itemFocus(src)));
 }
 // Hur ofta en källa ska hämtas: prioriterade källor har ett eget intervall.
 export const sourceMinutes = (db, s) => (s.priority ? db.settings.priorityMinutes || 2 : db.settings.refreshMinutes || 15);
@@ -357,9 +362,15 @@ export function tickMinutes(db) {
   return prio ? Math.min(normal, db.settings.priorityMinutes || 2) : normal;
 }
 
-export function focusItems(db) {
-  const f = db.settings.focus || DEFAULT_FOCUS;
+// Artiklar i ett område (standard: det valda).
+export function focusItems(db, focus) {
+  const f = pickFocus(db, focus);
   return db.items.filter((i) => itemFocus(i) === f);
+}
+// Artiklar i alla områden som hämtas och sorteras.
+export function activeItems(db) {
+  const active = new Set(activeFocusList(db.settings));
+  return db.items.filter((i) => active.has(itemFocus(i)));
 }
 
 // Lägger till flera källor på en gång (hoppar över adresser som redan finns).
@@ -480,7 +491,7 @@ function leavingOf(i) {
 
 export function queryItems(db, query = {}) {
   const { view = "sorted", region = "", q = "", source = "", category = "", sort = "" } = query;
-  const all = focusItems(db);
+  const all = focusItems(db, query.focus);
   const { itemToStory } = buildStories(all, storyOptions(db));
   const hot = db.settings.hotThreshold;
   const needle = String(q).toLowerCase();
@@ -575,7 +586,7 @@ function storyCountries(db, story) {
 export function briefContext(db, id) {
   const item = db.items.find((i) => i.id === id);
   if (!item) throw new Error("Hittades inte");
-  const story = buildStories(focusItems(db), storyOptions(db)).itemToStory.get(id);
+  const story = buildStories(focusItems(db, itemFocus(item)), storyOptions(db)).itemToStory.get(id);
   const related = story
     ? story.items.map((si) => db.items.find((i) => i.id === si.id)).filter(Boolean).slice(0, 12)
     : [];
@@ -755,6 +766,8 @@ export function updateSettings(db, b = {}) {
   const s = db.settings;
   // Byt område först, så att en profiltext i samma anrop sparas på rätt område.
   if (b.focus && FOCUSES[b.focus]) s.focus = b.focus;
+  if (Array.isArray(b.extraFocuses)) s.extraFocuses = b.extraFocuses.filter((f) => FOCUSES[f]);
+  s.extraFocuses = activeFocusList(s).slice(1);
   if (typeof b.profile === "string") {
     const text = b.profile.trim();
     s.profiles = { ...(s.profiles || {}) };
@@ -883,7 +896,7 @@ export function checkAlerts(db, now = Date.now()) {
   const words = a.keywords.on ? a.keywords.words : [];
   const fresh = (i) => time(i.fetchedAt) >= since && now - time(i.published) < 24 * 3600e3 && a.focuses.includes(itemFocus(i));
   const items = db.items.filter(fresh);
-  const { stories, itemToStory } = buildStories(focusItems(db), storyOptions(db));
+  const { stories, itemToStory } = buildStories(activeItems(db), storyOptions(db));
   const keyOf = (i) => (itemToStory.get(i.id) ? "s:" + itemToStory.get(i.id).label.toLowerCase() : "i:" + i.id);
   const out = [];
   const add = (i, reason, title = i.title, extra = "") => {

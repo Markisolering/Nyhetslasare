@@ -111,6 +111,7 @@ export function createBriefer({ Anthropic, getApiKey, clientOptions = {}, onUsag
   }
 
   async function generateBrief(settings, item, related = []) {
+    settings = { ...settings, focus: item.focus || settings.focus };
     const apiKey = getApiKey();
     if (!apiKey) throw new Error("Lägg in en API-nyckel under Inställningar för att kunna sammanfatta");
     const client = new Anthropic({ apiKey, ...clientOptions });
@@ -150,6 +151,7 @@ export function createBriefer({ Anthropic, getApiKey, clientOptions = {}, onUsag
   }
 
   async function findOrigin(settings, related) {
+    settings = { ...settings, focus: related[0]?.focus || settings.focus };
     const apiKey = getApiKey();
     if (!apiKey) throw new Error("Lägg in en API-nyckel under Inställningar för att använda AI:n");
     const client = new Anthropic({ apiKey, ...clientOptions });

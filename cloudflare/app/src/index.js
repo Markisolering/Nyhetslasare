@@ -494,7 +494,7 @@ export class NewsDB extends DurableObject {
       ["POST", /^\/api\/sources\/bulk$/, async () => {
         const added = core.addSources(db, b?.sources, b?.focus);
         await this.flush();
-        if (core.pickFocus(db, b?.focus) === core.pickFocus(db)) await this.requestRefresh(false);
+        if (core.activeFocuses(db).includes(core.pickFocus(db, b?.focus))) await this.requestRefresh(false);
         return { ok: true, added };
       }],
       ["POST", /^\/api\/sources\/test$/, async () => {
@@ -505,7 +505,7 @@ export class NewsDB extends DurableObject {
         const s = core.cleanSource(b, core.newSourceDefaults(db, b?.focus));
         core.validateSource(s);
         db.sources.push(s);
-        if (s.focus === core.pickFocus(db)) await this.refreshSource(s);
+        if (core.activeFocuses(db).includes(s.focus)) await this.refreshSource(s);
         await this.flush();
         this.ctx.waitUntil(this.ai.classifyPending().then(() => this.flush()));
         return core.publicSource(db, s);
@@ -547,10 +547,10 @@ export class NewsDB extends DurableObject {
       })],
       ["GET", /^\/api\/settings$/, () => core.publicSettings(db, { mode: "cloud", apiKeyFromEnv: Boolean(this.env.ANTHROPIC_API_KEY) })],
       ["PUT", /^\/api\/settings$/, async () => {
-        const before = db.settings.focus;
+        const before = core.activeFocuses(db).join();
         const wasPaused = db.settings.feedPaused;
         core.updateSettings(db, b);
-        const focusChanged = db.settings.focus !== before;
+        const focusChanged = core.activeFocuses(db).join() !== before;
         if (focusChanged) core.ensureFocusSources(db);
         await this.flush();
         if (db.settings.feedPaused) {

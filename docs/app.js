@@ -13,6 +13,7 @@ const state = {
   time: localStorage.getItem("nyhetslasare-time") || "1",
   sort: localStorage.getItem("nyhetslasare-sort") === "arrival" ? "arrival" : "published",
   // Extra flöden bredvid (datorvyn), kolumn 2–4.
+  focus2: "", focus3: "", focus4: "",
   view2: "sorted", region2: "int", category2: "",
   view3: "hot", region3: "", category3: "",
   view4: "sorted", region4: "se", category4: "",
@@ -522,21 +523,24 @@ const FILTERS = {
   },
 };
 for (const k of EXTRA_COLS) {
+  // Ämne per kolumn: varje extra flöde kan visa ett annat bevakningsområde.
+  FILTERS["focus" + k] = { label: "Ämne", options: [] };
   FILTERS["view" + k] = FILTERS.view;
   FILTERS["region" + k] = { ...FILTERS.region };
   FILTERS["category" + k] = { label: "Typ", options: [{ value: "", label: "Alla" }] };
 }
-const DEFAULTS = { view: "sorted", region: "", category: "", time: "1",
+const DEFAULTS = { view: "sorted", region: "", category: "", time: "1", focus2: "", focus3: "", focus4: "",
+  focus2: "", focus3: "", focus4: "",
   view2: "sorted", region2: "int", category2: "", view3: "hot", region3: "", category3: "", view4: "sorted", region4: "se", category4: "" };
 
 function renderDropdown(key) {
   const f = FILTERS[key];
   const el = $(`.dd[data-key="${key}"]`);
   // Svenskkoppling finns inte för Inrikes (där har allt svenskkoppling).
-  const options = f.options.filter((o) => !o.notFor || o.notFor !== state.focus);
+  const options = f.options.filter((o) => !o.notFor || o.notFor !== colFocus(colOf(key)));
   const current = options.find((o) => o.value === state[key]) || options[0] || { label: "…" };
   const open = el.classList.contains("open");
-  el.classList.toggle("changed", key !== "focus" && state[key] !== DEFAULTS[key]);
+  el.classList.toggle("changed", key.startsWith("focus") ? key !== "focus" && state[key] !== state.focus : state[key] !== DEFAULTS[key]);
   if (key === "view") updateSeToggle();
   el.innerHTML = `<button class="dd-btn" aria-haspopup="listbox" aria-expanded="${open}">
       <span class="dd-label"><span class="dd-label-text">${f.label}</span><svg class="dd-chevron" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
@@ -546,8 +550,31 @@ function renderDropdown(key) {
       `<button role="option" data-value="${esc(o.value)}" class="${o.value === state[key] ? "selected" : ""}">${esc(o.label)}</button>`).join("")}</div>`;
 }
 
+// Kolumnen (1–4) som en menynyckel hör till, t.ex. "view3" -> 3.
+const colOf = (key) => Number(String(key).match(/[234]$/)?.[0] || 1);
+// Ämnet som en kolumn visar. Tomt = samma som appens ämne.
+const colFocus = (k) => (k === 1 ? state.focus : state["focus" + k] || state.focus);
+const COL_FIELDS = ["focus", "view", "region", "category"];
 function saveCol(k) {
-  localStorage.setItem("nyhetslasare-feed" + k, JSON.stringify({ ["view" + k]: state["view" + k], ["region" + k]: state["region" + k], ["category" + k]: state["category" + k] }));
+  localStorage.setItem("nyhetslasare-feed" + k, JSON.stringify(Object.fromEntries(COL_FIELDS.map((f) => [f + k, state[f + k]]))));
+}
+
+// Talar om för appen (och molnet) vilka extra ämnen som syns i kolumnerna,
+// så att de också hämtas och AI-sorteras. Bara i datorvyn.
+let serverExtraFocuses = [];
+async function syncExtraFocuses() {
+  const want = [...new Set(activeCols().map(colFocus))].filter((f) => f && f !== state.focus).slice(0, 3);
+  if (want.join() === serverExtraFocuses.join()) return;
+  const prev = serverExtraFocuses;
+  serverExtraFocuses = want;
+  try {
+    const s = await api("/api/settings", { method: "PUT", body: { extraFocuses: want } });
+    serverExtraFocuses = s?.extraFocuses || want;
+    if (want.length > prev.length) pollStatus();
+  } catch (err) {
+    serverExtraFocuses = prev;
+    toast("Kunde inte spara ämnena för kolumnerna: " + err.message);
+  }
 }
 
 function setOpen(el, open) {
@@ -570,6 +597,14 @@ $$(".dd").forEach((el) => {
         if (opt.dataset.value !== state.focus) setFocus(opt.dataset.value);
         return;
       }
+      if (key.startsWith("focus")) {
+        // Nytt ämne i en extra kolumn: Typ och svenskkoppling gäller inte längre.
+        const k = colOf(key);
+        state["category" + k] = "";
+        if (opt.dataset.value === "inrikes" && state["view" + k] === "swedish") state["view" + k] = "sorted";
+        renderDropdown("category" + k);
+        renderDropdown("view" + k);
+      }
       state[key] = opt.dataset.value;
       setOpen(el, false);
       renderDropdown(key);
@@ -581,6 +616,7 @@ $$(".dd").forEach((el) => {
         if (col) saveCol(col[0]);
         resetShown(col ? Number(col[0]) : 1);
         loadFeed();
+        if (key.startsWith("focus")) syncExtraFocuses();
       }
     } else if (e.target.closest(".dd-btn")) {
       closeDropdowns(el);
@@ -938,14 +974,14 @@ function renderSort() {
 async function loadFeed() {
   const params = new URLSearchParams({ view: state.view, region: state.region, category: state.category, q: state.q, sort: state.sort, limit: shownFor(1) });
   const cols = activeCols();
-  const colParams = (k) => new URLSearchParams({ view: state["view" + k], region: state["region" + k], category: state["category" + k], sort: state.sort, limit: shownFor(k) });
+  const colParams = (k) => new URLSearchParams({ focus: colFocus(k), view: state["view" + k], region: state["region" + k], category: state["category" + k], sort: state.sort, limit: shownFor(k) });
   const [data, ...extra] = await Promise.all([api("/api/items?" + params), ...cols.map((k) => api("/api/items?" + colParams(k)))]);
   lastFeedData = data;
   for (const k of EXTRA_COLS) delete lastColData[k];
   cols.forEach((k, n) => (lastColData[k] = extra[n]));
-  const cats = [{ value: "", label: "Alla" }, ...data.categories.map((c) => ({ value: c, label: c }))];
-  FILTERS.category.options = cats;
-  for (const k of EXTRA_COLS) FILTERS["category" + k].options = cats;
+  const catsOf = (d) => [{ value: "", label: "Alla" }, ...d.categories.map((c) => ({ value: c, label: c }))];
+  FILTERS.category.options = catsOf(data);
+  for (const k of EXTRA_COLS) FILTERS["category" + k].options = catsOf(lastColData[k] || data);
   for (const key of ["category", ...EXTRA_COLS.map((k) => "category" + k)]) if (!$(`.dd[data-key="${key}"]`).classList.contains("open")) renderDropdown(key);
   $("#feed-count").textContent = countText(data);
   $("#feed-list").innerHTML = listHtml(data, 1, state.view, "Inga artiklar här än.<br>Tryck på uppdateringsknappen eller lägg till källor under Källor.");
@@ -983,23 +1019,25 @@ $("#split-toggle").addEventListener("click", () => {
   localStorage.setItem("nyhetslasare-cols", String(n + 1));
   applySplit();
   loadFeed();
+  syncExtraFocuses();
 });
 // Stänger ett extra flöde. Flödena till höger om det flyttar ett steg åt vänster.
 $$(".col-close").forEach((btn) => btn.addEventListener("click", () => {
   const n = savedExtra();
   const k = Number(btn.dataset.col);
   for (let j = k; j < n + 1; j++) {
-    for (const f of ["view", "region", "category"]) state[f + j] = state[f + (j + 1)];
+    for (const f of COL_FIELDS) state[f + j] = state[f + (j + 1)];
   }
   // Den sista kolumnen som stängs får standardvalen igen.
-  for (const f of ["view", "region", "category"]) state[f + (n + 1)] = DEFAULTS[f + (n + 1)];
+  for (const f of COL_FIELDS) state[f + (n + 1)] = DEFAULTS[f + (n + 1)];
   for (const k2 of EXTRA_COLS) {
-    for (const f of ["view", "region", "category"]) renderDropdown(f + k2);
+    for (const f of COL_FIELDS) renderDropdown(f + k2);
     saveCol(k2);
   }
   localStorage.setItem("nyhetslasare-cols", String(Math.max(0, n - 1)));
   applySplit();
   loadFeed();
+  syncExtraFocuses();
 }));
 
 // Knapparna på ett inlägg, i Flöde och i Sparat.
@@ -1324,12 +1362,14 @@ function renderSrcFocus() {
   const list = FILTERS.focus.options || [];
   const cur = srcFocusNow();
   $("#src-focus-choice").innerHTML = list.map((f) =>
-    `<label><input type="radio" name="src-focus" value="${f.value}" ${f.value === cur ? "checked" : ""}><span>${esc(f.value === state.focus ? f.label + " •" : f.label)}</span></label>`).join("");
+    `<label><input type="radio" name="src-focus" value="${f.value}" ${f.value === cur ? "checked" : ""}><span>${esc(f.value === state.focus ? f.label + " •" : serverExtraFocuses.includes(f.value) ? f.label + " ◦" : f.label)}</span></label>`).join("");
   const other = cur !== state.focus;
   const label = (id) => list.find((f) => f.value === id)?.label || id;
   $("#src-focus-note").classList.toggle("hidden", !other);
   $("#src-focus-note").textContent = other
-    ? `Du ändrar källorna för ${label(cur)}. De hämtas inte nu, utan först när du väljer ${label(cur)} som ämne. Appen bevakar fortfarande ${label(state.focus)} (•).`
+    ? (serverExtraFocuses.includes(cur)
+      ? `Du ändrar källorna för ${label(cur)}. Ämnet visas i en extra kolumn och hämtas därför redan. Appens huvudämne är ${label(state.focus)} (•).`
+      : `Du ändrar källorna för ${label(cur)}. De hämtas inte nu, utan först när du väljer ${label(cur)} som ämne eller visar det i en extra kolumn. Appen bevakar fortfarande ${label(state.focus)} (•).`)
     : "";
   $("#tab-sources").classList.toggle("other-focus", other);
 }
@@ -1453,8 +1493,11 @@ function showFocus(s) {
   const f = s.focuses.find((x) => x.id === s.focus);
   state.focus = s.focus;
   // Svenskkoppling finns inte för Inrikes: gå tillbaka till Sorterat.
+  serverExtraFocuses = s.extraFocuses || [];
+  const valid = new Set(s.focuses.map((x) => x.id));
+  for (const c of EXTRA_COLS) if (state["focus" + c] && !valid.has(state["focus" + c])) state["focus" + c] = "";
   for (const k of ["view", ...EXTRA_COLS.map((c) => "view" + c)]) {
-    if (state.focus === "inrikes" && state[k] === "swedish") {
+    if (colFocus(colOf(k)) === "inrikes" && state[k] === "swedish") {
       state[k] = "sorted";
       if (k !== "view") saveCol(k.slice(4));
       if (state.tab === "feed") loadFeed();
@@ -1463,6 +1506,13 @@ function showFocus(s) {
   }
   FILTERS.focus.options = s.focuses.map((x) => ({ value: x.id, label: x.label, short: x.label.split(" ")[0] }));
   if (!$('.dd[data-key="focus"]').classList.contains("open")) renderDropdown("focus");
+  // Extra kolumner: "Samma" följer appens ämne.
+  for (const c of EXTRA_COLS) {
+    FILTERS["focus" + c].options = [{ value: "", label: `Samma (${f ? f.label : ""})`, short: f ? f.label.split(" ")[0] : "Samma" },
+      ...FILTERS.focus.options.filter((o) => o.value !== s.focus)];
+    if (!$(`.dd[data-key="focus${c}"]`).classList.contains("open")) renderDropdown("focus" + c);
+  }
+  if (isDesktop()) syncExtraFocuses();
   $("#focus-label").textContent = f ? f.label : "";
   $("#focus-choice").innerHTML = s.focuses.map((x) =>
     `<label><input type="radio" name="focus" value="${x.id}" ${x.id === s.focus ? "checked" : ""}><span>${esc(x.label)}</span></label>`).join("");

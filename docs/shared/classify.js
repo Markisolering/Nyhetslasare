@@ -1,6 +1,6 @@
 // AI-sortering av flödet med Claude. Delas av server- och webbläsarversionen:
 // SDK-klassen, lagringen och nyckeln skickas in utifrån.
-import { focusOf, itemFocus, profileFor } from "./focus.js";
+import { activeFocusList, focusOf, itemFocus, profileFor } from "./focus.js";
 import { aiBlock, ageCutoff, itemsLeftToday } from "./limits.js";
 // Varje artikel får ett omdöme (relevant / kanske / ointressant), en poäng,
 // en kategori, en kort motivering och en "story"-etikett som används för att
@@ -179,20 +179,25 @@ export function createClassifier({ Anthropic, getDb, save, getApiKey, clientOpti
     let done = 0;
     try {
       const client = new Anthropic({ apiKey: apiKey(), ...clientOptions });
-      const focus = settings.focus || "kultur";
+      const active = new Set(activeFocusList(settings));
       const pending = db.items
-        .filter((i) => !i.ai && itemFocus(i) === focus && (!cutoff || new Date(i.published) >= cutoff))
+        .filter((i) => !i.ai && active.has(itemFocus(i)) && (!cutoff || new Date(i.published) >= cutoff))
         .sort((a, b) => new Date(b.published) - new Date(a.published))
         .slice(0, Math.min(MAX_PER_RUN, left));
-      for (let k = 0; k < pending.length; k += BATCH_SIZE) {
+      // Varje område sorteras för sig, med sin egen profil.
+      const batches = [];
+      for (const f of active) {
+        const list = pending.filter((i) => itemFocus(i) === f);
+        for (let k = 0; k < list.length; k += BATCH_SIZE) batches.push([f, list.slice(k, k + BATCH_SIZE)]);
+      }
+      for (const [batchFocus, batch] of batches) {
         // Stoppad eller budgeten nådd under körningen: sluta direkt.
         const stop = aiBlock(db);
         if (stop) {
           status.blocked = stop.text;
           break;
         }
-        const batch = pending.slice(k, k + BATCH_SIZE);
-        const results = await classifyBatch(client, settings, batch, recentStories(db), db.feedback, onUsage);
+        const results = await classifyBatch(client, { ...settings, focus: batchFocus }, batch, recentStories(db), db.feedback, onUsage);
         const byId = new Map(batch.map((i) => [i.id, i]));
         for (const r of results) {
           const item = byId.get(r.id);
@@ -233,7 +238,7 @@ export function createClassifier({ Anthropic, getDb, save, getApiKey, clientOpti
     }
     // Artiklar som kom in medan vi körde tas i en ny omgång.
     if (!status.lastError && !status.blocked && done > 0 && itemsLeftToday(db) > 0 &&
-        db.items.some((i) => !i.ai && itemFocus(i) === (settings.focus || "kultur") && (!cutoff || new Date(i.published) >= cutoff))) {
+        db.items.some((i) => !i.ai && activeFocusList(settings).includes(itemFocus(i)) && (!cutoff || new Date(i.published) >= cutoff))) {
       setTimeout(classifyPending, 1000);
     }
     return done;

@@ -60,7 +60,7 @@ main { padding: 12px 12px calc(72px + env(safe-area-inset-bottom)); max-width: 7
 #tab-sources.other-focus .btn-pair { grid-template-columns: 1fr; }
 
 .filter-bar { display: grid; grid-template-columns: 0.95fr 1.1fr 1fr 0.9fr auto; gap: 5px; }
-.filter-bar.f2 { grid-template-columns: 1.3fr 1fr 1.15fr auto; }
+.filter-bar.f2 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .dd { position: relative; min-width: 0; }
 .dd-btn { width: 100%; display: grid; align-content: center; gap: 1px; padding: 6px 10px;
   text-align: left; min-height: 50px; }
@@ -246,12 +246,11 @@ body.desktop[data-cols="3"] .feed-cols { --cols: 3; gap: 12px; }
 body.desktop[data-cols="4"] .feed-cols { --cols: 4; gap: 10px; }
 body.desktop.split-feed .feed2:not(.hidden) { display: grid !important; }
 body.desktop.split-feed .filter-bar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-body.desktop.split-feed .filter-bar.f2 { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
+body.desktop.split-feed .filter-bar.f2 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 body.desktop.split-feed #tab-feed .item { padding: 14px 16px; }
 body.desktop.split-feed #tab-feed .item-title { font-size: 17px; }
 /* Tre och fyra flöden: bredare sida och tätare inlägg */
 body.desktop[data-cols="3"] main, body.desktop[data-cols="4"] main { max-width: 2200px; }
-body.desktop[data-cols="3"] #tab-feed .filter-bar.f2, body.desktop[data-cols="4"] #tab-feed .filter-bar.f2 { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
 body.desktop[data-cols="4"] .dd-value { font-size: 14px; }
 body.desktop[data-cols="3"] #tab-feed .item, body.desktop[data-cols="4"] #tab-feed .item { padding: 12px 13px; }
 body.desktop[data-cols="3"] #tab-feed .item-title { font-size: 16px; }
@@ -364,6 +363,9 @@ html, body { overflow-x: clip; }
 
 /* Bara rubriker */
 .feed-meta-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+/* Stäng ett extra flöde (datorvyn) */
+.col-close { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--border); background: var(--card); color: var(--muted); border-radius: 999px; padding: 3px 9px 3px 7px; font: inherit; font-size: 13px; cursor: pointer; }
+.col-close:hover { color: var(--text); border-color: var(--muted); }
 .compact-toggle { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; font-size: 13px; color: var(--muted); border-radius: 999px; }
 .compact-toggle.on { color: var(--accent); border-color: var(--accent); font-weight: 600; }
 .item.compact { gap: 4px; padding-top: 10px; padding-bottom: 10px; }
