@@ -588,6 +588,27 @@ export async function getBrief(db, id, generateBrief, refresh = false) {
   }
 }
 
+// "Hitta tidpunkt" för en händelse i Stort nu. Svaret sparas på första artikeln.
+const originsInFlight = new Map();
+export async function getOrigin(db, id, findOrigin, refresh = false) {
+  const { item, related } = briefContext(db, id);
+  if (item.origin && !refresh) return item.origin;
+  if (originsInFlight.has(id)) return originsInFlight.get(id);
+  const block = aiBlock(db);
+  if (block) throw new Error(block.text);
+  const job = (async () => {
+    const origin = await findOrigin(db.settings, related.length ? related : [item]);
+    item.origin = origin;
+    return origin;
+  })();
+  originsInFlight.set(id, job);
+  try {
+    return await job;
+  } finally {
+    originsInFlight.delete(id);
+  }
+}
+
 // När en artikel sparas sammanfattas den direkt i bakgrunden, så att
 // sammanfattningen är klar när man vill läsa. Fel ignoreras: knappen
 // Sammanfatta fungerar som vanligt efteråt.
@@ -605,6 +626,7 @@ export function queryStories(db) {
     ...rest,
     countries: storyCountries(db, rest),
     brief: db.items.find((i) => i.id === rest.items[0].id)?.brief || null,
+    origin: db.items.find((i) => i.id === rest.items[0].id)?.origin || null,
   }));
   return { hotThreshold: db.settings.hotThreshold, stories };
 }

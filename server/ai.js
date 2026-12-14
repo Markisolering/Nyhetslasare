@@ -26,5 +26,6 @@ const briefer = createBriefer({
 });
 
 export const generateBrief = briefer.generateBrief;
+export const findOrigin = briefer.findOrigin;
 // Nyckeln kan ligga i miljövariabeln i stället för i inställningarna.
 generateBrief.keyFromEnv = Boolean(process.env.ANTHROPIC_API_KEY);

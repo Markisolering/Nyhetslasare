@@ -62,6 +62,11 @@ app.post("/api/items/:id/feedback", handle((req) => {
   store.save();
   return r;
 }));
+app.post("/api/items/:id/origin", handle(async (req) => {
+  const origin = await core.getOrigin(db, req.params.id, ai.findOrigin, Boolean(req.body?.refresh));
+  store.save();
+  return origin;
+}));
 app.post("/api/items/:id/brief", handle(async (req) => {
   const brief = await core.getBrief(db, req.params.id, ai.generateBrief, Boolean(req.body?.refresh));
   store.save();

@@ -452,6 +452,8 @@ const routes = [
   ["GET", /^\/api\/items$/, (m, q) => core.queryItems(db, q)],
   ["GET", /^\/api\/stories$/, () => core.queryStories(db)],
   ["POST", /^\/api\/items\/([^/]+)\/feedback$/, (m, q, b) => withSave(core.setFeedback(db, m[1], b?.vote))],
+  ["POST", /^\/api\/items\/([^/]+)\/origin$/, async (m, q, b) =>
+    withSave(await core.getOrigin(db, m[1], briefer.findOrigin, Boolean(b?.refresh)))],
   ["POST", /^\/api\/items\/([^/]+)\/brief$/, async (m, q, b) =>
     withSave(await core.getBrief(db, m[1], briefer.generateBrief, Boolean(b?.refresh)))],
   ["POST", /^\/api\/items\/([^/]+)\/star$/, (m) => {

@@ -330,3 +330,10 @@ html, body { overflow-x: clip; }
   .source-btns { flex: 1 1 100%; }
   .source-btns button { flex: 1; padding: 8px 6px; }
 }
+
+/* Hitta tidpunkt (Stort nu) */
+.origin { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--card2); font-size: 14px; }
+.origin-when { font-size: 15px; }
+.origin-note { margin: 6px 0 0; }
+.origin-own { margin-top: 6px; color: var(--muted); font-size: 13px; }
+.story .item-actions { flex-wrap: wrap; justify-content: flex-start; }

@@ -703,6 +703,7 @@ function storyHtml(s, hotThreshold) {
   const hot = s.independentCount >= hotThreshold;
   const bid = s.items[0].id;
   if (s.brief && !briefs.has(bid)) briefs.set(bid, s.brief);
+  if (s.origin && !origins.has(bid)) origins.set(bid, s.origin);
   currentSources.set(bid, s.sourceCount);
   return `<article class="card story" data-brief-id="${bid}">
     ${flagsHtml(s.countries)}
@@ -715,9 +716,72 @@ function storyHtml(s, hotThreshold) {
     <div class="muted small">${s.sources.map(esc).join(", ")}</div>
     <ul>${s.items.slice(0, MAX).map(li).join("")}</ul>
     ${s.items.length > MAX ? `<details class="more"><summary>Visa alla ${s.items.length} artiklar</summary><ul>${s.items.slice(MAX).map(li).join("")}</ul></details>` : ""}
-    <div class="item-actions">${briefButton(bid, "story")}</div>
+    <div class="item-actions">${briefButton(bid, "story")}${originButton(bid)}</div>
+    ${originHtml(s)}
     ${briefHtml(bid, "story")}
   </article>`;
+}
+
+// ---------- Hitta tidpunkt (Stort nu) ----------
+const origins = new Map(); // id -> svar
+const originBusy = new Set();
+const originErr = new Map();
+const originOpen = new Set();
+function clock(iso, dateOnly) {
+  const d = new Date(iso);
+  const day = d.toDateString() === new Date().toDateString() ? "i dag"
+    : d.toDateString() === new Date(Date.now() - 864e5).toDateString() ? "i går"
+    : d.toLocaleDateString("sv-SE", { weekday: "long", day: "numeric", month: "short" });
+  return dateOnly ? day : `${day} kl. ${d.toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" })}`;
+}
+function originHtml(s) {
+  const id = s.items[0].id;
+  if (!originOpen.has(id)) return "";
+  // Tidigast bland artiklarna i appen, som jämförelse (kräver ingen AI).
+  const first = [...s.items].sort((a, b) => new Date(a.published) - new Date(b.published))[0];
+  const own = `<div class="origin-own">Tidigast i dina källor: ${esc(first.sourceName)}, ${clock(first.published)}</div>`;
+  if (originBusy.has(id)) return `<div class="origin"><div class="brief-loading"><span class="dot-spin"></span>AI letar efter när nyheten kom först … Det kan ta upp till en minut.</div>${own}</div>`;
+  if (originErr.has(id)) return `<div class="origin"><div class="error small">${esc(originErr.get(id))}</div>${own}</div>`;
+  const o = origins.get(id);
+  if (!o) return "";
+  const when = o.firstAt ? clock(o.firstAt, o.dateOnly) : "Gick inte att avgöra";
+  const ahead = o.firstAt && new Date(o.firstAt) < new Date(first.published) - 60e3
+    ? ` <span class="muted">(${agoBetween(o.firstAt, first.published)} före dina källor)</span>` : "";
+  return `<div class="origin">
+    <div class="origin-when"><strong>Först ute:</strong> ${esc(when)}${o.firstSource ? ` – ${o.link ? `<a href="${esc(o.link)}" target="_blank" rel="noopener">${esc(o.firstSource)}</a>` : esc(o.firstSource)}` : ""}${ahead}</div>
+    ${o.note ? `<p class="origin-note">${esc(o.note)}${o.confidence ? ` <span class="muted">Säkerhet: ${esc(o.confidence)}.</span>` : ""}</p>` : ""}
+    ${own}
+    <div class="brief-foot">AI-genererat${o.webSearch ? " med webbsökning" : ", utan webbsökning"} – kontrollera uppgifterna. <button class="link" data-act="reorigin">Gör om</button></div>
+  </div>`;
+}
+function agoBetween(a, b) {
+  const min = Math.round((new Date(b) - new Date(a)) / 60e3);
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60);
+  return h < 48 ? `${h} tim${min % 60 ? " " + (min % 60) + " min" : ""}` : `${Math.round(h / 24)} dygn`;
+}
+async function onOriginClick(id, refresh) {
+  if (!refresh && originOpen.has(id)) {
+    originOpen.delete(id);
+    return rerenderStories();
+  }
+  originOpen.add(id);
+  originErr.delete(id);
+  if (origins.has(id) && !refresh) return rerenderStories();
+  originBusy.add(id);
+  rerenderStories();
+  try {
+    origins.set(id, await api(`/api/items/${id}/origin`, { method: "POST", body: { refresh } }));
+  } catch (err) {
+    originErr.set(id, err.message);
+  } finally {
+    originBusy.delete(id);
+    rerenderStories();
+  }
+}
+function originButton(id) {
+  const open = originOpen.has(id);
+  return `<button data-act="origin" class="brief-btn ${open ? "on" : ""} ${origins.has(id) && !open ? "ready" : ""}">${open ? "Dölj tidpunkt" : origins.has(id) ? "Visa tidpunkt" : "Hitta tidpunkt"}</button>`;
 }
 
 function rerenderStories() {
@@ -735,6 +799,7 @@ $("#stories-list").addEventListener("click", (e) => {
     link: $("li a", card)?.getAttribute("href"),
     sourceName: $(".muted.small", card)?.textContent,
   };
+  if (btn.dataset.act === "origin" || btn.dataset.act === "reorigin") return onOriginClick(id, btn.dataset.act === "reorigin");
   onBriefClick(id, btn.dataset.act === "rebrief", rerenderStories, "story", meta);
 });
 

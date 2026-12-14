@@ -23,8 +23,9 @@ const TICK_MS = 5 * 60e3; // hur ofta tjänsten som längst sover mellan kontrol
 // Vaknar oftare när flödet ska uppdateras oftare än var 5:e minut.
 const tickMs = (db) => Math.min(TICK_MS, core.tickMinutes(db) * 60e3);
 // Källor som hämtas samtidigt. Cloudflare tillåter sex öppna anslutningar åt
-// gången, så de delas mellan den vanliga kön och kön för prioriterade källor.
-const CONCURRENCY = 4;
+// gången. Den vanliga kön får använda alla sex, utom medan prioriterade källor
+// hämtas: då lämnar den två platser åt dem.
+const CONCURRENCY = 6;
 const PRIO_CONCURRENCY = 2;
 const FETCH_TIMEOUT_MS = 20000;
 const AI_ROUNDS_PER_TICK = 6; // högst så många sorteringsomgångar per väckning
@@ -346,10 +347,14 @@ export class NewsDB extends DurableObject {
 
   async runQueue(sources) {
     const queue = [...sources];
+    let active = 0;
     const worker = async () => {
       while (queue.length) {
         while (this.paused && !this.stopRequested) await sleep(300);
         if (this.stopRequested) return;
+        // Medan prioriterade källor hämtas används högst fyra platser här.
+        while (this.prioRunning && active >= CONCURRENCY - PRIO_CONCURRENCY && !this.stopRequested) await sleep(200);
+        if (!queue.length) return;
         const source = queue.shift();
         if (!this.db.sources.includes(source) || !source.enabled) {
           this.progress.total--;
@@ -357,7 +362,12 @@ export class NewsDB extends DurableObject {
         }
         this.progress.current = source.name;
         this.progress.index = this.progress.done + 1;
-        await this.refreshSource(source);
+        active++;
+        try {
+          await this.refreshSource(source);
+        } finally {
+          active--;
+        }
         if (source.lastError) this.progress.failed++;
         this.progress.done++;
         this.save();
@@ -420,6 +430,8 @@ export class NewsDB extends DurableObject {
       ["GET", /^\/api\/items$/, () => core.queryItems(db, q)],
       ["GET", /^\/api\/stories$/, () => core.queryStories(db)],
       ["POST", /^\/api\/items\/([^/]+)\/feedback$/, (m) => withSave(core.setFeedback(db, m[1], b?.vote))],
+      ["POST", /^\/api\/items\/([^/]+)\/origin$/, async (m) =>
+        withSave(await core.getOrigin(db, m[1], this.briefer.findOrigin, Boolean(b?.refresh)))],
       ["POST", /^\/api\/items\/([^/]+)\/brief$/, async (m) =>
         withSave(await core.getBrief(db, m[1], this.briefer.generateBrief, Boolean(b?.refresh)))],
       ["POST", /^\/api\/items\/([^/]+)\/star$/, (m) => {
