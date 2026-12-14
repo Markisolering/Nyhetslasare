@@ -276,6 +276,7 @@ const briefer = createBriefer({
 let refreshing = false;
 let progress = null; // { total, done, index, current, failed, pass, waiting }
 let queue = []; // källor som väntar i pågående omgång
+let currentSource = null; // källan som hämtas just nu
 
 // Paus och stopp. Källan som hämtas just då hämtas klart; pausen gäller
 // från nästa källa (och fryser väntetiden före nya försök).
@@ -316,7 +317,7 @@ function stopRefresh() {
 function refreshAll(onlyStale = false, auto = false) {
   // Nattpaus: automatisk uppdatering väntar, Uppdatera alla fungerar ändå.
   if (auto && (core.inQuietHours(db.settings) || db.settings.feedPaused)) return false;
-  const wanted = core.focusSources(db).filter((s) => s.enabled && (!onlyStale || core.isStale(db, s)));
+  const wanted = core.focusSources(db).filter((s) => s.enabled && (!onlyStale || core.isStale(db, s))).sort(core.queueOrder);
   if (!wanted.length) {
     ai.classifyPending();
     return false;
@@ -325,7 +326,10 @@ function refreshAll(onlyStale = false, auto = false) {
     const queued = new Set(queue.map((s) => s.id));
     const fresh = wanted.filter((s) => !queued.has(s.id) && !s.lastFetched);
     queue.push(...fresh);
-    if (progress && progress.pass === 1) progress.total += fresh.length;
+    // Prioriterade källor som är på tur går före resten av kön.
+    const due = core.duePriority(db, new Set([...queue, currentSource].filter(Boolean)));
+    queue.unshift(...due);
+    if (progress && progress.pass === 1) progress.total += fresh.length + due.length;
     return false;
   }
   refreshing = true;
@@ -360,7 +364,9 @@ async function runQueue(sources, pass) {
     }
     progress.current = source.name;
     progress.index = progress.done + 1;
+    currentSource = source;
     await refreshSource(source);
+    currentSource = null;
     if (source.lastError) progress.failed++;
     progress.done++;
     save();

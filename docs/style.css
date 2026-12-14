@@ -316,3 +316,11 @@ html, body { overflow-x: clip; }
 .arrived { color: var(--accent2); }
 .prio-btn.on { background: var(--accent2); border-color: var(--accent2); color: #fff; }
 .prio-badge { background: var(--accent2); color: #fff; }
+
+/* Källistan på mobil: knapparna på egen rad under namnet, så att inget skjuts utanför */
+@media (max-width: 640px) {
+  .source { flex-wrap: wrap; align-items: flex-start; }
+  .source > div:first-child { flex: 1 1 100%; min-width: 0; }
+  .source-btns { flex: 1 1 100%; }
+  .source-btns button { flex: 1; padding: 8px 6px; }
+}

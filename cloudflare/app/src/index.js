@@ -271,7 +271,7 @@ export class NewsDB extends DurableObject {
     if (!full && (core.inQuietHours(db.settings) || db.settings.feedPaused)) full = null;
     const wanted = full === null ? [] : core.focusSources(db)
       .filter((s) => s.enabled && (full || core.isStale(db, s)))
-      .sort((a, b) => new Date(a.lastFetched || 0) - new Date(b.lastFetched || 0));
+      .sort(core.queueOrder);
     if (wanted.length) {
       this.refreshing = true;
       this.paused = false;
@@ -298,10 +298,17 @@ export class NewsDB extends DurableObject {
 
   async runQueue(sources) {
     const queue = [...sources];
+    const inFlight = new Set();
     const worker = async () => {
       while (queue.length) {
         while (this.paused && !this.stopRequested) await sleep(300);
         if (this.stopRequested) return;
+        // Prioriterade källor som hunnit bli på tur under en lång omgång går före.
+        const due = core.duePriority(this.db, new Set([...queue, ...inFlight]));
+        if (due.length) {
+          queue.unshift(...due);
+          this.progress.total += due.length;
+        }
         const source = queue.shift();
         if (!this.db.sources.includes(source) || !source.enabled) {
           this.progress.total--;
@@ -309,7 +316,9 @@ export class NewsDB extends DurableObject {
         }
         this.progress.current = source.name;
         this.progress.index = this.progress.done + 1;
+        inFlight.add(source);
         await this.refreshSource(source);
+        inFlight.delete(source);
         if (source.lastError) this.progress.failed++;
         this.progress.done++;
         this.save();

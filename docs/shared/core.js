@@ -334,6 +334,14 @@ export function isStale(db, s, now = Date.now()) {
   return !s.lastFetched || now - new Date(s.lastFetched).getTime() > sourceMinutes(db, s) * 60e3 - 30e3;
 }
 
+// Prioriterade källor som är på tur men inte står i kön (eller hämtas just nu).
+// Ställs först i en pågående omgång så att de inte väntar på de vanliga.
+export function duePriority(db, busy) {
+  return focusSources(db).filter((s) => s.enabled && s.priority && !busy.has(s) && isStale(db, s));
+}
+// Prioriterade först, sedan den som hämtades för längst sedan.
+export const queueOrder = (a, b) => Boolean(b.priority) - Boolean(a.priority) || new Date(a.lastFetched || 0) - new Date(b.lastFetched || 0);
+
 // Kortaste intervallet bland de källor som hämtas (styr hur ofta molnet vaknar).
 export function tickMinutes(db) {
   const normal = db.settings.refreshMinutes || 15;
