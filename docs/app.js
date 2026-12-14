@@ -33,9 +33,10 @@ async function detectMode() {
   } catch {}
   if (cloud?.url) {
     try {
-      return await api("/api/auth");
+      return await api("/api/auth", { signal: AbortSignal.timeout(12000) });
     } catch (err) {
-      return { mode: "cloud", required: true, authed: false, error: `Kunde inte nå molntjänsten (${err.message}).` };
+      const why = err?.name === "TimeoutError" ? "inget svar" : err.message;
+      return { mode: "cloud", required: true, authed: false, error: `Kunde inte nå molntjänsten (${why}). Försök igen, eller välj fristående läge nedan.` };
     }
   }
   localBackend = await import("./local/backend.js");
@@ -83,6 +84,7 @@ function ago(iso) {
 
 // ---------- Inloggning ----------
 function showLogin(message = "") {
+  window.__nyhetslasareStarted = true;
   $("#app").classList.add("hidden");
   $("#login").classList.remove("hidden");
   $("#login-cloud").classList.toggle("hidden", !cloud);
@@ -1164,6 +1166,7 @@ async function pollStatus() {
 }
 
 async function start() {
+  window.__nyhetslasareStarted = true;
   $("#app").classList.remove("hidden");
   // Tidszonen behövs för dygnsgränser och nattpaus (även hos Cloudflare).
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;

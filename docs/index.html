@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=30">
 </head>
 <body>
   <div id="login" class="screen hidden">
@@ -295,6 +295,48 @@
     </form>
   </dialog>
 
-  <script src="app.js" type="module"></script>
+  <!-- Visas om appen inte kommer igång, i stället för en tom sida. -->
+  <div id="boot-error" class="screen hidden">
+    <div class="card login-card">
+      <h1>Nyhetsläsare</h1>
+      <p>Appen kunde inte starta.</p>
+      <p id="boot-error-text" class="muted small"></p>
+      <button type="button" id="boot-reload" class="primary block">Ladda om</button>
+      <button type="button" id="boot-clear" class="block">Töm appens cache och ladda om</button>
+      <button type="button" id="boot-local" class="block hidden">Koppla från molnet och starta fristående</button>
+      <p class="muted small">Inga sparade artiklar eller inställningar försvinner.</p>
+    </div>
+  </div>
+  <script>
+    // Startvakt: fångar fel innan appen hunnit visas (t.ex. när gamla och nya
+    // filer blandas precis efter en uppdatering) och erbjuder en väg ut.
+    (function () {
+      var shown = false;
+      function fail(msg) {
+        if (window.__nyhetslasareStarted || shown) return;
+        shown = true;
+        document.getElementById("boot-error-text").textContent = msg || "";
+        document.getElementById("boot-local").classList.toggle("hidden", !localStorage.getItem("nyhetslasare-cloud"));
+        document.getElementById("app").classList.add("hidden");
+        document.getElementById("login").classList.add("hidden");
+        document.getElementById("boot-error").classList.remove("hidden");
+      }
+      window.addEventListener("error", function (e) { fail(e.message); });
+      window.addEventListener("unhandledrejection", function (e) { fail(String((e.reason && e.reason.message) || e.reason)); });
+      setTimeout(function () { fail("Appen startade inte inom 20 sekunder."); }, 20000);
+      document.getElementById("boot-reload").onclick = function () { location.reload(); };
+      document.getElementById("boot-clear").onclick = function () {
+        var jobs = [];
+        if (window.caches) jobs.push(caches.keys().then(function (k) { return Promise.all(k.map(function (n) { return caches.delete(n); })); }));
+        if (navigator.serviceWorker) jobs.push(navigator.serviceWorker.getRegistrations().then(function (r) { return Promise.all(r.map(function (x) { return x.unregister(); })); }));
+        Promise.all(jobs).finally(function () { location.reload(); });
+      };
+      document.getElementById("boot-local").onclick = function () {
+        localStorage.removeItem("nyhetslasare-cloud");
+        location.reload();
+      };
+    })();
+  </script>
+  <script src="app.js?v=30" type="module"></script>
 </body>
 </html>
