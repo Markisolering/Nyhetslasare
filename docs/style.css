@@ -476,3 +476,7 @@ body.desktop[data-cols="4"] .layout:not(:has(.side-panel.hidden)) { grid-templat
 @media (max-width: 1399px) {
   body.desktop[data-cols="3"] #tab-feed .filter-bar, body.desktop[data-cols="3"] #tab-feed .filter-bar.f2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* "+ Visa 25 till" längst ned i flödet */
+.more-btn { width: 100%; padding: 12px; font-size: 15px; font-weight: 600; color: var(--accent); border-style: dashed; background: transparent; }
+.more-btn .muted { font-weight: 400; font-size: 13px; }

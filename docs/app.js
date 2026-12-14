@@ -579,6 +579,7 @@ $$(".dd").forEach((el) => {
       } else {
         const col = key.match(/[234]$/);
         if (col) saveCol(col[0]);
+        resetShown(col ? Number(col[0]) : 1);
         loadFeed();
       }
     } else if (e.target.closest(".dd-btn")) {
@@ -608,7 +609,7 @@ $("#search-toggle-top").addEventListener("click", toggleSearch);
 let searchTimer;
 $("#search").addEventListener("input", (e) => {
   clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => { state.q = e.target.value; loadFeed(); }, 250);
+  searchTimer = setTimeout(() => { state.q = e.target.value; resetShown(1); loadFeed(); }, 250);
 });
 
 // "5 medier" eller "5 medier · 3 samma text" när flera har publicerat samma byråtext.
@@ -723,6 +724,13 @@ function applyLayout() {
 }
 wideQuery.addEventListener("change", applyLayout);
 $("#show-thumbs").checked = showThumbs();
+$("#page-size").value = localStorage.getItem("nyhetslasare-pagesize") || "25";
+$("#page-size").addEventListener("change", (e) => {
+  localStorage.setItem("nyhetslasare-pagesize", e.target.value);
+  resetShown();
+  toast("Sparat ✓");
+  if (lastFeedData) loadFeed();
+});
 $("#show-thumbs").addEventListener("change", (e) => {
   localStorage.setItem("nyhetslasare-thumbs", e.target.checked ? "on" : "off");
   rerenderCurrent();
@@ -887,12 +895,30 @@ document.addEventListener("click", (e) => {
 renderCompactToggle();
 
 function rerenderFeed() {
-  if (lastFeedData) $("#feed-list").innerHTML = lastFeedData.items.map((i) => itemHtml(i, "feed")).join("");
+  if (lastFeedData) $("#feed-list").innerHTML = lastFeedData.items.map((i) => itemHtml(i, "feed")).join("") + moreButton(lastFeedData, 1);
   for (const k of activeCols()) {
-    if (lastColData[k]) $(`#feed${k}-list`).innerHTML = lastColData[k].items.map((i) => itemHtml(i, "feed", state["view" + k])).join("");
+    if (lastColData[k]) $(`#feed${k}-list`).innerHTML = lastColData[k].items.map((i) => itemHtml(i, "feed", state["view" + k])).join("") + moreButton(lastColData[k], k);
   }
 }
 
+// Antal artiklar som visas åt gången per flöde (inställning per enhet) och hur
+// många varje flöde visar just nu (växer med "Visa fler").
+const pageSize = () => Number(localStorage.getItem("nyhetslasare-pagesize")) || 25;
+const shown = {}; // kolumn (1–4) -> antal
+const shownFor = (k) => shown[k] || pageSize();
+function resetShown(k) {
+  if (k === undefined) for (const key of Object.keys(shown)) delete shown[key];
+  else delete shown[k];
+}
+function moreButton(d, k) {
+  if (!d || d.total <= d.items.length) return "";
+  const n = Math.min(pageSize(), d.total - d.items.length);
+  return `<button type="button" class="more-btn" data-more="${k}">+ Visa ${n} till <span class="muted">(${d.items.length} av ${d.total})</span></button>`;
+}
+function listHtml(d, k, view, empty) {
+  if (!d.items.length) return `<div class="empty">${empty}</div>`;
+  return d.items.map((i) => itemHtml(i, "feed", view)).join("") + moreButton(d, k);
+}
 const countText = (d) => `${d.total} artiklar` + (d.total > d.items.length ? ` (visar ${d.items.length})` : "");
 // Ordning: publiceringstid eller när appen hämtade artikeln.
 // Ordningsvalet: texterna sitter på var sin sida av en "skylt" som vänds ett halvt varv.
@@ -910,9 +936,9 @@ function renderSort() {
 }
 
 async function loadFeed() {
-  const params = new URLSearchParams({ view: state.view, region: state.region, category: state.category, q: state.q, sort: state.sort });
+  const params = new URLSearchParams({ view: state.view, region: state.region, category: state.category, q: state.q, sort: state.sort, limit: shownFor(1) });
   const cols = activeCols();
-  const colParams = (k) => new URLSearchParams({ view: state["view" + k], region: state["region" + k], category: state["category" + k], sort: state.sort });
+  const colParams = (k) => new URLSearchParams({ view: state["view" + k], region: state["region" + k], category: state["category" + k], sort: state.sort, limit: shownFor(k) });
   const [data, ...extra] = await Promise.all([api("/api/items?" + params), ...cols.map((k) => api("/api/items?" + colParams(k)))]);
   lastFeedData = data;
   for (const k of EXTRA_COLS) delete lastColData[k];
@@ -922,15 +948,11 @@ async function loadFeed() {
   for (const k of EXTRA_COLS) FILTERS["category" + k].options = cats;
   for (const key of ["category", ...EXTRA_COLS.map((k) => "category" + k)]) if (!$(`.dd[data-key="${key}"]`).classList.contains("open")) renderDropdown(key);
   $("#feed-count").textContent = countText(data);
-  $("#feed-list").innerHTML = data.items.length
-    ? data.items.map((i) => itemHtml(i, "feed")).join("")
-    : `<div class="empty">Inga artiklar här än.<br>Tryck på uppdateringsknappen eller lägg till källor under Källor.</div>`;
+  $("#feed-list").innerHTML = listHtml(data, 1, state.view, "Inga artiklar här än.<br>Tryck på uppdateringsknappen eller lägg till källor under Källor.");
   cols.forEach((k, n) => {
     const d = extra[n];
     $(`#feed${k}-count`).textContent = countText(d);
-    $(`#feed${k}-list`).innerHTML = d.items.length
-      ? d.items.map((i) => itemHtml(i, "feed", state["view" + k])).join("")
-      : `<div class="empty">Inga artiklar med de här valen.</div>`;
+    $(`#feed${k}-list`).innerHTML = listHtml(d, k, state["view" + k], "Inga artiklar med de här valen.");
   });
   scheduleLeave([...data.items, ...extra.flatMap((d) => d.items)]);
 }
@@ -1052,6 +1074,18 @@ function itemClicks(listEl, ctx, rerender, reload) {
   });
 }
 itemClicks($("#feed-list"), "feed", () => rerenderFeed(), () => loadFeed());
+// "+ Visa 25 till" längst ned i ett flöde.
+for (const el of [$("#feed-list"), ...EXTRA_COLS.map((k) => $(`#feed${k}-list`))]) {
+  el.addEventListener("click", (e) => {
+    const b = e.target.closest(".more-btn");
+    if (!b) return;
+    const k = Number(b.dataset.more);
+    shown[k] = shownFor(k) + pageSize();
+    b.disabled = true;
+    b.textContent = "Hämtar…";
+    loadFeed();
+  });
+}
 for (const k of EXTRA_COLS) itemClicks($(`#feed${k}-list`), "feed", () => rerenderFeed(), () => loadFeed());
 itemClicks($("#saved-list"), "saved", () => rerenderSaved(), () => loadSaved());
 
@@ -1455,6 +1489,7 @@ async function setFocus(id) {
   }
   panel = null;
   lastFeedData = lastStoriesData = lastSavedData = null;
+  resetShown();
   showFocus(await api("/api/settings"));
   render();
   pollStatus();
