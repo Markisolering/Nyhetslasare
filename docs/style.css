@@ -313,11 +313,12 @@ html, body { overflow-x: clip; }
 .feed-meta p { margin: 0; }
 .sort-toggle { background: none; border: 0; padding: 4px 0 4px 8px; font-size: 13px; color: var(--muted); cursor: pointer; white-space: nowrap;
   display: inline-flex; align-items: center; gap: 5px; }
-.sort-toggle .sort-val { color: var(--text, inherit); font-weight: 600; }
-.sort-toggle .sort-icon { color: var(--accent2); }
-.sort-icon.spin { animation: sort-spin .5s ease-in-out; }
-@keyframes sort-spin { from { transform: rotate(0); } to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .sort-icon.spin { animation: none; } }
+.sort-toggle { perspective: 300px; }
+.sort-flip { display: inline-grid; transform-style: preserve-3d; transition: transform .5s ease-in-out; }
+.sort-flip.flipped { transform: rotateX(180deg); }
+.sort-face { grid-area: 1 / 1; backface-visibility: hidden; -webkit-backface-visibility: hidden; color: var(--text); font-weight: 600; text-align: left; }
+.sort-face.back { transform: rotateX(180deg); }
+@media (prefers-reduced-motion: reduce) { .sort-flip { transition: none; } }
 .arrived { color: var(--accent2); }
 .prio-btn.on { background: var(--accent2); border-color: var(--accent2); color: #fff; }
 .prio-badge { background: var(--accent2); color: #fff; }
