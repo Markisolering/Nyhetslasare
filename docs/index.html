@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
-  <link rel="stylesheet" href="style.css?v=53">
+  <link rel="stylesheet" href="style.css?v=54">
 </head>
 <body>
   <div id="login" class="screen hidden">
@@ -131,7 +131,6 @@
 
       <!-- INSTÄLLNINGAR -->
       <section id="tab-settings" class="tab hidden">
-        <p id="settings-msg" class="settings-msg muted small" aria-live="polite"></p>
         <details class="card set-group" data-group="control" id="control-card">
           <summary><h2>Kontrollpanel</h2></summary>
           <div class="form set-body">
@@ -338,6 +337,7 @@
       </div>
     </main>
 
+    <p id="toast" class="settings-msg muted small" aria-live="polite"></p>
     <nav class="tabbar">
       <button data-tab="feed" class="active">Flöde</button>
       <button data-tab="stories">Stort nu</button>
@@ -427,6 +427,6 @@
       };
     })();
   </script>
-  <script src="app.js?v=53" type="module"></script>
+  <script src="app.js?v=54" type="module"></script>
 </body>
 </html>

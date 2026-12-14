@@ -69,6 +69,42 @@ async function api(path, opts = {}) {
   return data;
 }
 
+// ---------- Direkt respons ----------
+// Knapptryck ändras i appen direkt, och ändringen skickas i bakgrunden (en i
+// taget, i ordning). Säger molnet/servern ifrån återställs det som ändrats och
+// ett meddelande visas.
+let syncChain = Promise.resolve();
+let syncPending = 0;
+const syncIdle = () => syncPending === 0;
+function sync(request, { revert, done } = {}) {
+  syncPending++;
+  const p = syncChain.then(request);
+  syncChain = p.catch(() => {});
+  p.then(
+    () => {
+      syncPending--;
+      done?.();
+    },
+    (err) => {
+      syncPending--;
+      revert?.();
+      toast(`Kunde inte spara: ${err.message}. Ändringen ångrades.`, 4500);
+    },
+  );
+  return p;
+}
+let toastTimer = null;
+function toast(text, ms = 1800) {
+  const el = $("#toast");
+  el.textContent = text;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (el.textContent = ""), ms);
+}
+function setSwitch(btn, on) {
+  btn.setAttribute("aria-checked", String(on));
+  btn.closest(".ctrl-row")?.classList.toggle("off", !on);
+}
+
 function esc(s = "") {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
@@ -277,29 +313,34 @@ function updateAlertToggle() {
   b.setAttribute("aria-pressed", String(on));
   b.title = on ? "Larm på (alla enheter). Tryck för att stänga av." : "Larm av. Tryck för att slå på (alla enheter).";
 }
-async function setAlertsEnabled(on) {
-  await api("/api/settings", { method: "PUT", body: { alerts: { enabled: on } } });
-  alertCfg = (await api("/api/settings")).alerts;
-  updateAlertToggle();
+function setAlertsEnabled(on) {
+  const prev = Boolean(alertCfg?.enabled);
+  const show = (v) => {
+    alertCfg = { ...(alertCfg || {}), enabled: v };
+    updateAlertToggle();
+    setSwitch($("#alerts-switch"), v);
+  };
+  show(on);
+  sync(() => api("/api/settings", { method: "PUT", body: { alerts: { enabled: on } } }), {
+    revert: () => show(prev),
+    done: () => syncIdle() && state.tab === "settings" && loadAlerts(),
+  });
   // Slås larmen på från en enhet som inte tar emot dem än: fråga direkt
   // (kräver ett tryck, därför här och inte senare).
-  if (on && (await deviceState()) === "off") {
-    try {
-      await enableDevice();
-    } catch (err) {
-      alert(err.message);
-    }
+  if (on) {
+    deviceState().then(async (ds) => {
+      if (ds !== "off") return;
+      try {
+        await enableDevice();
+      } catch (err) {
+        alert(err.message);
+      }
+      if (state.tab === "settings") loadAlerts();
+    });
   }
-  if (state.tab === "settings") loadAlerts();
 }
-$("#alert-toggle").addEventListener("click", (e) => {
-  e.currentTarget.disabled = true;
-  setAlertsEnabled(!alertCfg?.enabled).finally(() => ($("#alert-toggle").disabled = false));
-});
-$("#alerts-switch").addEventListener("click", (e) => {
-  e.currentTarget.disabled = true;
-  setAlertsEnabled(!alertCfg?.enabled).finally(() => ($("#alerts-switch").disabled = false));
-});
+$("#alert-toggle").addEventListener("click", () => setAlertsEnabled(!alertCfg?.enabled));
+$("#alerts-switch").addEventListener("click", () => setAlertsEnabled(!alertCfg?.enabled));
 
 async function loadAlerts() {
   const [s, info] = await Promise.all([api("/api/settings"), api("/api/alerts")]);
@@ -349,6 +390,7 @@ async function loadAlerts() {
     : `<p class="muted small">Inga larm än.</p>`;
 }
 async function saveAlertRules() {
+  $("#alert-hours-row").classList.toggle("hidden", $("[name=alert-hours]:checked")?.value !== "window");
   const body = { keywords: { on: $('[data-rule="keywords"]').checked, words: $("#alert-words").value.split(",") } };
   for (const k of ["score", "hot", "swedish", "priority"]) body[k] = { on: $(`[data-rule="${k}"]`).checked, min: $(`[data-min="${k}"]`).value };
   body.focuses = $$("#alert-focuses input:checked").map((c) => c.value);
@@ -358,7 +400,12 @@ async function saveAlertRules() {
   loadAlerts();
 }
 $("#alerts-card").addEventListener("change", (e) => {
-  if (e.target.matches(".alert-rules input, .alert-rules textarea, #alert-focuses input, #alert-max, [name=alert-hours], #alert-from, #alert-to")) saveAlertRules();
+  if (e.target.matches(".alert-rules input, .alert-rules textarea, #alert-focuses input, #alert-max, [name=alert-hours], #alert-from, #alert-to")) {
+    saveAlertRules().catch((err) => {
+      toast(`Kunde inte spara: ${err.message}. Ändringen ångrades.`, 4500);
+      loadAlerts();
+    });
+  }
 });
 $("#alert-device-btn").addEventListener("click", async (e) => {
   const b = e.currentTarget;
@@ -889,19 +936,55 @@ function itemClicks(listEl, ctx, rerender, reload) {
       };
       return onBriefClick(id, act === "rebrief", rerender, ctx, meta);
     }
+    // Ändra direkt i appen, skicka i bakgrunden.
+    const lists = [lastFeedData, lastFeed2Data, lastSavedData].filter(Boolean);
+    const targets = lists.flatMap((d) => d.items.filter((i) => i.id === id));
+    const before = targets.map((i) => ({ ...i }));
+    const savedBefore = lastSavedData ? [...lastSavedData.items] : null;
+    const until = Date.now() + 60e3;
+    let request;
     if (act === "star") {
-      await api(`/api/items/${id}/star`, { method: "POST" });
-      pollStatus(); // följ sammanfattningen som startar i bakgrunden
+      const on = !targets[0]?.starred;
+      for (const i of targets) i.starred = on;
+      request = () => api(`/api/items/${id}/star`, { method: "POST" });
     } else if (["read", "dismiss", "undismiss", "unread"].includes(act)) {
+      for (const i of targets) {
+        if (act === "read" || act === "undismiss") Object.assign(i, { read: true, dismissed: false, leaving: null });
+        if (act === "dismiss") Object.assign(i, { read: true, dismissed: true, leaving: { kind: "dismiss", until } });
+        if (act === "unread") Object.assign(i, { read: false, dismissed: false, leaving: null });
+      }
       const readState = { read: "read", dismiss: "dismiss", undismiss: "read", unread: "unread" }[act];
-      await api(`/api/items/${id}/read`, { method: "POST", body: { state: readState } });
-    } else if (act === "undo-down") {
-      await api(`/api/items/${id}/feedback`, { method: "POST", body: { vote: null } });
+      request = () => api(`/api/items/${id}/read`, { method: "POST", body: { state: readState } });
     } else {
-      const vote = btn.classList.contains("on") ? null : act;
-      await api(`/api/items/${id}/feedback`, { method: "POST", body: { vote } });
+      const vote = act === "undo-down" || btn.classList.contains("on") ? null : act;
+      for (const i of targets) {
+        i.feedback = vote;
+        if (vote === "down") i.leaving = { kind: "down", until };
+        else if (i.leaving?.kind === "down") i.leaving = null;
+      }
+      request = () => api(`/api/items/${id}/feedback`, { method: "POST", body: { vote } });
     }
-    reload();
+    // Under Sparat försvinner det som inte längre hör hemma i vyn.
+    if (lastSavedData && ctx === "saved") {
+      lastSavedData.items = lastSavedData.items.filter((i) => (state.savedView === "read" ? i.read : i.starred));
+    }
+    rerenderFeed();
+    rerenderSaved();
+    sync(request, {
+      revert: () => {
+        targets.forEach((i, k) => {
+          for (const key of Object.keys(i)) delete i[key];
+          Object.assign(i, before[k]);
+        });
+        if (savedBefore) lastSavedData.items = savedBefore;
+        rerenderFeed();
+        rerenderSaved();
+      },
+      done: () => {
+        if (act === "star") pollStatus(); // följ sammanfattningen som startar i bakgrunden
+        if (syncIdle()) reload();
+      },
+    });
   });
 }
 itemClicks($("#feed-list"), "feed", () => rerenderFeed(), () => loadFeed());
@@ -1102,8 +1185,7 @@ function sourceErrorHtml(s) {
     ? `<div class="warn small">Tillfälligt fel vid senaste hämtningen${s.lastOk ? ` (fungerade ${ago(s.lastOk) === "nyss" ? "nyss" : "för " + ago(s.lastOk) + " sedan"})` : ""}. Provas igen automatiskt.${details}</div>`
     : `<div class="error small">Kunde inte hämtas. ${details}</div>`;
 }
-async function loadSources() {
-  const [sources, GROUPS] = await Promise.all([api("/api/sources"), api("/api/suggestions")]);
+function renderSourceList(sources) {
   $("#sources-list").innerHTML = sources.length
     ? [...sources].sort((a, b) => Boolean(b.priority) - Boolean(a.priority)).map((s) => `<div class="card source ${s.enabled ? "" : "disabled"} ${s.priority ? "prio" : ""}" data-id="${s.id}">
         <div>
@@ -1119,18 +1201,26 @@ async function loadSources() {
       </div>`).join("")
     : `<div class="empty">Inga källor än. Lägg till ett RSS-flöde eller välj bland förslagen nedan.</div>`;
   $$("[data-edit]").forEach((b) => b.addEventListener("click", () => openSource(sources.find((s) => s.id === b.dataset.edit))));
-  $$("[data-prio]").forEach((b) => b.addEventListener("click", async () => {
-    const s = sources.find((x) => x.id === b.dataset.prio);
-    b.disabled = true;
-    await api(`/api/sources/${s.id}`, { method: "PUT", body: { priority: !s.priority } });
-    loadSources();
-  }));
-  $$("[data-toggle]").forEach((b) => b.addEventListener("click", async () => {
-    const s = sources.find((x) => x.id === b.dataset.toggle);
-    b.disabled = true;
-    await api(`/api/sources/${s.id}`, { method: "PUT", body: { enabled: !s.enabled } });
-    loadSources();
-  }));
+  // Prio och Pausa/Starta ändras direkt och sparas i bakgrunden.
+  const flip = (id, key) => {
+    const s = sources.find((x) => x.id === id);
+    const value = !s[key];
+    s[key] = value;
+    renderSourceList(sources);
+    sync(() => api(`/api/sources/${s.id}`, { method: "PUT", body: { [key]: value } }), {
+      revert: () => {
+        s[key] = !value;
+        renderSourceList(sources);
+      },
+      done: () => syncIdle() && state.tab === "sources" && loadSources(),
+    });
+  };
+  $$("[data-prio]").forEach((b) => b.addEventListener("click", () => flip(b.dataset.prio, "priority")));
+  $$("[data-toggle]").forEach((b) => b.addEventListener("click", () => flip(b.dataset.toggle, "enabled")));
+}
+async function loadSources() {
+  const [sources, GROUPS] = await Promise.all([api("/api/sources"), api("/api/suggestions")]);
+  renderSourceList(sources);
 
   const have = new Set(sources.map((s) => s.url));
   const regionOf = (g) => (g.name.startsWith("Sverige") ? "se" : "int");
@@ -1336,15 +1426,15 @@ const AUTO_SAVE_IDS = ["s-aiEnabled", "s-briefWebSearch", "s-apiKey", "s-model",
   "s-priorityMinutes", "s-quietEnabled", "s-quietFrom", "s-quietTo", "s-dailyBudgetSek", "s-dailyMaxItems", "s-aiMaxAgeHours",
   "s-hotThreshold", "s-keepDays", "s-corsProxy"];
 let saveTimer = null;
-let msgTimer = null;
 function flashSaved(text = "Sparat ✓") {
-  $("#settings-msg").textContent = text;
-  clearTimeout(msgTimer);
-  msgTimer = setTimeout(() => ($("#settings-msg").textContent = ""), 1800);
+  toast(text);
 }
 function queueSave() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => saveSettings().catch((err) => flashSaved("Kunde inte spara: " + err.message)), 300);
+  saveTimer = setTimeout(() => saveSettings().catch((err) => {
+    toast(`Kunde inte spara: ${err.message}. Ändringen ångrades.`, 4500);
+    loadSettings();
+  }), 300);
 }
 for (const id of AUTO_SAVE_IDS) $("#" + id).addEventListener("change", queueSave);
 $$("[name=hideTypes]").forEach((c) => c.addEventListener("change", queueSave));
@@ -1430,17 +1520,28 @@ function showControl(s, limit, st = {}) {
   $("#s-resumeFeedHours").value = s.resumeFeedHours ?? 6;
   $("#s-resumeAiHours").value = s.resumeAiHours ?? 6;
 }
-async function toggleControl(key, btn) {
+async function reloadControl() {
+  if (!syncIdle()) return;
+  const [s, st] = await Promise.all([api("/api/settings"), api("/api/status")]);
+  if (syncIdle()) showControl(s, st.ai.limit, st);
+  pollStatus();
+}
+function toggleControl(key, btn) {
   const on = btn.getAttribute("aria-checked") === "true";
-  btn.disabled = true;
-  try {
-    await api("/api/settings", { method: "PUT", body: { [key]: on } });
-    const [s, st] = await Promise.all([api("/api/settings"), api("/api/status")]);
-    showControl(s, st.ai.limit, st);
-    pollStatus();
-  } finally {
-    btn.disabled = false;
+  const prev = powerState ? { ...powerState } : null;
+  setSwitch(btn, !on);
+  if (powerState) {
+    powerState[key] = on;
+    updatePowerToggle();
   }
+  sync(() => api("/api/settings", { method: "PUT", body: { [key]: on } }), {
+    revert: () => {
+      setSwitch(btn, on);
+      powerState = prev;
+      updatePowerToggle();
+    },
+    done: reloadControl,
+  });
 }
 $("#ctrl-feed").addEventListener("click", (e) => toggleControl("feedPaused", e.currentTarget));
 $("#ctrl-ai").addEventListener("click", (e) => toggleControl("aiPaused", e.currentTarget));
@@ -1466,25 +1567,21 @@ function updatePowerToggle() {
     : all ? "Flödet och AI:n är på. Tryck för att stänga av båda (även i molnet)."
     : "Delvis avstängt. Tryck för att stänga av båda.";
 }
-$("#power-toggle").addEventListener("click", async (e) => {
-  const b = e.currentTarget;
+$("#power-toggle").addEventListener("click", () => {
   if (!powerState) return;
-  const turnOn = powerState.feedPaused && powerState.aiPaused;
-  b.disabled = true;
-  try {
-    await api("/api/settings", { method: "PUT", body: { feedPaused: !turnOn, aiPaused: !turnOn } });
-    powerState = { feedPaused: !turnOn, aiPaused: !turnOn };
+  const prev = { ...powerState };
+  const turnOn = prev.feedPaused && prev.aiPaused;
+  const show = (p) => {
+    powerState = p;
     updatePowerToggle();
-    if (state.tab === "settings") {
-      const [s, st] = await Promise.all([api("/api/settings"), api("/api/status")]);
-      showControl(s, st.ai.limit, st);
-    }
-    pollStatus();
-  } catch (err) {
-    alert(err.message);
-  } finally {
-    b.disabled = false;
-  }
+    setSwitch($("#ctrl-feed"), !p.feedPaused);
+    setSwitch($("#ctrl-ai"), !p.aiPaused);
+  };
+  show({ feedPaused: !turnOn, aiPaused: !turnOn });
+  sync(() => api("/api/settings", { method: "PUT", body: { feedPaused: !turnOn, aiPaused: !turnOn } }), {
+    revert: () => show(prev),
+    done: reloadControl,
+  });
 });
 
 // Statusen uppe till höger leder till kontrollpanelen när något är avstängt.
@@ -1601,7 +1698,7 @@ async function pollStatus() {
     $("#refresh-stop").classList.toggle("hidden", !st.paused);
   }
 
-  if (st.control) {
+  if (st.control && syncIdle()) {
     powerState = { feedPaused: Boolean(st.control.feedPaused), aiPaused: Boolean(st.control.aiPaused) };
     updatePowerToggle();
   }
