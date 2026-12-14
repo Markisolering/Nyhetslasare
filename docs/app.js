@@ -8,6 +8,7 @@ const TAB_TITLE = { feed: "Flöde", stories: "Stort nu", saved: "Sparat", source
 // Sammanfattningar hålls isär per flik, så att samma nyhet kan vara öppen på ett ställe men inte ett annat.
 const TAB_CTX = { feed: "feed", stories: "story", saved: "saved" };
 
+const SORT_ICON = `<svg class="sort-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8"/><path d="M4 3v5h5"/><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16"/><path d="M20 21v-5h-5"/></svg>`;
 const state = {
   tab: "feed", view: "sorted", region: "", category: "", q: "", editing: null, savedView: "starred",
   time: localStorage.getItem("nyhetslasare-time") || "1",
@@ -544,7 +545,7 @@ document.addEventListener("click", (e) => {
   if (!e.target.closest(".sort-toggle")) return;
   state.sort = state.sort === "arrival" ? "published" : "arrival";
   localStorage.setItem("nyhetslasare-sort", state.sort);
-  renderSort();
+  renderSort(true);
   loadFeed();
 });
 renderSort();
@@ -556,9 +557,10 @@ function rerenderFeed() {
 
 const countText = (d) => `${d.total} artiklar` + (d.total > d.items.length ? ` (visar ${d.items.length})` : "");
 // Ordning: publiceringstid eller när appen hämtade artikeln.
-function renderSort() {
+function renderSort(spin = false) {
   for (const b of $$(".sort-toggle")) {
-    b.textContent = state.sort === "arrival" ? "Senast inkommet" : "Senast publicerat";
+    b.innerHTML = `<span class="sort-pre">Visar:</span> <span class="sort-val">${state.sort === "arrival" ? "Senast inkommet" : "Senast publicerat"}</span>${SORT_ICON}`;
+    if (spin) b.querySelector(".sort-icon").classList.add("spin");
     b.classList.toggle("on", state.sort === "arrival");
     b.setAttribute("aria-pressed", String(state.sort === "arrival"));
   }

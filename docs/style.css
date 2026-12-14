@@ -311,8 +311,13 @@ html, body { overflow-x: clip; }
 /* Ordning i flödet och prioriterade källor */
 .feed-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .feed-meta p { margin: 0; }
-.sort-toggle { background: none; border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; font-size: 13px; color: var(--muted); cursor: pointer; white-space: nowrap; }
-.sort-toggle.on { color: var(--accent2); border-color: var(--accent2); font-weight: 600; }
+.sort-toggle { background: none; border: 0; padding: 4px 0 4px 8px; font-size: 13px; color: var(--muted); cursor: pointer; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 5px; }
+.sort-toggle .sort-val { color: var(--text, inherit); font-weight: 600; }
+.sort-toggle .sort-icon { color: var(--accent2); }
+.sort-icon.spin { animation: sort-spin .5s ease-in-out; }
+@keyframes sort-spin { from { transform: rotate(0); } to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .sort-icon.spin { animation: none; } }
 .arrived { color: var(--accent2); }
 .prio-btn.on { background: var(--accent2); border-color: var(--accent2); color: #fff; }
 .prio-badge { background: var(--accent2); color: #fff; }
