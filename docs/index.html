@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
-  <link rel="stylesheet" href="style.css?v=52">
+  <link rel="stylesheet" href="style.css?v=53">
 </head>
 <body>
   <div id="login" class="screen hidden">
@@ -149,8 +149,10 @@
             </div>
             <button type="button" id="ctrl-ai" class="switch" role="switch" aria-checked="true" aria-label="AI:n på eller av"><span></span></button>
           </div>
-          <label>När flödet slås på: hämta artiklar från de senaste <input type="number" id="s-resumeFeedHours" min="0" max="720"> timmarna</label>
-          <label>När AI:n slås på: sortera artiklar från de senaste <input type="number" id="s-resumeAiHours" min="0" max="720"> timmarna</label>
+          <div class="num-rows">
+            <label class="num-row"><span class="rule-text">Hämta bakåt<small>när flödet slås på</small></span><span class="rule-val"><input type="number" id="s-resumeFeedHours" min="0" max="720"><span>timmar</span></span></label>
+            <label class="num-row"><span class="rule-text">Sortera bakåt<small>när AI:n slås på</small></span><span class="rule-val"><input type="number" id="s-resumeAiHours" min="0" max="720"><span>timmar</span></span></label>
+          </div>
           <p class="muted small">Stäng av när du är ledig. Avstängt flöde: ingenting hämtas, varken i appen eller hos Cloudflare, och molntjänsten sover. Avstängd AI: ingen sortering och inga sammanfattningar, alltså inga AI-kostnader. Uppdatera alla fungerar ändå om du vill hämta en gång för hand. 0 timmar betyder ingen gräns.</p>
           </div>
         </details>
@@ -425,6 +427,6 @@
       };
     })();
   </script>
-  <script src="app.js?v=52" type="module"></script>
+  <script src="app.js?v=53" type="module"></script>
 </body>
 </html>

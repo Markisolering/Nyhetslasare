@@ -89,17 +89,17 @@ main { padding: 12px 12px calc(72px + env(safe-area-inset-bottom)); max-width: 7
 .leave-count { font-variant-numeric: tabular-nums; }
 .quiet-row { display: flex; gap: 12px; }
 .quiet-row label { flex: 1; }
-.ctrl-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 4px 0; }
+.ctrl-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 8px 0; border-bottom: 1px solid var(--border); }
 .ctrl-info { display: grid; gap: 2px; min-width: 0; }
-.ctrl-info strong { font-size: 17px; }
+.ctrl-info strong { font-size: 15px; }
 .ctrl-info p { margin: 0; }
 .ctrl-row.off .ctrl-info p { color: var(--bad); }
-.switch { position: relative; flex-shrink: 0; width: 64px; height: 36px; padding: 0; border-radius: 18px; border: none;
+.switch { position: relative; flex-shrink: 0; width: 44px; height: 26px; padding: 0; border-radius: 13px; border: none;
   background: var(--card2); transition: background .2s; }
-.switch span { position: absolute; top: 4px; left: 4px; width: 28px; height: 28px; border-radius: 50%; background: #fff;
+.switch span { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff;
   box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .2s; }
 .switch[aria-checked="true"] { background: var(--good); }
-.switch[aria-checked="true"] span { transform: translateX(28px); }
+.switch[aria-checked="true"] span { transform: translateX(18px); }
 .switch:disabled { opacity: .6; }
 .ai-status.blocked { color: var(--bad); font-weight: 600; cursor: pointer; }
 .item-actions .icon-act.read-on.gone { opacity: .55; }
@@ -384,7 +384,7 @@ html, body { overflow-x: clip; }
 .rule-text small { font-size: 12px; color: var(--muted); }
 .rule-val { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
 .rule-val span { min-width: 44px; }
-.alert-rule .rule-val input[type=number] { width: 58px !important; flex: none; padding: 6px 4px; text-align: center; }
+.alert-rule .rule-val input[type=number], .num-row .rule-val input[type=number] { width: 58px !important; flex: none; padding: 6px 4px; text-align: center; }
 #alert-words { margin-top: 8px; }
 .alert-focuses { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .alert-log { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 6px; font-size: 14px; }
@@ -427,3 +427,7 @@ html, body { overflow-x: clip; }
 .sub-group > summary::before { border-left-width: 7px; border-top-width: 5px; border-bottom-width: 5px; }
 .sub-group > summary h3 { margin: 0; font-size: 15px; font-weight: 650; }
 .sub-group > .set-body { padding: 0 0 14px 16px; }
+
+/* Talrader (siffra och enhet i egen kolumn), t.ex. i kontrollpanelen */
+.num-rows { display: grid; }
+.num-row { display: grid !important; grid-template-columns: 1fr auto; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
