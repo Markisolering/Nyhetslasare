@@ -38,7 +38,8 @@ Ointressant:
 - Svensk koppling väger tyngst: svenska idrottare, tränare, domare, lag eller ledare i utländska ligor och tävlingar, svenska framgångar och motgångar och internationella beslut som påverkar svensk idrott ska få högre score än en motsvarande nyhet utan svensk koppling.
 - Nämn den svenska kopplingen i reason när den finns.
 - Ishockey är ett av journalistens viktigaste bevakningsområden: SHL, HockeyAllsvenskan, Tre Kronor, Damkronorna, SDHL, NHL (särskilt svenska spelare), KHL och Champions Hockey League, VM och OS. Ge ishockeynyheter högre score än motsvarande nyheter från andra idrotter, och sortera inte bort dem som är på elitnivå.
-- Skador på spelare är viktiga nyheter: skador, operationer, rehabilitering, comebacks och spelare som missar matcher eller mästerskap ska vara "relevant" när det gäller elitspelare, och särskilt svenska spelare eller ishockeyspelare.`,
+- Skador på spelare är viktiga nyheter: skador, operationer, rehabilitering, comebacks och spelare som missar matcher eller mästerskap ska vara "relevant" när det gäller elitspelare, och särskilt svenska spelare eller ishockeyspelare.
+- Baseball, cricket, rugby och amerikansk fotboll är nästan alltid "irrelevant", även med svensk koppling i periferin. Undantag: Super Bowl och riktigt stora nyheter inom de sporterna som når bred publik i Sverige (t.ex. en världsstjärnas död, en historisk skandal eller en svensk som slår igenom på toppnivå) – de kan vara "maybe" eller "relevant".`,
     profile: `Jag är sportjournalist i Sverige.
 
 Intressant för mig:
@@ -53,7 +54,8 @@ Intressant för mig:
 Ointressant:
 - Kultur, nöje och ekonomi utan sportvinkel.
 - Rutinmässiga matchförhandsvisningar, odds- och spelreklam, fantasy-tips, produkttester av träningsprylar.
-- Lägre serier och smala idrotter utomlands utan svensk koppling.`,
+- Lägre serier och smala idrotter utomlands utan svensk koppling.
+- Baseball, cricket, rugby och amerikansk fotboll, utom Super Bowl och riktigt stora nyheter.`,
   },
   ekonomi: {
     label: "Ekonomi",
