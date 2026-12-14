@@ -460,3 +460,19 @@ body.desktop #search-toggle, body.desktop .feed-col .compact-toggle { display: n
 body.desktop.split-feed .feed-col { padding: 10px; border-radius: calc(var(--radius) + 4px); }
 body.desktop.split-feed .feed-col:nth-child(even) { background: color-mix(in srgb, var(--text) 5%, transparent); }
 body.desktop.split-feed .feed-cols { gap: 8px !important; }
+/* Smala kolumner: inget innehåll får bli bredare än kolumnen (annars hamnar
+   den grå bakgrunden snett i förhållande till inläggen). */
+body.desktop.split-feed .feed-col > *, body.desktop.split-feed .feed-col .item { min-width: 0; max-width: 100%; }
+body.desktop.split-feed #tab-feed .item-actions { flex-wrap: wrap; row-gap: 6px; }
+body.desktop.split-feed .feed-meta { flex-wrap: wrap; row-gap: 2px; }
+body.desktop[data-cols="4"] #tab-feed .item-actions button { padding: 4px 8px; }
+body.desktop[data-cols="4"] .sort-pre { display: none; }
+/* Smala kolumner (fyra flöden på en vanlig skärm, tre på en liten): menyerna
+   läggs i två rader, likadant i alla kolumner så att de fortsätter linjera. */
+body.desktop[data-cols="4"] .layout:not(:has(.side-panel.hidden)) { grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); }
+@media (max-width: 1799px) {
+  body.desktop[data-cols="4"] #tab-feed .filter-bar, body.desktop[data-cols="4"] #tab-feed .filter-bar.f2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 1399px) {
+  body.desktop[data-cols="3"] #tab-feed .filter-bar, body.desktop[data-cols="3"] #tab-feed .filter-bar.f2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
