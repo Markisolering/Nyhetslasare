@@ -196,7 +196,27 @@ $$(".tabbar button").forEach((b) =>
   }),
 );
 
+// Snabbknappen Svenskkoppling bredvid rubriken: på = Visa: Svenskkoppling,
+// av = tillbaka till det som var valt innan.
+let viewBeforeSe = "sorted";
+function updateSeToggle() {
+  const b = $("#se-toggle");
+  b.classList.toggle("hidden", state.tab !== "feed" || state.focus === "inrikes" || !state.focus);
+  b.classList.toggle("on", state.view === "swedish");
+  b.setAttribute("aria-pressed", String(state.view === "swedish"));
+}
+$("#se-toggle").addEventListener("click", () => {
+  if (state.view === "swedish") state.view = viewBeforeSe === "swedish" ? "sorted" : viewBeforeSe;
+  else {
+    viewBeforeSe = state.view;
+    state.view = "swedish";
+  }
+  renderDropdown("view");
+  loadFeed();
+});
+
 function render() {
+  updateSeToggle();
   if (state.tab === "feed") loadFeed();
   if (state.tab === "stories") loadStories();
   if (state.tab === "saved") loadSaved();
@@ -255,6 +275,7 @@ function renderDropdown(key) {
   const current = options.find((o) => o.value === state[key]) || options[0] || { label: "…" };
   const open = el.classList.contains("open");
   el.classList.toggle("changed", key !== "focus" && state[key] !== DEFAULTS[key]);
+  if (key === "view") updateSeToggle();
   el.innerHTML = `<button class="dd-btn" aria-haspopup="listbox" aria-expanded="${open}">
       <span class="dd-label"><span class="dd-label-text">${f.label}</span><svg class="dd-chevron" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
       <span class="dd-value ${current.wrap ? "wrap" : ""}">${esc(current.short || current.label)}</span>

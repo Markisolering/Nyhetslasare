@@ -363,3 +363,8 @@ html, body { overflow-x: clip; }
 .dd-value.wrap { white-space: normal; overflow: visible; text-overflow: clip; hyphens: manual; line-height: 1.15; }
 .filter-bar .dd-btn:not(.icon-only) { height: 100%; }
 .filter-bar .dd-btn.icon-only { align-self: stretch; height: 100%; }
+
+/* Snabbknappen Svenskkoppling bredvid rubriken */
+.title-row { display: flex; align-items: center; gap: 10px; }
+.se-toggle { padding: 4px 11px; font-size: 13px; font-weight: 600; color: var(--muted); border-radius: 999px; white-space: nowrap; }
+.se-toggle.on { background: var(--accent); border-color: var(--accent); color: #fff; }

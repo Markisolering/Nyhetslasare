@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
-  <link rel="stylesheet" href="style.css?v=42">
+  <link rel="stylesheet" href="style.css?v=43">
 </head>
 <body>
   <div id="login" class="screen hidden">
@@ -29,7 +29,10 @@
   <div id="app" class="hidden">
     <header class="topbar">
       <div class="title-wrap">
-        <h1 id="view-title">Flöde</h1>
+        <div class="title-row">
+          <h1 id="view-title">Flöde</h1>
+          <button type="button" id="se-toggle" class="se-toggle hidden" aria-pressed="false" title="Visa bara nyheter med svenskkoppling">Svenskkoppling</button>
+        </div>
         <span id="focus-label" class="focus-label"></span>
       </div>
       <div class="topbar-actions">
@@ -343,6 +346,6 @@
       };
     })();
   </script>
-  <script src="app.js?v=42" type="module"></script>
+  <script src="app.js?v=43" type="module"></script>
 </body>
 </html>
