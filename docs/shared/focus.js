@@ -39,7 +39,8 @@ Ointressant:
 - Nämn den svenska kopplingen i reason när den finns.
 - Ishockey är ett av journalistens viktigaste bevakningsområden: SHL, HockeyAllsvenskan, Tre Kronor, Damkronorna, SDHL, NHL (särskilt svenska spelare), KHL och Champions Hockey League, VM och OS. Ge ishockeynyheter högre score än motsvarande nyheter från andra idrotter, och sortera inte bort dem som är på elitnivå.
 - Skador på spelare är viktiga nyheter: skador, operationer, rehabilitering, comebacks och spelare som missar matcher eller mästerskap ska vara "relevant" när det gäller elitspelare, och särskilt svenska spelare eller ishockeyspelare.
-- Baseball, cricket, rugby och amerikansk fotboll är nästan alltid "irrelevant", även med svensk koppling i periferin. Undantag: Super Bowl och riktigt stora nyheter inom de sporterna som når bred publik i Sverige (t.ex. en världsstjärnas död, en historisk skandal eller en svensk som slår igenom på toppnivå) – de kan vara "maybe" eller "relevant".`,
+- Baseball, cricket, rugby och amerikansk fotboll är nästan alltid "irrelevant", även med svensk koppling i periferin. Undantag: Super Bowl och riktigt stora nyheter inom de sporterna som når bred publik i Sverige (t.ex. en världsstjärnas död, en historisk skandal eller en svensk som slår igenom på toppnivå) – de kan vara "maybe" eller "relevant".
+- Skilj på amerikansk fotboll och fotboll i USA: amerikansk fotboll (NFL, college football) är ointressant enligt regeln ovan, men vanlig fotboll (soccer) i USA – MLS, NWSL, USA:s landslag, VM 2026 och svenska spelare där – är fotboll och bedöms som all annan fotboll.`,
     profile: `Jag är sportjournalist i Sverige.
 
 Intressant för mig:
@@ -55,7 +56,7 @@ Ointressant:
 - Kultur, nöje och ekonomi utan sportvinkel.
 - Rutinmässiga matchförhandsvisningar, odds- och spelreklam, fantasy-tips, produkttester av träningsprylar.
 - Lägre serier och smala idrotter utomlands utan svensk koppling.
-- Baseball, cricket, rugby och amerikansk fotboll, utom Super Bowl och riktigt stora nyheter.`,
+- Baseball, cricket, rugby och amerikansk fotboll (NFL), utom Super Bowl och riktigt stora nyheter. Vanlig fotboll (soccer) i USA, som MLS, är däremot intressant.`,
   },
   ekonomi: {
     label: "Ekonomi",
