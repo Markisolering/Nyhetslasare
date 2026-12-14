@@ -264,24 +264,43 @@ $$(".tabbar button").forEach((b) =>
   }),
 );
 
-// Snabbknappen Svenskkoppling bredvid rubriken: på = Visa: Svenskkoppling,
-// av = tillbaka till det som var valt innan.
-let viewBeforeSe = "sorted";
+// Snabbknappen Svenskkoppling: på = Visa: Svenskkoppling, av = tillbaka till
+// det som var valt innan. Med flera flöden bredvid varandra (dator) har varje
+// flöde en egen knapp mellan antalet artiklar och Visar, och knappen i raden
+// under rubriken göms.
+const viewBeforeSe = {};
+const viewKey = (k) => (k === 1 ? "view" : "view" + k);
 function updateSeToggle() {
+  let split = false;
+  try { split = splitOn(); } catch {} // vid start, innan visningsläget är inläst
   const b = $("#se-toggle");
-  b.classList.toggle("hidden", state.tab !== "feed" || state.focus === "inrikes" || !state.focus);
+  b.classList.toggle("hidden", split || state.tab !== "feed" || state.focus === "inrikes" || !state.focus);
   b.classList.toggle("on", state.view === "swedish");
   b.setAttribute("aria-pressed", String(state.view === "swedish"));
-}
-$("#se-toggle").addEventListener("click", () => {
-  if (state.view === "swedish") state.view = viewBeforeSe === "swedish" ? "sorted" : viewBeforeSe;
-  else {
-    viewBeforeSe = state.view;
-    state.view = "swedish";
+  for (const cb of $$(".col-se")) {
+    const k = Number(cb.dataset.col);
+    const f = k === 1 ? state.focus : state["focus" + k] || state.focus;
+    const on = state[viewKey(k)] === "swedish";
+    cb.classList.toggle("hidden", !split || !f || f === "inrikes");
+    cb.classList.toggle("on", on);
+    cb.setAttribute("aria-pressed", String(on));
   }
-  renderDropdown("view");
+}
+function toggleSe(k) {
+  const key = viewKey(k);
+  if (state[key] === "swedish") state[key] = !viewBeforeSe[k] || viewBeforeSe[k] === "swedish" ? "sorted" : viewBeforeSe[k];
+  else {
+    viewBeforeSe[k] = state[key];
+    state[key] = "swedish";
+  }
+  renderDropdown(key);
+  if (k !== 1) saveCol(k);
+  resetShown(k);
+  updateSeToggle();
   loadFeed();
-});
+}
+$("#se-toggle").addEventListener("click", () => toggleSe(1));
+$$(".col-se").forEach((b) => b.addEventListener("click", () => toggleSe(Number(b.dataset.col))));
 
 // ---------- Larm ----------
 let alertCfg = null; // larminställningarna (alerts) från servern
@@ -540,8 +559,8 @@ function renderDropdown(key) {
   const options = f.options.filter((o) => !o.notFor || o.notFor !== colFocus(colOf(key)));
   const current = options.find((o) => o.value === state[key]) || options[0] || { label: "…" };
   const open = el.classList.contains("open");
-  el.classList.toggle("changed", key.startsWith("focus") ? key !== "focus" && state[key] !== state.focus : state[key] !== DEFAULTS[key]);
-  if (key === "view") updateSeToggle();
+  el.classList.toggle("changed", key.startsWith("focus") ? key !== "focus" && (state[key] || state.focus) !== state.focus : state[key] !== DEFAULTS[key]);
+  if (key.startsWith("view") || key.startsWith("focus")) updateSeToggle();
   el.innerHTML = `<button class="dd-btn" aria-haspopup="listbox" aria-expanded="${open}">
       <span class="dd-label"><span class="dd-label-text">${f.label}</span><svg class="dd-chevron" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
       <span class="dd-value ${current.wrap ? "wrap" : ""}">${esc(current.short || current.label)}</span>
@@ -1018,6 +1037,7 @@ function applySplit() {
   document.body.classList.toggle("split-feed", n > 0);
   document.body.dataset.cols = String(n + 1);
   for (const k of EXTRA_COLS) $(`#feed${k}-col`).classList.toggle("hidden", k > n + 1);
+  updateSeToggle();
   const b = $("#split-toggle");
   b.disabled = n >= 3;
   $("#split-text").textContent = n >= 3 ? "4 av 4 flöden visas" : `Lägg till flöde bredvid · ${n + 1} av 4 visas`;

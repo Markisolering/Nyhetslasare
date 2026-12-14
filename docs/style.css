@@ -467,6 +467,21 @@ body.desktop.split-feed .feed-cols { gap: 8px !important; }
 body.desktop.split-feed .feed-col > *, body.desktop.split-feed .feed-col .item { min-width: 0; max-width: 100%; }
 body.desktop.split-feed #tab-feed .item-actions { flex-wrap: wrap; row-gap: 6px; }
 body.desktop.split-feed .feed-meta { flex-wrap: wrap; row-gap: 2px; }
+/* Svenskkoppling per flöde, mellan antalet artiklar och Visar. Mindre text i
+   raden när flera flöden står bredvid varandra. */
+.col-se { padding: 2px 9px; font-size: 12px; }
+body.desktop.split-feed .feed-meta p, body.desktop.split-feed .sort-toggle, body.desktop.split-feed .col-close { font-size: 12px; }
+body.desktop[data-cols="3"] .col-se, body.desktop[data-cols="4"] .col-se { padding: 2px 7px; font-size: 11px; }
+body.desktop[data-cols="3"] .feed-meta p, body.desktop[data-cols="4"] .feed-meta p,
+body.desktop[data-cols="3"] .sort-toggle, body.desktop[data-cols="4"] .sort-toggle,
+body.desktop[data-cols="3"] .col-close, body.desktop[data-cols="4"] .col-close { font-size: 11px; }
+body.desktop[data-cols="4"] .col-close span { display: none; }
+/* Med tre eller fyra flöden hålls raden på en rad: antalet kortas av vid behov. */
+body.desktop[data-cols="3"] .feed-meta, body.desktop[data-cols="4"] .feed-meta { flex-wrap: nowrap; gap: 6px; }
+body.desktop[data-cols="3"] .feed-meta-left, body.desktop[data-cols="4"] .feed-meta-left { flex: 1 1 auto; gap: 6px; }
+body.desktop[data-cols="3"] .feed-meta p, body.desktop[data-cols="4"] .feed-meta p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+body.desktop[data-cols="3"] .col-se, body.desktop[data-cols="4"] .col-se, body.desktop[data-cols="3"] .sort-toggle, body.desktop[data-cols="4"] .sort-toggle, .col-close { flex-shrink: 0; }
+body.desktop[data-cols="4"] .sort-toggle { padding-left: 2px; }
 body.desktop[data-cols="4"] #tab-feed .item-actions button { padding: 4px 8px; }
 body.desktop[data-cols="4"] .sort-pre { display: none; }
 /* Smala kolumner (fyra flöden på en vanlig skärm, tre på en liten): menyerna
@@ -499,3 +514,5 @@ html[data-theme="lavendel"] { --bg: #f2f0fa; --card: #ffffff; --card2: #e7e3f5; 
 .theme-choice input:focus-visible + .theme-card { outline: 2px solid var(--accent2); outline-offset: 2px; }
 .theme-swatch { display: flex; height: 26px; border-radius: 6px; overflow: hidden; border: 1px solid rgba(0,0,0,.12); }
 .theme-swatch i { flex: 1; }
+/* Fyra smala flöden: svenskkopplingsknappen visar bara flaggan. */
+@media (max-width: 1799px) { body.desktop[data-cols="4"] .col-se .se-word { display: none; } }
