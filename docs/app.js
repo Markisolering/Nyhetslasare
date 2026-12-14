@@ -215,7 +215,8 @@ const FILTERS = {
       { value: "sorted", label: "Sorterat" },
       { value: "relevant", label: "Viktigt" },
       { value: "hot", label: "Många medier" },
-      { value: "swedish", label: "Svensk koppling", short: "Sv. koppling", notFor: "inrikes" },
+      // Mjukt bindestreck: "Svensk-/koppling" på två rader när ordet inte får plats.
+      { value: "swedish", label: "Svenskkoppling", short: "Svensk\u00ADkoppling", wrap: true, notFor: "inrikes" },
       { value: "all", label: "Allt" },
       { value: "hidden", label: "Bortsorterat" },
     ],
@@ -249,14 +250,14 @@ const DEFAULTS = { view: "sorted", region: "", category: "", time: "1", view2: "
 function renderDropdown(key) {
   const f = FILTERS[key];
   const el = $(`.dd[data-key="${key}"]`);
-  // Svensk koppling finns inte för Inrikes (där har allt svensk koppling).
+  // Svenskkoppling finns inte för Inrikes (där har allt svenskkoppling).
   const options = f.options.filter((o) => !o.notFor || o.notFor !== state.focus);
   const current = options.find((o) => o.value === state[key]) || options[0] || { label: "…" };
   const open = el.classList.contains("open");
   el.classList.toggle("changed", key !== "focus" && state[key] !== DEFAULTS[key]);
   el.innerHTML = `<button class="dd-btn" aria-haspopup="listbox" aria-expanded="${open}">
       <span class="dd-label"><span class="dd-label-text">${f.label}</span><svg class="dd-chevron" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
-      <span class="dd-value">${esc(current.short || current.label)}</span>
+      <span class="dd-value ${current.wrap ? "wrap" : ""}">${esc(current.short || current.label)}</span>
     </button>
     <div class="dd-menu" role="listbox">${options.map((o) =>
       `<button role="option" data-value="${esc(o.value)}" class="${o.value === state[key] ? "selected" : ""}">${esc(o.label)}</button>`).join("")}</div>`;
@@ -1037,7 +1038,7 @@ $("#source-form").addEventListener("submit", async (e) => {
 function showFocus(s) {
   const f = s.focuses.find((x) => x.id === s.focus);
   state.focus = s.focus;
-  // Svensk koppling finns inte för Inrikes: gå tillbaka till Sorterat.
+  // Svenskkoppling finns inte för Inrikes: gå tillbaka till Sorterat.
   for (const k of ["view", "view2"]) {
     if (state.focus === "inrikes" && state[k] === "swedish") {
       state[k] = "sorted";

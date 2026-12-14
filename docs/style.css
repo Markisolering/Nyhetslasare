@@ -358,3 +358,8 @@ html, body { overflow-x: clip; }
 .compact-btns { display: flex; gap: 6px; flex: none; }
 .compact-btns button { padding: 4px 10px; background: transparent; }
 @media (max-width: 640px) { .compact-toggle span { display: none; } .compact-toggle { padding: 4px 7px; } }
+
+/* Långa menyval (Svenskkoppling) får bryta med bindestreck i stället för att kortas */
+.dd-value.wrap { white-space: normal; overflow: visible; text-overflow: clip; hyphens: manual; line-height: 1.15; }
+.filter-bar .dd-btn:not(.icon-only) { height: 100%; }
+.filter-bar .dd-btn.icon-only { align-self: stretch; height: 100%; }
