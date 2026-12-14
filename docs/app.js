@@ -215,6 +215,7 @@ const FILTERS = {
       { value: "sorted", label: "Sorterat" },
       { value: "relevant", label: "Viktigt" },
       { value: "hot", label: "Många medier" },
+      { value: "swedish", label: "Svensk koppling", short: "Sv. koppling", notFor: "inrikes" },
       { value: "all", label: "Allt" },
       { value: "hidden", label: "Bortsorterat" },
     ],
@@ -240,7 +241,7 @@ const FILTERS = {
     ],
   },
 };
-FILTERS.view2 = { ...FILTERS.view };
+FILTERS.view2 = FILTERS.view;
 FILTERS.region2 = { ...FILTERS.region };
 FILTERS.category2 = { label: "Typ", options: [{ value: "", label: "Alla" }] };
 const DEFAULTS = { view: "sorted", region: "", category: "", time: "1", view2: "sorted", region2: "int", category2: "" };
@@ -248,15 +249,21 @@ const DEFAULTS = { view: "sorted", region: "", category: "", time: "1", view2: "
 function renderDropdown(key) {
   const f = FILTERS[key];
   const el = $(`.dd[data-key="${key}"]`);
-  const current = f.options.find((o) => o.value === state[key]) || f.options[0] || { label: "…" };
+  // Svensk koppling finns inte för Inrikes (där har allt svensk koppling).
+  const options = f.options.filter((o) => !o.notFor || o.notFor !== state.focus);
+  const current = options.find((o) => o.value === state[key]) || options[0] || { label: "…" };
   const open = el.classList.contains("open");
   el.classList.toggle("changed", key !== "focus" && state[key] !== DEFAULTS[key]);
   el.innerHTML = `<button class="dd-btn" aria-haspopup="listbox" aria-expanded="${open}">
-      <span class="dd-label">${f.label}<svg class="dd-chevron" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
+      <span class="dd-label"><span class="dd-label-text">${f.label}</span><svg class="dd-chevron" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
       <span class="dd-value">${esc(current.short || current.label)}</span>
     </button>
-    <div class="dd-menu" role="listbox">${f.options.map((o) =>
+    <div class="dd-menu" role="listbox">${options.map((o) =>
       `<button role="option" data-value="${esc(o.value)}" class="${o.value === state[key] ? "selected" : ""}">${esc(o.label)}</button>`).join("")}</div>`;
+}
+
+function saveFeed2() {
+  localStorage.setItem("nyhetslasare-feed2", JSON.stringify({ view2: state.view2, region2: state.region2, category2: state.category2 }));
 }
 
 function setOpen(el, open) {
@@ -286,9 +293,7 @@ $$(".dd").forEach((el) => {
         localStorage.setItem("nyhetslasare-time", state.time);
         loadStories();
       } else {
-        if (key.endsWith("2")) {
-          localStorage.setItem("nyhetslasare-feed2", JSON.stringify({ view2: state.view2, region2: state.region2, category2: state.category2 }));
-        }
+        if (key.endsWith("2")) saveFeed2();
         loadFeed();
       }
     } else if (e.target.closest(".dd-btn")) {
@@ -507,9 +512,38 @@ function readButton(i, ctx) {
   return `<button data-act="read" class="icon-act" title="Läst. Tryck två gånger för att ta bort ur flödet" aria-label="Läst">${ICON_READ}</button>`;
 }
 
+// Bara rubriker (Flöde): källa, tid, flagga, rubrik och Spara/Läst. Ett tryck
+// på rubriken fäller ut inlägget.
+const compactOn = () => localStorage.getItem("nyhetslasare-compact") === "on";
+const expanded = new Set();
+function renderCompactToggle() {
+  for (const b of $$(".compact-toggle")) {
+    b.classList.toggle("on", compactOn());
+    b.setAttribute("aria-pressed", String(compactOn()));
+    b.title = compactOn() ? "Visa hela inläggen" : "Visa bara rubriker";
+  }
+}
+function compactHtml(i, ctx, view) {
+  const leaving = i.leaving && view !== "hidden" ? i.leaving : null;
+  return `<article class="card item compact ${leaving ? "leaving" : ""} ${i.read ? "read" : i.starred ? "saved" : ""}" data-id="${i.id}">
+    ${flagsHtml(i.countries)}
+    <div class="item-meta head"><strong>${esc(i.sourceName)}</strong> · ${ago(i.published)}${arrivedNote(i, ctx)}${i.read ? ` · <span class="read-note">Läst</span>` : ""}</div>
+    <div class="compact-row">
+      <button type="button" class="item-title compact-title" data-act="expand" title="Visa hela inlägget">${esc(i.title)}</button>
+      <div class="compact-btns item-actions">
+        <button data-act="star" class="icon-act ${i.starred ? "on saved-on" : ""}" title="${i.starred ? "Ta bort från Sparat" : "Spara"}" aria-label="Spara">${i.starred ? ICON_SAVED : ICON_SAVE}</button>
+        ${readButton(i, ctx)}
+      </div>
+    </div>
+    ${leaving ? leaveBar(i) : ""}
+  </article>`;
+}
+
 function itemHtml(i, ctx = "feed", view = state.view) {
   if (i.brief && !briefs.has(i.id)) briefs.set(i.id, i.brief);
   currentSources.set(i.id, i.story?.sourceCount || 1);
+  const compact = ctx === "feed" && compactOn();
+  if (compact && !expanded.has(i.id)) return compactHtml(i, ctx, view);
   const verdict = i.verdict;
   const badges = [
     `<span class="badge region">${i.region === "se" ? "SE" : "INT"}</span>`,
@@ -527,7 +561,7 @@ function itemHtml(i, ctx = "feed", view = state.view) {
     : "";
   return `<article class="card item ${dim ? "dim" : ""} ${leaving ? "leaving" : ""} ${i.read ? "read" : i.starred ? "saved" : ""}" data-id="${i.id}">
     ${flagsHtml(i.countries)}
-    <div class="item-meta head"><strong>${esc(i.sourceName)}</strong> · ${ago(i.published)}${arrivedNote(i, ctx)}${i.read && ctx === "feed" ? ` · <span class="read-note">Läst</span>` : ""}</div>
+    <div class="item-meta head"><strong>${esc(i.sourceName)}</strong> · ${ago(i.published)}${arrivedNote(i, ctx)}${i.read && ctx === "feed" ? ` · <span class="read-note">Läst</span>` : ""}${compact ? ` · <button type="button" class="link" data-act="collapse">Fäll ihop</button>` : ""}</div>
     <a class="item-title" href="${esc(i.link)}" target="_blank" rel="noopener">${esc(i.title)}</a>
     ${i.summary ? `<p class="item-summary">${esc(i.summary)}</p>` : ""}
     <div class="item-meta">${badges}</div>
@@ -555,6 +589,14 @@ document.addEventListener("click", (e) => {
   loadFeed();
 });
 renderSort();
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".compact-toggle")) return;
+  localStorage.setItem("nyhetslasare-compact", compactOn() ? "off" : "on");
+  expanded.clear();
+  renderCompactToggle();
+  rerenderFeed();
+});
+renderCompactToggle();
 
 function rerenderFeed() {
   if (lastFeedData) $("#feed-list").innerHTML = lastFeedData.items.map((i) => itemHtml(i, "feed")).join("");
@@ -632,6 +674,10 @@ function itemClicks(listEl, ctx, rerender, reload) {
     const card = btn.closest(".item");
     const id = card.dataset.id;
     const act = btn.dataset.act;
+    if (act === "expand" || act === "collapse") {
+      act === "expand" ? expanded.add(id) : expanded.delete(id);
+      return rerender();
+    }
     if (act === "brief" || act === "rebrief") {
       const meta = {
         title: $(".item-title", card)?.textContent,
@@ -991,6 +1037,15 @@ $("#source-form").addEventListener("submit", async (e) => {
 function showFocus(s) {
   const f = s.focuses.find((x) => x.id === s.focus);
   state.focus = s.focus;
+  // Svensk koppling finns inte för Inrikes: gå tillbaka till Sorterat.
+  for (const k of ["view", "view2"]) {
+    if (state.focus === "inrikes" && state[k] === "swedish") {
+      state[k] = "sorted";
+      if (k === "view2") saveFeed2();
+      if (state.tab === "feed") loadFeed();
+    }
+    if (!$(`.dd[data-key="${k}"]`).classList.contains("open")) renderDropdown(k);
+  }
   FILTERS.focus.options = s.focuses.map((x) => ({ value: x.id, label: x.label, short: x.label.split(" ")[0] }));
   if (!$('.dd[data-key="focus"]').classList.contains("open")) renderDropdown("focus");
   $("#focus-label").textContent = f ? f.label : "";

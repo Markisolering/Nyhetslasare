@@ -483,6 +483,8 @@ export function queryItems(db, query = {}) {
     if (view === "sorted" && verdict === "irrelevant" && !downPending(i)) return false;
     if (view === "relevant" && verdict !== "relevant" && !downPending(i)) return false;
     if (view === "hidden" && verdict !== "irrelevant") return false;
+    // Svensk koppling: som Sorterat, men bara det AI:n bedömt ha svensk koppling.
+    if (view === "swedish" && ((verdict === "irrelevant" && !downPending(i)) || !swedishOf(i))) return false;
     if (view === "hot") {
       const s = itemToStory.get(i.id);
       if (!s || s.independentCount < hot) return false;
@@ -535,6 +537,13 @@ export function queryItems(db, query = {}) {
 }
 
 // Landskoder (ISO 3166-1 alfa-2) som AI:n satt på artikeln, högst två.
+// Artiklar som sorterades innan AI:n bedömde svensk koppling: räkna dem som
+// svenska om nyheten gäller Sverige.
+export function swedishOf(i) {
+  if (!i.ai) return false;
+  return typeof i.ai.swedish === "boolean" ? i.ai.swedish : countriesOf(i).includes("SE");
+}
+
 function countriesOf(i) {
   return (i.ai?.countries || []).filter((c) => /^[A-Z]{2}$/.test(c)).slice(0, 2);
 }
