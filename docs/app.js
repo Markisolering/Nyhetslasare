@@ -21,7 +21,7 @@ const state = {
   ...JSON.parse(localStorage.getItem("nyhetslasare-feed3") || "{}"),
   ...JSON.parse(localStorage.getItem("nyhetslasare-feed4") || "{}"),
 };
-const showThumbs = () => localStorage.getItem("nyhetslasare-thumbs") !== "off";
+const showThumbs = () => localStorage.getItem("nyhetslasare-thumbs") === "on"; // dolda som standard
 // Antal extra flöden bredvid det vanliga (0–3), bara i datorvyn.
 const EXTRA_COLS = [2, 3, 4];
 function savedExtra() {
