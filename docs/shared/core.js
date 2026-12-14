@@ -282,9 +282,21 @@ export function cleanSource(body, existing = {}) {
   return s;
 }
 
-// Nya källor hör till det bevakningsområde som är valt.
-export function newSourceDefaults(db) {
-  return { id: newId(), type: "rss", region: "se", enabled: true, focus: db.settings.focus || DEFAULT_FOCUS };
+// Ett giltigt bevakningsområde: det som anges, annars det som är valt i appen.
+export function pickFocus(db, focus) {
+  return FOCUSES[focus] ? focus : db.settings.focus || DEFAULT_FOCUS;
+}
+
+// Nya källor hör till det bevakningsområde som är valt (eller det som anges,
+// t.ex. när man lägger till sportkällor medan appen bevakar kultur).
+export function newSourceDefaults(db, focus) {
+  return { id: newId(), type: "rss", region: "se", enabled: true, focus: pickFocus(db, focus) };
+}
+
+// Källorna i ett visst område (för Källor-fliken), utan att byta appens område.
+export function sourcesIn(db, focus) {
+  const f = pickFocus(db, focus);
+  return db.sources.filter((src) => itemFocus(src) === f);
 }
 
 // Första gången ett bevakningsområde väljs läggs dess standardkällor in.
@@ -351,11 +363,11 @@ export function focusItems(db) {
 }
 
 // Lägger till flera källor på en gång (hoppar över adresser som redan finns).
-export function addSources(db, list = []) {
+export function addSources(db, list = [], focus) {
   const have = new Set(db.sources.map((s) => s.url));
   let added = 0;
   for (const body of list) {
-    const s = cleanSource(body, newSourceDefaults(db));
+    const s = cleanSource(body, newSourceDefaults(db, focus));
     if (!s.name || !/^https?:\/\//.test(s.url || "") || have.has(s.url)) continue;
     have.add(s.url);
     db.sources.push(s);

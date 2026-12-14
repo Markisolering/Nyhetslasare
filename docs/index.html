@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
-  <link rel="stylesheet" href="style.css?v=54">
+  <link rel="stylesheet" href="style.css?v=55">
 </head>
 <body>
   <div id="login" class="screen hidden">
@@ -106,6 +106,10 @@
 
       <!-- KÄLLOR -->
       <section id="tab-sources" class="tab hidden">
+        <div class="src-focus">
+          <div class="segmented wrap" id="src-focus-choice" role="radiogroup" aria-label="Ämne för källorna"></div>
+          <p id="src-focus-note" class="muted small hidden"></p>
+        </div>
         <div class="btn-pair">
           <button id="refresh-all-btn" class="primary">Uppdatera alla</button>
           <button id="add-source-btn">+ Lägg till källa</button>
@@ -427,6 +431,6 @@
       };
     })();
   </script>
-  <script src="app.js?v=54" type="module"></script>
+  <script src="app.js?v=55" type="module"></script>
 </body>
 </html>

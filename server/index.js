@@ -86,12 +86,12 @@ app.post("/api/items/:id/star", handle((req) => {
 }));
 
 // ---------- Källor ----------
-app.get("/api/sources", handle(() => core.focusSources(db).map((s) => core.publicSource(db, s))));
-app.get("/api/suggestions", handle(() => SUGGESTIONS_BY_FOCUS[db.settings.focus] || SUGGESTIONS_BY_FOCUS.kultur));
+app.get("/api/sources", handle((req) => core.sourcesIn(db, req.query.focus).map((s) => core.publicSource(db, s))));
+app.get("/api/suggestions", handle((req) => SUGGESTIONS_BY_FOCUS[core.pickFocus(db, req.query.focus)] || SUGGESTIONS_BY_FOCUS.kultur));
 app.post("/api/sources/bulk", handle((req) => {
-  const added = core.addSources(db, req.body?.sources);
+  const added = core.addSources(db, req.body?.sources, req.body?.focus);
   store.save();
-  refreshAndClassify();
+  if (core.pickFocus(db, req.body?.focus) === core.pickFocus(db)) refreshAndClassify();
   return { ok: true, added };
 }));
 app.post("/api/sources/test", handle(async (req) => {
@@ -99,10 +99,10 @@ app.post("/api/sources/test", handle(async (req) => {
   return { ok: true, count: items.length, sample: items.slice(0, 5) };
 }));
 app.post("/api/sources", handle(async (req) => {
-  const s = core.cleanSource(req.body, core.newSourceDefaults(db));
+  const s = core.cleanSource(req.body, core.newSourceDefaults(db, req.body?.focus));
   core.validateSource(s);
   db.sources.push(s);
-  await fetcher.refreshSource(s);
+  if (s.focus === core.pickFocus(db)) await fetcher.refreshSource(s);
   store.save();
   ai.classifyPending();
   return core.publicSource(db, s);

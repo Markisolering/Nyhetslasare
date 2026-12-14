@@ -54,6 +54,10 @@ code { background: var(--card2); padding: 1px 4px; border-radius: 4px; }
 
 main { padding: 12px 12px calc(72px + env(safe-area-inset-bottom)); max-width: 760px; margin: 0 auto; }
 .tab { display: grid; gap: 10px; }
+.src-focus { display: grid; gap: 6px; }
+.src-focus p { margin: 0; }
+#tab-sources.other-focus #refresh-all-btn, #tab-sources.other-focus #refresh-progress { display: none; }
+#tab-sources.other-focus .btn-pair { grid-template-columns: 1fr; }
 
 .filter-bar { display: grid; grid-template-columns: 0.95fr 1.1fr 1fr 0.9fr auto; gap: 5px; }
 .filter-bar.f2 { grid-template-columns: 1.3fr 1fr 1.15fr auto; }

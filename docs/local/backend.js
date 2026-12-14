@@ -480,12 +480,12 @@ const routes = [
     return withSave(r);
   }],
   ["POST", /^\/api\/items\/([^/]+)\/read$/, (m, q, b) => withSave(core.setRead(db, m[1], b || {}))],
-  ["GET", /^\/api\/sources$/, () => core.focusSources(db).map((s) => core.publicSource(db, s))],
-  ["GET", /^\/api\/suggestions$/, () => SUGGESTIONS_BY_FOCUS[db.settings.focus] || SUGGESTIONS_BY_FOCUS.kultur],
+  ["GET", /^\/api\/sources$/, (m, q) => core.sourcesIn(db, q.focus).map((s) => core.publicSource(db, s))],
+  ["GET", /^\/api\/suggestions$/, (m, q) => SUGGESTIONS_BY_FOCUS[core.pickFocus(db, q.focus)] || SUGGESTIONS_BY_FOCUS.kultur],
   ["POST", /^\/api\/sources\/bulk$/, (m, q, b) => {
-    const added = core.addSources(db, b?.sources);
+    const added = core.addSources(db, b?.sources, b?.focus);
     save();
-    refreshAll();
+    if (core.pickFocus(db, b?.focus) === core.pickFocus(db)) refreshAll();
     return { ok: true, added };
   }],
   ["POST", /^\/api\/sources\/test$/, async (m, q, b) => {
@@ -493,10 +493,11 @@ const routes = [
     return { ok: true, count: items.length, sample: items.slice(0, 5) };
   }],
   ["POST", /^\/api\/sources$/, async (m, q, b) => {
-    const s = core.cleanSource(b, core.newSourceDefaults(db));
+    const s = core.cleanSource(b, core.newSourceDefaults(db, b?.focus));
     core.validateSource(s);
     db.sources.push(s);
-    await refreshSource(s);
+    // Källor i andra områden än det valda hämtas först när området väljs.
+    if (s.focus === core.pickFocus(db)) await refreshSource(s);
     save();
     ai.classifyPending();
     return core.publicSource(db, s);

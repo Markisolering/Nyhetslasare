@@ -489,12 +489,12 @@ export class NewsDB extends DurableObject {
         return withSave(r);
       }],
       ["POST", /^\/api\/items\/([^/]+)\/read$/, (m) => withSave(core.setRead(db, m[1], b || {}))],
-      ["GET", /^\/api\/sources$/, () => core.focusSources(db).map((s) => core.publicSource(db, s))],
-      ["GET", /^\/api\/suggestions$/, () => SUGGESTIONS_BY_FOCUS[db.settings.focus] || SUGGESTIONS_BY_FOCUS.kultur],
+      ["GET", /^\/api\/sources$/, () => core.sourcesIn(db, q.focus).map((s) => core.publicSource(db, s))],
+      ["GET", /^\/api\/suggestions$/, () => SUGGESTIONS_BY_FOCUS[core.pickFocus(db, q.focus)] || SUGGESTIONS_BY_FOCUS.kultur],
       ["POST", /^\/api\/sources\/bulk$/, async () => {
-        const added = core.addSources(db, b?.sources);
+        const added = core.addSources(db, b?.sources, b?.focus);
         await this.flush();
-        await this.requestRefresh(false);
+        if (core.pickFocus(db, b?.focus) === core.pickFocus(db)) await this.requestRefresh(false);
         return { ok: true, added };
       }],
       ["POST", /^\/api\/sources\/test$/, async () => {
@@ -502,10 +502,10 @@ export class NewsDB extends DurableObject {
         return { ok: true, count: items.length, sample: items.slice(0, 5) };
       }],
       ["POST", /^\/api\/sources$/, async () => {
-        const s = core.cleanSource(b, core.newSourceDefaults(db));
+        const s = core.cleanSource(b, core.newSourceDefaults(db, b?.focus));
         core.validateSource(s);
         db.sources.push(s);
-        await this.refreshSource(s);
+        if (s.focus === core.pickFocus(db)) await this.refreshSource(s);
         await this.flush();
         this.ctx.waitUntil(this.ai.classifyPending().then(() => this.flush()));
         return core.publicSource(db, s);

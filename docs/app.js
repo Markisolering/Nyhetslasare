@@ -1218,8 +1218,32 @@ function renderSourceList(sources) {
   $$("[data-prio]").forEach((b) => b.addEventListener("click", () => flip(b.dataset.prio, "priority")));
   $$("[data-toggle]").forEach((b) => b.addEventListener("click", () => flip(b.dataset.toggle, "enabled")));
 }
+// Ämnesvalet i Källor: visa och ändra källorna i ett annat område utan att
+// byta appens bevakningsområde. Källor där hämtas först när området väljs.
+let srcFocus = null;
+const srcFocusNow = () => srcFocus || state.focus;
+function renderSrcFocus() {
+  const list = FILTERS.focus.options || [];
+  const cur = srcFocusNow();
+  $("#src-focus-choice").innerHTML = list.map((f) =>
+    `<label><input type="radio" name="src-focus" value="${f.value}" ${f.value === cur ? "checked" : ""}><span>${esc(f.value === state.focus ? f.label + " •" : f.label)}</span></label>`).join("");
+  const other = cur !== state.focus;
+  const label = (id) => list.find((f) => f.value === id)?.label || id;
+  $("#src-focus-note").classList.toggle("hidden", !other);
+  $("#src-focus-note").textContent = other
+    ? `Du ändrar källorna för ${label(cur)}. De hämtas inte nu, utan först när du väljer ${label(cur)} som ämne. Appen bevakar fortfarande ${label(state.focus)} (•).`
+    : "";
+  $("#tab-sources").classList.toggle("other-focus", other);
+}
+$("#src-focus-choice").addEventListener("change", (e) => {
+  srcFocus = e.target.value === state.focus ? null : e.target.value;
+  loadSources();
+});
+
 async function loadSources() {
-  const [sources, GROUPS] = await Promise.all([api("/api/sources"), api("/api/suggestions")]);
+  const fq = "?focus=" + encodeURIComponent(srcFocusNow());
+  renderSrcFocus();
+  const [sources, GROUPS] = await Promise.all([api("/api/sources" + fq), api("/api/suggestions" + fq)]);
   renderSourceList(sources);
 
   const have = new Set(sources.map((s) => s.url));
@@ -1246,7 +1270,7 @@ async function loadSources() {
     const list = g.sources.filter((s) => !have.has(s.url)).map((s) => ({ ...s, region: regionOf(g), type: "rss" }));
     b.disabled = true;
     b.textContent = "Lägger till…";
-    await api("/api/sources/bulk", { method: "POST", body: { sources: list } });
+    await api("/api/sources/bulk", { method: "POST", body: { sources: list, focus: srcFocusNow() } });
     await loadSources();
     pollStatus();
   }));
@@ -1315,9 +1339,9 @@ $("#source-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const body = sourceFromForm();
   try {
-    $("#test-result").textContent = "Sparar och hämtar…";
+    $("#test-result").textContent = srcFocusNow() === state.focus ? "Sparar och hämtar…" : "Sparar…";
     if (state.editing) await api(`/api/sources/${state.editing}`, { method: "PUT", body });
-    else await api("/api/sources", { method: "POST", body });
+    else await api("/api/sources", { method: "POST", body: { ...body, focus: srcFocusNow() } });
     $("#source-dialog").close();
     loadSources();
   } catch (err) {
