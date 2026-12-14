@@ -1247,7 +1247,7 @@ async function loadSources() {
   renderSourceList(sources);
 
   const have = new Set(sources.map((s) => s.url));
-  const regionOf = (g) => (g.name.startsWith("Sverige") ? "se" : "int");
+  const regionOf = (g) => (/^(Internationellt|Norden|USA|Europa)/.test(g.name) ? "int" : "se");
   $("#suggestions-list").innerHTML = GROUPS.map((g, gi) => {
     const missing = g.sources.filter((s) => !have.has(s.url));
     return `<div class="sugg-group">

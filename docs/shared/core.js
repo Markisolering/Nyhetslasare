@@ -2,7 +2,7 @@
 // Ingen kod här får använda Node- eller webbläsarspecifika API:er.
 import { buildStories, outletOf } from "./stories.js";
 import { FOCUSES, DEFAULT_FOCUS, focusOf, itemFocus, profileFor } from "./focus.js";
-import { lateSeeds, seedSources } from "./suggestions.js";
+import { lateSeeds, seedSources, SUGGESTIONS } from "./suggestions.js";
 import { aiBlock } from "./limits.js";
 export { aiBlock, aiLimitStatus, inQuietHours, quietEndsIn } from "./limits.js";
 import { pendingCount, inHourWindow } from "./limits.js";
@@ -712,6 +712,19 @@ export function upgradeDb(db) {
     changed = true;
   }
   if (addLateSeeds(db) > 0) changed = true;
+  // Förslagen från SVT:s lokala redaktioner och lokaltidningarna fick förr
+  // regionen INT. De är svenska: rätta källorna och deras artiklar (en gång).
+  if (!db.regionFixV1) {
+    const se = new Set(SUGGESTIONS.filter((x) => x.region === "se").map((x) => x.url));
+    const fixed = new Set();
+    for (const src of db.sources) if (src.region === "int" && se.has(src.url)) {
+      src.region = "se";
+      fixed.add(src.id);
+    }
+    for (const i of db.items) if (fixed.has(i.sourceId)) i.region = "se";
+    db.regionFixV1 = true;
+    changed = true;
+  }
   // Förr försvann lästa artiklar ur flödet efter fem minuter. Nu ligger de
   // kvar; de som redan försvunnit räknas som borttagna.
   if (!db.readKeptV1) {

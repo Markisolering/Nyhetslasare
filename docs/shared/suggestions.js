@@ -249,6 +249,37 @@ const INRIKES_GROUPS = [
     ],
   },
   {
+    name: "Sveriges Radio – Ekot och P4:s lokala nyheter",
+    sources: [
+      { name: "SR Ekot", url: "https://api.sr.se/api/rss/program/83" },
+      { name: "SR P4 Blekinge", url: "https://api.sr.se/api/rss/program/105" },
+      { name: "SR P4 Dalarna", url: "https://api.sr.se/api/rss/program/161" },
+      { name: "SR P4 Gotland", url: "https://api.sr.se/api/rss/program/94" },
+      { name: "SR P4 Gävleborg", url: "https://api.sr.se/api/rss/program/99" },
+      { name: "SR P4 Göteborg", url: "https://api.sr.se/api/rss/program/104" },
+      { name: "SR P4 Halland", url: "https://api.sr.se/api/rss/program/128" },
+      { name: "SR P4 Jämtland", url: "https://api.sr.se/api/rss/program/78" },
+      { name: "SR P4 Jönköping", url: "https://api.sr.se/api/rss/program/91" },
+      { name: "SR P4 Kalmar", url: "https://api.sr.se/api/rss/program/86" },
+      { name: "SR P4 Kristianstad", url: "https://api.sr.se/api/rss/program/101" },
+      { name: "SR P4 Kronoberg", url: "https://api.sr.se/api/rss/program/106" },
+      { name: "SR P4 Malmöhus", url: "https://api.sr.se/api/rss/program/96" },
+      { name: "SR P4 Norrbotten", url: "https://api.sr.se/api/rss/program/98" },
+      { name: "SR P4 Sjuhärad", url: "https://api.sr.se/api/rss/program/95" },
+      { name: "SR P4 Skaraborg", url: "https://api.sr.se/api/rss/program/97" },
+      { name: "SR P4 Stockholm", url: "https://api.sr.se/api/rss/program/103" },
+      { name: "SR P4 Sörmland", url: "https://api.sr.se/api/rss/program/87" },
+      { name: "SR P4 Uppland", url: "https://api.sr.se/api/rss/program/114" },
+      { name: "SR P4 Värmland", url: "https://api.sr.se/api/rss/program/93" },
+      { name: "SR P4 Väst", url: "https://api.sr.se/api/rss/program/125" },
+      { name: "SR P4 Västerbotten", url: "https://api.sr.se/api/rss/program/109" },
+      { name: "SR P4 Västernorrland", url: "https://api.sr.se/api/rss/program/110" },
+      { name: "SR P4 Västmanland", url: "https://api.sr.se/api/rss/program/112" },
+      { name: "SR P4 Örebro", url: "https://api.sr.se/api/rss/program/159" },
+      { name: "SR P4 Östergötland", url: "https://api.sr.se/api/rss/program/160" },
+    ],
+  },
+  {
     name: "Lokaltidningar – Götaland",
     sources: [
       { name: "GP Nyheter", url: "https://www.gp.se/rss/nyheter" },
@@ -449,7 +480,8 @@ export const SUGGESTIONS_BY_FOCUS = {
 // Bakåtkompatibelt namn: förslagen för kultur och nöje.
 export const SUGGESTION_GROUPS = KULTUR_GROUPS;
 
-const regionFor = (group) => (group.name.startsWith("Sverige") ? "se" : "int");
+// Svenska grupper (riksmedier, SVT/SR lokalt, lokaltidningar) är "se", övriga "int".
+export const regionFor = (group) => (/^(Internationellt|Norden|USA|Europa)/.test(group.name) ? "int" : "se");
 
 // Platt lista, med grupp, region och bevakningsområde på varje källa.
 export const SUGGESTIONS = Object.entries(SUGGESTIONS_BY_FOCUS).flatMap(([focus, groups]) =>
