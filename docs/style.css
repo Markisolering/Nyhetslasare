@@ -377,9 +377,15 @@ html, body { overflow-x: clip; }
 .alert-device p { margin: 0; }
 .alert-device-btns { display: flex; gap: 8px; flex-wrap: wrap; }
 #alerts-card h3 { font-size: 15px; margin: 8px 0 0; }
-.alert-rules { display: grid; gap: 8px; }
-.alert-rule { display: flex !important; flex-wrap: wrap; align-items: center; gap: 6px; }
-.alert-rule input[type=number] { width: 64px; }
+.alert-rules { display: grid; gap: 0; }
+.alert-rule { display: grid !important; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.alert-rule input[type=checkbox] { margin: 0; }
+.rule-text { display: grid; line-height: 1.25; }
+.rule-text small { font-size: 12px; color: var(--muted); }
+.rule-val { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.rule-val span { min-width: 44px; }
+.alert-rule .rule-val input[type=number] { width: 58px !important; flex: none; padding: 6px 4px; text-align: center; }
+#alert-words { margin-top: 8px; }
 .alert-focuses { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .alert-log { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 6px; font-size: 14px; }
 .alert-log-wrap summary { cursor: pointer; font-weight: 600; }

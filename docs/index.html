@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
-  <link rel="stylesheet" href="style.css?v=51">
+  <link rel="stylesheet" href="style.css?v=52">
 </head>
 <body>
   <div id="login" class="screen hidden">
@@ -173,11 +173,11 @@
           </div>
           <h3>Larma när</h3>
           <div class="alert-rules">
-            <label class="alert-rule"><input type="checkbox" data-rule="score"> <span>AI:n ger en artikel minst</span> <input type="number" data-min="score" min="0" max="100"> <span>poäng</span></label>
-            <label class="alert-rule"><input type="checkbox" data-rule="hot"> <span>En händelse rapporteras av minst</span> <input type="number" data-min="hot" min="2" max="30"> <span>oberoende medier</span></label>
-            <label class="alert-rule"><input type="checkbox" data-rule="swedish"> <span>🇸🇪-koppling och minst</span> <input type="number" data-min="swedish" min="0" max="100"> <span>poäng</span></label>
-            <label class="alert-rule"><input type="checkbox" data-rule="priority"> <span>Prioriterad källa och minst</span> <input type="number" data-min="priority" min="0" max="100"> <span>poäng</span></label>
-            <label class="alert-rule"><input type="checkbox" data-rule="keywords"> <span>Rubrik eller ingress innehåller ett bevakningsord</span></label>
+            <label class="alert-rule"><input type="checkbox" data-rule="score"><span class="rule-text">Hög AI-poäng</span><span class="rule-val"><input type="number" data-min="score" min="0" max="100"><span>poäng</span></span></label>
+            <label class="alert-rule"><input type="checkbox" data-rule="hot"><span class="rule-text">Många oberoende medier</span><span class="rule-val"><input type="number" data-min="hot" min="2" max="30"><span>medier</span></span></label>
+            <label class="alert-rule"><input type="checkbox" data-rule="swedish"><span class="rule-text">🇸🇪-koppling<small>och minst</small></span><span class="rule-val"><input type="number" data-min="swedish" min="0" max="100"><span>poäng</span></span></label>
+            <label class="alert-rule"><input type="checkbox" data-rule="priority"><span class="rule-text">Prioriterad källa<small>och minst</small></span><span class="rule-val"><input type="number" data-min="priority" min="0" max="100"><span>poäng</span></span></label>
+            <label class="alert-rule"><input type="checkbox" data-rule="keywords"><span class="rule-text">Bevakningsord<small>i rubrik eller ingress</small></span></label>
             <textarea id="alert-words" rows="2" placeholder="T.ex. Tre Kronor, Robyn, Melodifestivalen (skilj med komma)"></textarea>
           </div>
           <h3>Ämnen som larmar</h3>
@@ -425,6 +425,6 @@
       };
     })();
   </script>
-  <script src="app.js?v=51" type="module"></script>
+  <script src="app.js?v=52" type="module"></script>
 </body>
 </html>
