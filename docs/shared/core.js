@@ -19,6 +19,7 @@ export const DEFAULT_SETTINGS = {
   model: "claude-haiku-5-5",
   effort: "low",
   refreshMinutes: 15,
+  priorityMinutes: 2, // prioriterade källor hämtas så här ofta
   hotThreshold: 3,
   keepDays: 7,
   aiEnabled: true,
@@ -265,6 +266,7 @@ export function cleanSource(body, existing = {}) {
   if (body.type !== undefined) s.type = body.type === "json" ? "json" : "rss";
   if (body.region !== undefined) s.region = body.region === "se" ? "se" : "int";
   if (body.enabled !== undefined) s.enabled = Boolean(body.enabled);
+  if (body.priority !== undefined) s.priority = Boolean(body.priority);
   if (body.headers !== undefined) s.headers = String(body.headers || "").trim();
   if (body.json !== undefined) {
     const j = body.json || {};
@@ -323,6 +325,22 @@ export function focusSources(db) {
   const f = db.settings.focus || DEFAULT_FOCUS;
   return db.sources.filter((src) => itemFocus(src) === f);
 }
+// Hur ofta en källa ska hämtas: prioriterade källor har ett eget intervall.
+export const sourceMinutes = (db, s) => (s.priority ? db.settings.priorityMinutes || 2 : db.settings.refreshMinutes || 15);
+
+// Dags att hämta källan igen? En halv minuts marginal så att en kontroll som
+// kommer några sekunder för tidigt inte hoppar över ett helt varv.
+export function isStale(db, s, now = Date.now()) {
+  return !s.lastFetched || now - new Date(s.lastFetched).getTime() > sourceMinutes(db, s) * 60e3 - 30e3;
+}
+
+// Kortaste intervallet bland de källor som hämtas (styr hur ofta molnet vaknar).
+export function tickMinutes(db) {
+  const normal = db.settings.refreshMinutes || 15;
+  const prio = focusSources(db).some((s) => s.enabled && s.priority);
+  return prio ? Math.min(normal, db.settings.priorityMinutes || 2) : normal;
+}
+
 export function focusItems(db) {
   const f = db.settings.focus || DEFAULT_FOCUS;
   return db.items.filter((i) => itemFocus(i) === f);
@@ -445,7 +463,7 @@ function leavingOf(i) {
 }
 
 export function queryItems(db, query = {}) {
-  const { view = "sorted", region = "", q = "", source = "", category = "" } = query;
+  const { view = "sorted", region = "", q = "", source = "", category = "", sort = "" } = query;
   const all = focusItems(db);
   const { itemToStory } = buildStories(all, storyOptions(db));
   const hot = db.settings.hotThreshold;
@@ -474,6 +492,8 @@ export function queryItems(db, query = {}) {
   });
 
   if (view === "read") items.sort((a, b) => new Date(b.dismissedAt || b.readAt) - new Date(a.dismissedAt || a.readAt));
+  // Senast inkommet: det appen hämtade senast överst, oavsett när det publicerades.
+  else if (sort === "arrival") items.sort((a, b) => new Date(b.fetchedAt || b.published) - new Date(a.fetchedAt || a.published) || new Date(b.published) - new Date(a.published));
   else items.sort((a, b) => new Date(b.published) - new Date(a.published));
   const total = items.length;
   items = items.slice(0, Number(query.limit) || 300).map((i) => {
@@ -631,7 +651,8 @@ export function setRead(db, id, body = {}) {
 // Status för kontrollpanelen och statusraden.
 export function controlStatus(db) {
   const s = db.settings;
-  return { feedPaused: Boolean(s.feedPaused), feedPausedAt: s.feedPausedAt || null, aiPaused: Boolean(s.aiPaused), aiPausedAt: s.aiPausedAt || null };
+  return { feedPaused: Boolean(s.feedPaused), feedPausedAt: s.feedPausedAt || null, aiPaused: Boolean(s.aiPaused), aiPausedAt: s.aiPausedAt || null,
+    prioritySources: focusSources(db).filter((x) => x.enabled && x.priority).length };
 }
 
 export function upgradeDb(db) {
@@ -683,6 +704,7 @@ export function updateSettings(db, b = {}) {
   if (MODELS.some((m) => m.id === b.model)) s.model = b.model;
   if (["low", "medium", "high"].includes(b.effort)) s.effort = b.effort;
   if (b.refreshMinutes) s.refreshMinutes = Math.max(1, Math.min(1440, Number(b.refreshMinutes) || 15));
+  if (b.priorityMinutes) s.priorityMinutes = Math.max(1, Math.min(1440, Number(b.priorityMinutes) || 2));
   const whole = (v, min, max) => Math.max(min, Math.min(max, Math.round(Number(String(v).replace(",", ".")) || 0)));
   if (b.resumeFeedHours !== undefined) s.resumeFeedHours = whole(b.resumeFeedHours, 0, 720);
   if (b.resumeAiHours !== undefined) s.resumeAiHours = whole(b.resumeAiHours, 0, 720);

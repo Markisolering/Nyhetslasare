@@ -21,7 +21,7 @@ import { seedSources, SUGGESTIONS_BY_FOCUS } from "../../../docs/shared/suggesti
 const UA = "Mozilla/5.0 (compatible; Nyhetslasare/1.0; +https://github.com/Markisolering/Nyhetslasare)";
 const TICK_MS = 5 * 60e3; // hur ofta tjänsten som längst sover mellan kontrollerna
 // Vaknar oftare när flödet ska uppdateras oftare än var 5:e minut.
-const tickMs = (settings) => Math.min(TICK_MS, (settings.refreshMinutes || 15) * 60e3);
+const tickMs = (db) => Math.min(TICK_MS, core.tickMinutes(db) * 60e3);
 const CONCURRENCY = 6; // källor som hämtas samtidigt
 const FETCH_TIMEOUT_MS = 20000;
 const AI_ROUNDS_PER_TICK = 6; // högst så många sorteringsomgångar per väckning
@@ -257,7 +257,7 @@ export class NewsDB extends DurableObject {
     try {
       await this.tick(full);
     } finally {
-      if (!this.db.settings.feedPaused) await this.ctx.storage.setAlarm(Date.now() + tickMs(this.db.settings));
+      if (!this.db.settings.feedPaused) await this.ctx.storage.setAlarm(Date.now() + tickMs(this.db));
     }
   }
 
@@ -269,9 +269,8 @@ export class NewsDB extends DurableObject {
     // Nattpaus och avstängt flöde: bara Uppdatera alla (full) hämtar, men
     // väntande artiklar sorteras.
     if (!full && (core.inQuietHours(db.settings) || db.settings.feedPaused)) full = null;
-    const maxAge = db.settings.refreshMinutes * 60e3;
     const wanted = full === null ? [] : core.focusSources(db)
-      .filter((s) => s.enabled && (full || !s.lastFetched || Date.now() - new Date(s.lastFetched).getTime() > maxAge - 30e3))
+      .filter((s) => s.enabled && (full || core.isStale(db, s)))
       .sort((a, b) => new Date(a.lastFetched || 0) - new Date(b.lastFetched || 0));
     if (wanted.length) {
       this.refreshing = true;

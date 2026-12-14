@@ -307,3 +307,12 @@ html, body { overflow-x: clip; }
 .key-box.detached > summary { display: list-item; cursor: pointer; font-weight: 600; color: var(--muted); padding: 4px 0; }
 .key-box.detached[open] > summary { margin-bottom: 8px; }
 .key-box.detached .key-label { display: none; }
+
+/* Ordning i flödet och prioriterade källor */
+.feed-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.feed-meta p { margin: 0; }
+.sort-toggle { background: none; border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; font-size: 13px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.sort-toggle.on { color: var(--accent2); border-color: var(--accent2); font-weight: 600; }
+.arrived { color: var(--accent2); }
+.prio-btn.on { background: var(--accent2); border-color: var(--accent2); color: #fff; }
+.prio-badge { background: var(--accent2); color: #fff; }

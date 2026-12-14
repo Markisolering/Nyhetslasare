@@ -1,7 +1,7 @@
 // Hämtar artiklar från RSS/Atom-flöden och JSON-API:er (serverversionen).
 import Parser from "rss-parser";
 import * as store from "./store.js";
-import { addItems, feedCandidates, focusSources, looksLikeWrongFeedUrl, mapJsonItems, parseSitemap, prune, sectionFilter, stripHtml, toDate } from "../docs/shared/core.js";
+import { addItems, feedCandidates, focusSources, isStale, looksLikeWrongFeedUrl, mapJsonItems, parseSitemap, prune, sectionFilter, stripHtml, toDate } from "../docs/shared/core.js";
 
 const UA = "Nyhetslasare/0.1 (personlig nyhetsläsare)";
 const parser = new Parser({ timeout: 20000, headers: { "User-Agent": UA }, customFields: { item: [["source", "source", { keepArray: true }]] } });
@@ -89,9 +89,10 @@ export async function refreshSource(source) {
   return added;
 }
 
-export async function refreshAll() {
+// onlyStale: hämta bara källor vars intervall har gått.
+export async function refreshAll(onlyStale = false) {
   const db = store.get();
-  const results = await Promise.all(focusSources(db).filter((s) => s.enabled).map(refreshSource));
+  const results = await Promise.all(focusSources(db).filter((s) => s.enabled && (!onlyStale || isStale(db, s))).map(refreshSource));
   prune(db);
   store.save();
   return results.reduce((a, b) => a + b, 0);

@@ -316,9 +316,7 @@ function stopRefresh() {
 function refreshAll(onlyStale = false, auto = false) {
   // Nattpaus: automatisk uppdatering väntar, Uppdatera alla fungerar ändå.
   if (auto && (core.inQuietHours(db.settings) || db.settings.feedPaused)) return false;
-  const maxAge = db.settings.refreshMinutes * 60e3;
-  const wanted = core.focusSources(db).filter((s) =>
-    s.enabled && (!onlyStale || !s.lastFetched || Date.now() - new Date(s.lastFetched).getTime() > maxAge));
+  const wanted = core.focusSources(db).filter((s) => s.enabled && (!onlyStale || core.isStale(db, s)));
   if (!wanted.length) {
     ai.classifyPending();
     return false;
@@ -397,11 +395,12 @@ async function runRefresh(sources) {
   }
 }
 
-// Uppdatera automatiskt medan appen är öppen.
+// Uppdatera automatiskt medan appen är öppen. Kollar varje minut och hämtar de
+// källor vars intervall har gått (prioriterade källor har ett eget intervall).
 let timer;
 function schedule() {
   clearInterval(timer);
-  timer = setInterval(() => refreshAll(false, true), db.settings.refreshMinutes * 60e3);
+  timer = setInterval(() => refreshAll(true, true), 60e3);
 }
 schedule();
 refreshAll(true, true);

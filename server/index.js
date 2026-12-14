@@ -114,11 +114,11 @@ app.delete("/api/sources/:id", handle((req) => {
 
 // ---------- Uppdatering & AI ----------
 let refreshing = false;
-async function refreshAndClassify() {
+async function refreshAndClassify(onlyStale = false) {
   if (refreshing) return 0;
   refreshing = true;
   try {
-    const added = await fetcher.refreshAll();
+    const added = await fetcher.refreshAll(onlyStale);
     db.settings.feedResumeCutoff = null;
     ai.classifyPending();
     return added;
@@ -178,7 +178,8 @@ app.use(express.static(path.resolve("docs"), { extensions: ["html"] }));
 let timer = null;
 function scheduleRefresh() {
   clearInterval(timer);
-  timer = setInterval(() => !core.inQuietHours(db.settings) && !db.settings.feedPaused && refreshAndClassify(), db.settings.refreshMinutes * 60e3);
+  // Kollar varje minut och hämtar de källor vars intervall har gått.
+  timer = setInterval(() => !core.inQuietHours(db.settings) && !db.settings.feedPaused && refreshAndClassify(true), 60e3);
 }
 scheduleRefresh();
 

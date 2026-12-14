@@ -11,6 +11,7 @@ const TAB_CTX = { feed: "feed", stories: "story", saved: "saved" };
 const state = {
   tab: "feed", view: "sorted", region: "", category: "", q: "", editing: null, savedView: "starred",
   time: localStorage.getItem("nyhetslasare-time") || "1",
+  sort: localStorage.getItem("nyhetslasare-sort") === "arrival" ? "arrival" : "published",
   // Extra flödet bredvid (datorvyn).
   view2: "sorted", region2: "int", category2: "",
   ...JSON.parse(localStorage.getItem("nyhetslasare-feed2") || "{}"),
@@ -72,6 +73,12 @@ function esc(s = "") {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
 
+// I Senast inkommet: visa när en äldre artikel kom in, så att ordningen går att förstå.
+function arrivedNote(i, ctx) {
+  if (ctx !== "feed" || state.sort !== "arrival" || !i.fetchedAt) return "";
+  const lag = new Date(i.fetchedAt) - new Date(i.published);
+  return lag > 15 * 60e3 ? ` · <span class="arrived">inkom ${ago(i.fetchedAt) === "nyss" ? "nyss" : "för " + ago(i.fetchedAt) + " sedan"}</span>` : "";
+}
 function ago(iso) {
   const min = Math.round((Date.now() - new Date(iso)) / 60000);
   if (min < 1) return "nyss";
@@ -513,7 +520,7 @@ function itemHtml(i, ctx = "feed", view = state.view) {
     : "";
   return `<article class="card item ${dim ? "dim" : ""} ${leaving ? "leaving" : ""} ${i.read ? "read" : i.starred ? "saved" : ""}" data-id="${i.id}">
     ${flagsHtml(i.countries)}
-    <div class="item-meta head"><strong>${esc(i.sourceName)}</strong> · ${ago(i.published)}${i.read && ctx === "feed" ? ` · <span class="read-note">Läst</span>` : ""}</div>
+    <div class="item-meta head"><strong>${esc(i.sourceName)}</strong> · ${ago(i.published)}${arrivedNote(i, ctx)}${i.read && ctx === "feed" ? ` · <span class="read-note">Läst</span>` : ""}</div>
     <a class="item-title" href="${esc(i.link)}" target="_blank" rel="noopener">${esc(i.title)}</a>
     ${i.summary ? `<p class="item-summary">${esc(i.summary)}</p>` : ""}
     <div class="item-meta">${badges}</div>
@@ -533,16 +540,33 @@ function itemHtml(i, ctx = "feed", view = state.view) {
 // Ritar om flödet från senaste data utan att hämta igen (för sammanfattningar).
 let lastFeedData = null;
 let lastFeed2Data = null;
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".sort-toggle")) return;
+  state.sort = state.sort === "arrival" ? "published" : "arrival";
+  localStorage.setItem("nyhetslasare-sort", state.sort);
+  renderSort();
+  loadFeed();
+});
+renderSort();
+
 function rerenderFeed() {
   if (lastFeedData) $("#feed-list").innerHTML = lastFeedData.items.map((i) => itemHtml(i, "feed")).join("");
   if (lastFeed2Data && splitOn()) $("#feed2-list").innerHTML = lastFeed2Data.items.map((i) => itemHtml(i, "feed", state.view2)).join("");
 }
 
 const countText = (d) => `${d.total} artiklar` + (d.total > d.items.length ? ` (visar ${d.items.length})` : "");
+// Ordning: publiceringstid eller när appen hämtade artikeln.
+function renderSort() {
+  for (const b of $$(".sort-toggle")) {
+    b.textContent = state.sort === "arrival" ? "Senast inkommet" : "Senast publicerat";
+    b.classList.toggle("on", state.sort === "arrival");
+    b.setAttribute("aria-pressed", String(state.sort === "arrival"));
+  }
+}
 
 async function loadFeed() {
-  const params = new URLSearchParams({ view: state.view, region: state.region, category: state.category, q: state.q });
-  const params2 = new URLSearchParams({ view: state.view2, region: state.region2, category: state.category2 });
+  const params = new URLSearchParams({ view: state.view, region: state.region, category: state.category, q: state.q, sort: state.sort });
+  const params2 = new URLSearchParams({ view: state.view2, region: state.region2, category: state.category2, sort: state.sort });
   const [data, data2] = await Promise.all([api("/api/items?" + params), splitOn() ? api("/api/items?" + params2) : null]);
   lastFeedData = data;
   lastFeed2Data = data2;
@@ -754,19 +778,26 @@ function sourceErrorHtml(s) {
 async function loadSources() {
   const [sources, GROUPS] = await Promise.all([api("/api/sources"), api("/api/suggestions")]);
   $("#sources-list").innerHTML = sources.length
-    ? sources.map((s) => `<div class="card source ${s.enabled ? "" : "disabled"}" data-id="${s.id}">
+    ? [...sources].sort((a, b) => Boolean(b.priority) - Boolean(a.priority)).map((s) => `<div class="card source ${s.enabled ? "" : "disabled"} ${s.priority ? "prio" : ""}" data-id="${s.id}">
         <div>
-          <div class="name">${esc(s.name)} <span class="badge region">${s.region === "se" ? "SE" : "INT"}</span> <span class="badge">${s.type.toUpperCase()}</span></div>
+          <div class="name">${esc(s.name)} ${s.priority ? `<span class="badge prio-badge">Prioriterad</span> ` : ""}<span class="badge region">${s.region === "se" ? "SE" : "INT"}</span> <span class="badge">${s.type.toUpperCase()}</span></div>
           <div class="muted small">${s.enabled ? "" : "<strong>Pausad</strong> · "}${s.itemCount} ${s.itemCount === 1 ? "artikel" : "artiklar"}${s.lastFetched ? " · hämtad " + (ago(s.lastFetched) === "nyss" ? "nyss" : ago(s.lastFetched) + " sedan") : ""}</div>
           ${sourceErrorHtml(s)}
         </div>
         <div class="source-btns">
+          <button data-prio="${s.id}" class="prio-btn ${s.priority ? "on" : ""}" aria-pressed="${Boolean(s.priority)}" title="${s.priority ? "Hämta som vanligt igen" : "Hämta oftare (eget intervall under Inställningar → Flöde)"}">Prio</button>
           <button data-toggle="${s.id}" class="${s.enabled ? "" : "primary"}" title="${s.enabled ? "Hämta inte den här källan tills vidare" : "Hämta källan igen"}">${s.enabled ? "Pausa" : "Starta"}</button>
           <button data-edit="${s.id}">Ändra</button>
         </div>
       </div>`).join("")
     : `<div class="empty">Inga källor än. Lägg till ett RSS-flöde eller välj bland förslagen nedan.</div>`;
   $$("[data-edit]").forEach((b) => b.addEventListener("click", () => openSource(sources.find((s) => s.id === b.dataset.edit))));
+  $$("[data-prio]").forEach((b) => b.addEventListener("click", async () => {
+    const s = sources.find((x) => x.id === b.dataset.prio);
+    b.disabled = true;
+    await api(`/api/sources/${s.id}`, { method: "PUT", body: { priority: !s.priority } });
+    loadSources();
+  }));
   $$("[data-toggle]").forEach((b) => b.addEventListener("click", async () => {
     const s = sources.find((x) => x.id === b.dataset.toggle);
     b.disabled = true;
@@ -928,6 +959,9 @@ async function loadSettings() {
   if (!freq.some(([m]) => m === s.refreshMinutes)) freq.push([s.refreshMinutes, `Var ${s.refreshMinutes}:e minut`]);
   $("#s-refreshMinutes").innerHTML = freq.sort((a, b) => a[0] - b[0])
     .map(([m, label]) => `<option value="${m}" ${m === s.refreshMinutes ? "selected" : ""}>${label}</option>`).join("");
+  const pm = s.priorityMinutes || 2;
+  const pfreq = freq.some(([m]) => m === pm) ? freq : [...freq, [pm, `Var ${pm}:e minut`]].sort((a, b) => a[0] - b[0]);
+  $("#s-priorityMinutes").innerHTML = pfreq.map(([m, label]) => `<option value="${m}" ${m === pm ? "selected" : ""}>${label}</option>`).join("");
   $("#s-quietEnabled").checked = Boolean(s.quietEnabled);
   $("#s-quietFrom").value = String(s.quietFrom ?? 23);
   $("#s-quietTo").value = String(s.quietTo ?? 6);
@@ -958,6 +992,7 @@ $("#settings-form").addEventListener("submit", async (e) => {
     effort: $("#s-effort").value,
     profile: $("#s-profile").value,
     refreshMinutes: $("#s-refreshMinutes").value,
+    priorityMinutes: $("#s-priorityMinutes").value,
     quietEnabled: $("#s-quietEnabled").checked,
     quietFrom: $("#s-quietFrom").value,
     quietTo: $("#s-quietTo").value,
@@ -1000,7 +1035,7 @@ function showControl(s, limit, st = {}) {
   $("#ctrl-feed").closest(".ctrl-row").classList.toggle("off", !feedOn);
   $("#ctrl-ai").closest(".ctrl-row").classList.toggle("off", !aiOn || limit?.reason === "budget");
   $("#ctrl-feed-text").textContent = feedOn
-    ? `På. Hämtar ${freqText(s.refreshMinutes)}${s.quietEnabled ? `, nattpaus ${String(s.quietFrom).padStart(2, "0")}–${String(s.quietTo).padStart(2, "0")}` : ""}.` +
+    ? `På. Hämtar ${freqText(s.refreshMinutes)}${st.control?.prioritySources ? `, prioriterade källor (${st.control.prioritySources}) ${freqText(s.priorityMinutes || 2)}` : ""}${s.quietEnabled ? `, nattpaus ${String(s.quietFrom).padStart(2, "0")}–${String(s.quietTo).padStart(2, "0")}` : ""}.` +
       (st.nextWake ? ` Molntjänsten vaknar nästa gång ${new Date(st.nextWake).toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" })}.` : "")
     : `Av${s.feedPausedAt ? " sedan " + when(s.feedPausedAt) : ""}. Ingenting hämtas${s.mode === "cloud" && !st.nextWake ? " och molntjänsten sover" : ""}.`;
   $("#ctrl-ai-text").textContent = aiOn
