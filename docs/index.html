@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
-  <link rel="stylesheet" href="style.css?v=50">
+  <link rel="stylesheet" href="style.css?v=51">
 </head>
 <body>
   <div id="login" class="screen hidden">
@@ -196,16 +196,16 @@
           <details class="alert-log-wrap"><summary>Senaste larm</summary><div id="alert-log"></div></details>
           </div>
         </details>
-        <details class="card set-group" data-group="ai">
-          <summary><h2>Bevakning och AI-sortering</h2></summary>
-          <div class="set-body sub-list">
-          <details class="set-group sub-group" data-group="ai-focus">
-            <summary><h3>Bevakningsområde</h3></summary>
-            <div class="form set-body">
+        <details class="card set-group" data-group="focus">
+          <summary><h2>Bevakning</h2></summary>
+          <div class="form set-body">
           <div class="segmented wrap" id="focus-choice" role="radiogroup" aria-label="Bevakning"></div>
           <p class="muted small">Varje område har egna källor, en egen profil för AI:n och egna typer (t.ex. Film eller Fotboll). Området kan också bytas med menyn Ämne i Flöde. Bara källorna i valt område hämtas och sorteras, de andra vilar. Första gången du väljer ett område läggs några standardkällor in, och fler finns under Källor → Förslag på källor.</p>
-            </div>
-          </details>
+          </div>
+        </details>
+        <details class="card set-group" data-group="ai">
+          <summary><h2>AI-sortering</h2></summary>
+          <div class="set-body sub-list">
           <details class="set-group sub-group" data-group="ai-main">
             <summary><h3>AI-sortering, nyckel och modell</h3></summary>
             <div class="form set-body">
@@ -236,6 +236,18 @@
           <p class="muted small">AI:n lär sig också av dina 👍/👎 i flödet.</p>
             </div>
           </details>
+          <details class="set-group sub-group" data-group="ai-types">
+            <summary><h3>Sortera bort texttyper</h3></summary>
+            <div class="form set-body">
+          <p class="muted small">Valda texttyper hamnar under Bortsorterat och räknas inte under Många medier. Gäller direkt.</p>
+          <label class="switch-row"><input type="checkbox" name="hideTypes" value="opinion"> Åsiktstexter (krönikor, ledare, debatt, kommentarer)</label>
+          <label class="switch-row"><input type="checkbox" name="hideTypes" value="analysis"> Analyser</label>
+          <label class="switch-row"><input type="checkbox" name="hideTypes" value="review"> Recensioner</label>
+          <label class="switch-row"><input type="checkbox" name="hideTypes" value="feature"> Reportage och intervjuer utan nyhet</label>
+          <p class="muted small">AI:n avgör texttypen. Utan AI används enklare regler (t.ex. "Krönika:" i rubriken eller /debatt/ i adressen). Artiklar som AI:n bedömde innan den här inställningen fanns får texttyp om du trycker Sortera om allt längre ned.</p>
+          
+            </div>
+          </details>
           <details class="set-group sub-group" data-group="ai-brief">
             <summary><h3>Sammanfatta</h3></summary>
             <div class="form set-body">
@@ -250,17 +262,6 @@
           <button id="reclassify-btn" class="block">Sortera om allt</button>
             </div>
           </details>
-          </div>
-        </details>
-        <details class="card set-group" data-group="types">
-          <summary><h2>Sortera bort texttyper</h2></summary>
-          <div class="form set-body">
-          <p class="muted small">Valda texttyper hamnar under Bortsorterat och räknas inte under Många medier. Gäller direkt.</p>
-          <label class="switch-row"><input type="checkbox" name="hideTypes" value="opinion"> Åsiktstexter (krönikor, ledare, debatt, kommentarer)</label>
-          <label class="switch-row"><input type="checkbox" name="hideTypes" value="analysis"> Analyser</label>
-          <label class="switch-row"><input type="checkbox" name="hideTypes" value="review"> Recensioner</label>
-          <label class="switch-row"><input type="checkbox" name="hideTypes" value="feature"> Reportage och intervjuer utan nyhet</label>
-          <p class="muted small">AI:n avgör texttypen. Utan AI används enklare regler (t.ex. "Krönika:" i rubriken eller /debatt/ i adressen). Artiklar som AI:n bedömde innan den här inställningen fanns får texttyp om du trycker Sortera om allt längre ned.</p>
           </div>
         </details>
         <details class="card set-group" data-group="feed">
@@ -424,6 +425,6 @@
       };
     })();
   </script>
-  <script src="app.js?v=50" type="module"></script>
+  <script src="app.js?v=51" type="module"></script>
 </body>
 </html>
