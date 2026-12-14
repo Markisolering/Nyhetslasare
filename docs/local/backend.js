@@ -525,6 +525,7 @@ const routes = [
     ai.classifyPending();
     return { ok: true };
   }],
+  ["GET", /^\/api\/ai\/pending$/, () => core.pendingItemsList(db)],
   ["GET", /^\/api\/status$/, () => ({
     ai: { ...ai.status, configured: ai.isConfigured(), pending: core.pendingForAi(db), oldestPending: core.oldestPending(db), limit: core.aiLimitStatus(db) },
     briefsRunning: core.briefsRunning(),

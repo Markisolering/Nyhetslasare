@@ -1966,7 +1966,14 @@ function showAiProgress(st) {
   }
   box.className = "ai-status-box " + cls;
   $(".ai-bar i", box).style.width = Math.max(4, Math.min(100, pct)) + "%";
-  if (!$("#ai-detail").classList.contains("hidden")) $("#ai-detail").innerHTML = aiDetailHtml(st);
+  if (!$("#ai-detail").classList.contains("hidden")) {
+    const list = $("#ai-detail .ai-pending-list");
+    const scroll = list ? list.scrollTop : 0;
+    $("#ai-detail").innerHTML = aiDetailHtml(st);
+    const list2 = $("#ai-detail .ai-pending-list");
+    if (list2) list2.scrollTop = scroll;
+    if (pendingOpen && pendingData && pendingData.total !== st.ai.pending) loadPendingList();
+  }
 }
 function aiDetailHtml(st) {
   const a = st.ai;
@@ -1986,8 +1993,42 @@ function aiDetailHtml(st) {
   if (a.lastRun) lines.push(`<span class="muted">Senaste sortering: ${minutesAgo(a.lastRun)}${a.lastClassified ? `, ${a.lastClassified} artiklar` : ""}.</span>`);
   if (a.limit || st.control?.aiPaused || !a.configured) lines.push('<button type="button" class="link-btn" data-open-settings>Öppna Inställningar</button>');
   lines.push('<span class="muted">Flödet uppdateras av sig självt när artiklar blir sorterade.</span>');
-  return lines.map((l) => `<p>${l}</p>`).join("");
+  let html = lines.map((l) => `<p>${l}</p>`).join("");
+  if (a.pending) {
+    html += `<details class="ai-pending" ${pendingOpen ? "open" : ""}><summary>Visa artiklarna som väntar</summary><div class="ai-pending-list">${pendingListHtml()}</div></details>`;
+  }
+  return html;
 }
+
+// Utfällbar lista över artiklarna som väntar (hämtas när listan öppnas och
+// uppdateras sedan med statusen).
+let pendingOpen = false;
+let pendingData = null;
+const FOCUS_NAME = (id) => FILTERS.focus.options.find((o) => o.value === id)?.label || id;
+function pendingListHtml() {
+  if (!pendingData) return '<p class="muted">Hämtar…</p>';
+  if (!pendingData.items.length) return '<p class="muted">Inga artiklar väntar.</p>';
+  const many = new Set(pendingData.items.map((i) => i.focus)).size > 1;
+  return `<ol>${pendingData.items.map((i) => `<li>
+      <a href="${esc(i.link || "#")}" target="_blank" rel="noopener">${esc(i.title || "(utan rubrik)")}</a>
+      <span class="muted">${esc(i.source || "")}${many ? " · " + esc(FOCUS_NAME(i.focus)) : ""} · hämtad ${minutesAgo(i.fetchedAt || i.published)}${i.tries ? ` · ${i.tries} misslyckade försök` : ""}</span>
+    </li>`).join("")}</ol>` + (pendingData.total > pendingData.items.length ? `<p class="muted">… och ${pendingData.total - pendingData.items.length} till.</p>` : "");
+}
+async function loadPendingList() {
+  try {
+    pendingData = await api("/api/ai/pending");
+  } catch (err) {
+    pendingData = { items: [], total: 0 };
+    toast("Kunde inte hämta listan: " + err.message);
+  }
+  const box = $("#ai-detail .ai-pending-list");
+  if (box) box.innerHTML = pendingListHtml();
+}
+$("#ai-detail").addEventListener("toggle", (e) => {
+  if (!e.target.classList?.contains("ai-pending")) return;
+  pendingOpen = e.target.open;
+  if (pendingOpen) loadPendingList();
+}, true);
 $("#ai-status-box").addEventListener("click", (e) => {
   e.stopPropagation();
   const d = $("#ai-detail");

@@ -544,6 +544,7 @@ export class NewsDB extends DurableObject {
         await this.requestRefresh(false);
         return { ok: true };
       }],
+      ["GET", /^\/api\/ai\/pending$/, () => core.pendingItemsList(db)],
       ["GET", /^\/api\/status$/, async () => ({
         nextWake: (await this.ctx.storage.getAlarm()) || null,
         ai: { ...this.ai.status, configured: this.ai.isConfigured(), pending: core.pendingForAi(db), oldestPending: core.oldestPending(db), limit: core.aiLimitStatus(db) },

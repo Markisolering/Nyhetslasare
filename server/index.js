@@ -202,6 +202,7 @@ app.post("/api/alerts/test", handle(async (req) => {
   return { ok: sent > 0, sent, devices: subs.length };
 }));
 
+app.get("/api/ai/pending", handle(() => core.pendingItemsList(db)));
 app.get("/api/status", handle(() => ({
   ai: { ...ai.status, configured: ai.isConfigured(), pending: core.pendingForAi(db), oldestPending: core.oldestPending(db), limit: core.aiLimitStatus(db) },
   briefsRunning: core.briefsRunning(),

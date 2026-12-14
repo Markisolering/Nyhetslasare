@@ -14,6 +14,19 @@ export function oldestPending(db) {
   return Number.isFinite(min) ? new Date(min).toISOString() : null;
 }
 
+// Artiklarna som väntar på AI:n (för listan i appen), äldst hämtad först.
+export function pendingItemsList(db, limit = 100) {
+  const list = pendingList(db, activeItems(db))
+    .sort((a, b) => new Date(a.fetchedAt || a.published) - new Date(b.fetchedAt || b.published));
+  return {
+    total: list.length,
+    items: list.slice(0, limit).map((i) => ({
+      id: i.id, title: i.title, link: i.link, source: i.sourceName, focus: itemFocus(i),
+      published: i.published, fetchedAt: i.fetchedAt, tries: i.aiTries || 0,
+    })),
+  };
+}
+
 export { FOCUSES, itemFocus, profileFor };
 
 export const DEFAULT_PROFILE = FOCUSES.kultur.profile;

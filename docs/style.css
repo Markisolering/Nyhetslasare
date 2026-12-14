@@ -532,3 +532,13 @@ html[data-theme="lavendel"] { --bg: #f2f0fa; --card: #ffffff; --card2: #e7e3f5; 
 .ai-detail .link-btn { background: none; border: 0; padding: 0; color: var(--accent2); text-decoration: underline; cursor: pointer; font-size: 14px; }
 .ai-bar-row { display: inline-flex; align-items: center; gap: 5px; }
 .ai-bar-label { font-size: 9px; font-weight: 700; letter-spacing: .04em; color: var(--muted); line-height: 1; }
+.ai-pending { margin-top: 6px; border-top: 1px solid var(--border); padding-top: 6px; }
+.ai-pending summary { cursor: pointer; font-weight: 600; color: var(--accent2); }
+.ai-pending-list { max-height: 45vh; overflow-y: auto; margin-top: 6px; }
+.ai-pending-list ol { margin: 0; padding-left: 20px; }
+.ai-pending-list li { margin: 0 0 6px; font-size: 13px; line-height: 1.35; }
+.ai-pending-list li a { color: var(--text); text-decoration: none; font-weight: 600; display: block; }
+.ai-pending-list li a:hover { text-decoration: underline; }
+.ai-pending-list li span { font-size: 12px; }
+.ai-detail { max-height: calc(100vh - 90px); overflow-y: auto; }
+@media (max-width: 600px) { .ai-detail { left: 12px; max-width: none; } }
