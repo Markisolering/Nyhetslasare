@@ -1,6 +1,7 @@
-# Nyhetsläsarens molntjänst. Se cloudflare/app/README.md.
+# Nyhetsläsarens molntjänst på Cloudflare (molnläge). Se cloudflare/app/README.md.
+# Ligger i repots rot så att Cloudflare hittar den utan extra inställningar.
 name = "nyhetslasare"
-main = "src/index.js"
+main = "cloudflare/app/src/index.js"
 compatibility_date = "2025-06-01"
 
 # Webbadresser som får använda tjänsten (kommaseparerade).

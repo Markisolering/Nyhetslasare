@@ -23,12 +23,7 @@ Cloudflare byter ibland namn på knapparna. Ser något annorlunda ut, leta efter
 1. Logga in på https://dash.cloudflare.com och gå till **Workers & Pages** (kan ligga under *Compute* eller *Build*).
 2. Klicka på **Create** och välj **Import a repository** (eller *Connect to Git*).
 3. Koppla ditt GitHub-konto och ge Cloudflare tillgång till repot **Markisolering/Nyhetslasare**.
-4. Välj repot och fyll i:
-   - **Project name:** `nyhetslasare` (måste heta exakt så).
-   - **Production branch:** `claude/news-sorting-ai-filter-dnxqn9`.
-   - **Root directory** / **Path** (under avancerade inställningar): `cloudflare/app`.
-   - **Build command:** lämna tomt.
-   - **Deploy command:** `npx wrangler deploy` (brukar vara förifyllt).
+4. Välj repot. **Project name** ska vara `nyhetslasare`. Övriga fält (gren, mapp, kommandon) kan lämnas som de är: inställningarna ligger i `wrangler.toml` i repots rot.
 5. Klicka på **Deploy** och vänta tills bygget är klart, ungefär en minut.
 
 Varje gång koden uppdateras i repot bygger Cloudflare om tjänsten automatiskt.
@@ -82,11 +77,9 @@ Den gamla proxyn (`nyhetsproxy`) behövs inte i molnläge. Du kan låta den vara
 ## Driftsätta själv (för den som har Node installerat)
 
 ```
-cd cloudflare/app
-npm install
 npx wrangler login
 npx wrangler deploy
 npx wrangler secret put APP_PASSWORD
 ```
 
-För att testa lokalt: skapa `cloudflare/app/.dev.vars` med `APP_PASSWORD=...` och kör `npx wrangler dev`.
+Kommandona körs i repots rot. För att testa lokalt: skapa `.dev.vars` i roten med `APP_PASSWORD=...` och kör `npx wrangler dev`.
