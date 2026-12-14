@@ -72,8 +72,11 @@ export function ageCutoff(settings) {
 
 // Artiklar i valt område som AI:n ska sortera (inom åldersgränserna).
 export function pendingCount(db, items) {
+  return pendingList(db, items).length;
+}
+export function pendingList(db, items) {
   const cutoff = ageCutoff(db.settings);
-  return items.filter((i) => !i.ai && (!cutoff || new Date(i.published) >= cutoff)).length;
+  return items.filter((i) => !i.ai && (!cutoff || new Date(i.published) >= cutoff));
 }
 
 // Är AI:n spärrad just nu? Gäller både sortering och sammanfattningar.

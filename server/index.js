@@ -203,7 +203,7 @@ app.post("/api/alerts/test", handle(async (req) => {
 }));
 
 app.get("/api/status", handle(() => ({
-  ai: { ...ai.status, configured: ai.isConfigured(), pending: core.pendingForAi(db), limit: core.aiLimitStatus(db) },
+  ai: { ...ai.status, configured: ai.isConfigured(), pending: core.pendingForAi(db), oldestPending: core.oldestPending(db), limit: core.aiLimitStatus(db) },
   briefsRunning: core.briefsRunning(),
   refreshing: lanes.normal,
   prio: { running: lanes.prio },

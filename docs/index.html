@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
-  <link rel="stylesheet" href="style.css?v=65">
+  <link rel="stylesheet" href="style.css?v=66">
   <script>
     // Designprofil (sparas per enhet). Sätts före första ritningen så att färgerna inte blinkar.
     window.NL_THEMES = {ljus:["light","#f4f4f6"],mork:["dark","#14161a"],ljusbla:["light","#e9f3fc"],midnatt:["dark","#0c1525"],salvia:["light","#edf3ee"],sand:["light","#f6f0e6"],lavendel:["light","#f2f0fa"]};
@@ -51,7 +51,10 @@
         <span id="focus-label" class="focus-label"></span>
       </div>
       <div class="topbar-actions">
-        <span id="ai-status" class="ai-status" title="AI-status"></span>
+        <button type="button" id="ai-status-box" class="ai-status-box" aria-expanded="false" title="AI-sortering: tryck för detaljer">
+          <span id="ai-status" class="ai-status"></span>
+          <span class="ai-bar-row" aria-hidden="true"><span class="ai-bar-label">AI</span><span class="ai-bar"><i></i></span></span>
+        </button>
         <button id="refresh-btn" class="icon-btn" aria-label="Uppdatera"><span>⟳</span></button>
       </div>
       </div>
@@ -398,6 +401,7 @@
       </div>
     </main>
 
+    <div id="ai-detail" class="ai-detail hidden" role="status"></div>
     <p id="toast" class="settings-msg muted small" aria-live="polite"></p>
     <nav class="tabbar">
       <button data-tab="feed" class="active">Flöde</button>
@@ -488,6 +492,6 @@
       };
     })();
   </script>
-  <script src="app.js?v=65" type="module"></script>
+  <script src="app.js?v=66" type="module"></script>
 </body>
 </html>

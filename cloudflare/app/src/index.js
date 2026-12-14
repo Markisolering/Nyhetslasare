@@ -29,6 +29,7 @@ const tickMs = (db) => Math.min(TICK_MS, core.tickMinutes(db) * 60e3);
 const CONCURRENCY = 6;
 const PRIO_CONCURRENCY = 2;
 const FETCH_TIMEOUT_MS = 20000;
+const MID_CLASSIFY_MS = 60e3; // sortering under en pågående hämtrunda, högst så ofta
 const AI_ROUNDS_PER_TICK = 6; // högst så många sorteringsomgångar per väckning
 
 // ---------- Workern: inloggning, CORS och vidarekoppling ----------
@@ -391,6 +392,15 @@ export class NewsDB extends DurableObject {
     await this.flush();
   }
 
+  // En lång hämtrunda ska inte hålla nya artiklar osorterade tills den är klar:
+  // högst en gång i minuten sorteras det som hunnit komma in.
+  classifyDuringRefresh() {
+    if (this.ai.status.running || Date.now() - (this.lastMidClassify || 0) < MID_CLASSIFY_MS) return;
+    if (!core.pendingForAi(this.db)) return;
+    this.lastMidClassify = Date.now();
+    this.ctx.waitUntil(this.ai.classifyPending().then(() => this.flush()).catch((err) => console.error("[ai]", err)));
+  }
+
   async runQueue(sources) {
     const queue = [...sources];
     let active = 0;
@@ -417,6 +427,7 @@ export class NewsDB extends DurableObject {
         if (source.lastError) this.progress.failed++;
         this.progress.done++;
         this.save();
+        this.classifyDuringRefresh();
       }
     };
     await Promise.all(Array.from({ length: CONCURRENCY }, worker));
@@ -533,7 +544,7 @@ export class NewsDB extends DurableObject {
       }],
       ["GET", /^\/api\/status$/, async () => ({
         nextWake: (await this.ctx.storage.getAlarm()) || null,
-        ai: { ...this.ai.status, configured: this.ai.isConfigured(), pending: core.pendingForAi(db), limit: core.aiLimitStatus(db) },
+        ai: { ...this.ai.status, configured: this.ai.isConfigured(), pending: core.pendingForAi(db), oldestPending: core.oldestPending(db), limit: core.aiLimitStatus(db) },
         briefsRunning: core.briefsRunning(),
         refreshing: this.refreshing,
         prio: { running: this.prioRunning, current: this.prioCurrent },

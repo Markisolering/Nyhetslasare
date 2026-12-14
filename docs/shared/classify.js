@@ -157,7 +157,8 @@ function recentStories(db) {
 
 export function createClassifier({ Anthropic, getDb, save, getApiKey, clientOptions = {}, onUsage = () => {} }) {
   let running = false;
-  const status = { running: false, lastRun: null, lastError: null, lastClassified: 0, blocked: null };
+  // runTotal/runDone: förloppet i pågående körning (för förloppsmätaren i appen).
+  const status = { running: false, lastRun: null, lastError: null, lastClassified: 0, blocked: null, runTotal: 0, runDone: 0 };
   const apiKey = () => getApiKey() || "";
   const isConfigured = () => Boolean(apiKey());
 
@@ -184,6 +185,8 @@ export function createClassifier({ Anthropic, getDb, save, getApiKey, clientOpti
         .filter((i) => !i.ai && active.has(itemFocus(i)) && (!cutoff || new Date(i.published) >= cutoff))
         .sort((a, b) => new Date(b.published) - new Date(a.published))
         .slice(0, Math.min(MAX_PER_RUN, left));
+      status.runTotal = pending.length;
+      status.runDone = 0;
       // Varje område sorteras för sig, med sin egen profil.
       const batches = [];
       for (const f of active) {
@@ -217,6 +220,7 @@ export function createClassifier({ Anthropic, getDb, save, getApiKey, clientOpti
           };
           done++;
         }
+        status.runDone += batch.length;
         save();
       }
     } catch (err) {

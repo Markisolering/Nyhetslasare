@@ -1789,10 +1789,6 @@ $("#power-toggle").addEventListener("click", () => {
   });
 });
 
-// Statusen uppe till höger leder till kontrollpanelen när något är avstängt.
-$("#ai-status").addEventListener("click", () => {
-  if ($("#ai-status").classList.contains("blocked")) $('.tabbar button[data-tab="settings"]').click();
-});
 
 // ---------- AI-kostnad ----------
 const kr = (v) => v.toLocaleString("sv-SE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " kr";
@@ -1922,6 +1918,7 @@ async function pollStatus() {
   else if (st.ai.lastError) el.textContent = "AI-fel";
   else el.textContent = st.ai.pending ? `${st.ai.pending} väntar på AI` : "AI klar";
   el.title = (feedOff ? "Flödet är avstängt. " : "") + (limit?.text || st.ai.lastError || "");
+  showAiProgress(st);
 
   // Visa nya artiklar och källstatus allteftersom de kommer in.
   const done = `${st.progress?.pass}-${st.progress?.done}-${st.items}-${st.ai.pending}-${st.briefsRunning}`;
@@ -1935,8 +1932,81 @@ async function pollStatus() {
   }
 
   if (state.tab === "settings") loadUsage();
+  // Tätare koll medan något pågår eller väntar på AI, så att nysorterade
+  // artiklar dyker upp i flödet av sig själva.
   if (busy || st.ai.running || st.briefsRunning) pollTimer = setTimeout(pollStatus, 2000);
+  else if (st.ai.pending && st.ai.configured && !st.ai.limit) pollTimer = setTimeout(pollStatus, 10000);
 }
+
+// Liten förloppsmätare för AI-sorteringen bredvid statustexten. Under en
+// körning: sorterade av det som körningen tog. Annars: hur stor del av
+// flödets senaste artiklar som är sorterade, och detaljer vid tryck.
+let lastAiStatus = null;
+function minutesAgo(iso) {
+  const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  return m < 1 ? "nyss" : m < 60 ? `${m} min sedan` : `${Math.floor(m / 60)} h ${m % 60} min sedan`;
+}
+function showAiProgress(st) {
+  lastAiStatus = st;
+  const box = $("#ai-status-box");
+  const a = st.ai;
+  let pct, cls;
+  if (a.running && a.runTotal) {
+    pct = (a.runDone / a.runTotal) * 100;
+    cls = "running";
+  } else if (a.limit || !a.configured || a.lastError || st.control?.aiPaused) {
+    pct = 100;
+    cls = "blocked";
+  } else if (a.pending) {
+    pct = 8;
+    cls = "waiting";
+  } else {
+    pct = 100;
+    cls = "idle";
+  }
+  box.className = "ai-status-box " + cls;
+  $(".ai-bar i", box).style.width = Math.max(4, Math.min(100, pct)) + "%";
+  if (!$("#ai-detail").classList.contains("hidden")) $("#ai-detail").innerHTML = aiDetailHtml(st);
+}
+function aiDetailHtml(st) {
+  const a = st.ai;
+  const lines = [];
+  if (a.running && a.runTotal) lines.push(`<b>Sorterar nu:</b> ${a.runDone} av ${a.runTotal} klara i den här omgången (${a.pending} kvar totalt).`);
+  else if (a.pending) lines.push(`<b>${a.pending} artiklar väntar</b> på AI-sortering.`);
+  else lines.push("<b>Allt är sorterat.</b>");
+  if (st.progress) lines.push(`Hämtar källor: ${st.progress.done} av ${st.progress.total}.`);
+  if (a.pending && a.oldestPending) lines.push(`Den som väntat längst hämtades ${minutesAgo(a.oldestPending)}.`);
+  if (st.control?.aiPaused) lines.push("AI:n är avstängd (Kontrollpanel), så inget sorteras.");
+  else if (a.limit) lines.push(esc(a.limit.text || "En AI-gräns är nådd."));
+  else if (!a.configured) lines.push("Ingen API-nyckel: lägg in den under Inställningar → AI-sortering.");
+  else if (a.lastError) lines.push("Senaste felet: " + esc(a.lastError));
+  else if (a.blocked) lines.push(esc(a.blocked));
+  else if (a.pending && !a.running) lines.push(st.refreshing ? "Sorteringen startar medan källorna hämtas (högst en gång i minuten) och när hämtningen är klar." : "Sorteringen startar vid nästa uppdatering, inom några minuter.");
+  if (a.lastRun) lines.push(`<span class="muted">Senaste sortering: ${minutesAgo(a.lastRun)}${a.lastClassified ? `, ${a.lastClassified} artiklar` : ""}.</span>`);
+  if (a.limit || st.control?.aiPaused || !a.configured) lines.push('<button type="button" class="link-btn" data-open-settings>Öppna Inställningar</button>');
+  lines.push('<span class="muted">Flödet uppdateras av sig självt när artiklar blir sorterade.</span>');
+  return lines.map((l) => `<p>${l}</p>`).join("");
+}
+$("#ai-status-box").addEventListener("click", (e) => {
+  e.stopPropagation();
+  const d = $("#ai-detail");
+  const show = d.classList.contains("hidden");
+  if (show && lastAiStatus) d.innerHTML = aiDetailHtml(lastAiStatus);
+  d.classList.toggle("hidden", !show);
+  $("#ai-status-box").setAttribute("aria-expanded", String(show));
+  if (show) pollStatus();
+});
+$("#ai-detail").addEventListener("click", (e) => {
+  if (!e.target.closest("[data-open-settings]")) return;
+  $("#ai-detail").classList.add("hidden");
+  $('.tabbar button[data-tab="settings"]').click();
+});
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("#ai-detail") && !e.target.closest("#ai-status-box")) {
+    $("#ai-detail").classList.add("hidden");
+    $("#ai-status-box").setAttribute("aria-expanded", "false");
+  }
+});
 
 async function start() {
   window.__nyhetslasareStarted = true;

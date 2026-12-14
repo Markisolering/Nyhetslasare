@@ -5,8 +5,14 @@ import { FOCUSES, DEFAULT_FOCUS, focusOf, itemFocus, profileFor, activeFocusList
 import { lateSeeds, seedSources, SUGGESTIONS } from "./suggestions.js";
 import { aiBlock } from "./limits.js";
 export { aiBlock, aiLimitStatus, inQuietHours, quietEndsIn } from "./limits.js";
-import { pendingCount, inHourWindow } from "./limits.js";
+import { pendingCount, pendingList, inHourWindow } from "./limits.js";
 export const pendingForAi = (db) => pendingCount(db, activeItems(db));
+// När den artikel som väntat längst på AI:n hämtades (ISO-tid) eller null.
+export function oldestPending(db) {
+  let min = Infinity;
+  for (const i of pendingList(db, activeItems(db))) min = Math.min(min, new Date(i.fetchedAt || i.published).getTime() || Infinity);
+  return Number.isFinite(min) ? new Date(min).toISOString() : null;
+}
 
 export { FOCUSES, itemFocus, profileFor };
 

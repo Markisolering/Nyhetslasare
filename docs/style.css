@@ -516,3 +516,19 @@ html[data-theme="lavendel"] { --bg: #f2f0fa; --card: #ffffff; --card2: #e7e3f5; 
 .theme-swatch i { flex: 1; }
 /* Fyra smala flöden: svenskkopplingsknappen visar bara flaggan. */
 @media (max-width: 1799px) { body.desktop[data-cols="4"] .col-se .se-word { display: none; } }
+
+/* AI-sorteringens förlopp uppe till höger: text + liten mätare, tryck för detaljer */
+.ai-status-box { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 3px; background: none; border: 0; padding: 2px 4px; border-radius: 8px; cursor: pointer; color: inherit; }
+.ai-status-box:hover { background: var(--card2); }
+.ai-bar { display: block; width: 84px; height: 4px; border-radius: 999px; background: var(--border); overflow: hidden; }
+.ai-bar i { display: block; height: 100%; width: 0; background: var(--accent2); border-radius: inherit; transition: width .4s; }
+.ai-status-box.idle .ai-bar i { background: var(--good); }
+.ai-status-box.waiting .ai-bar i { background: var(--muted); }
+.ai-status-box.blocked .ai-bar i { background: var(--bad); }
+.ai-status-box.running .ai-bar i { background: var(--accent2); }
+.ai-detail { position: fixed; top: 64px; right: 12px; z-index: 30; max-width: 340px; padding: 10px 14px; border-radius: 12px; background: var(--card); border: 1px solid var(--border); box-shadow: 0 8px 24px rgba(0,0,0,.18); font-size: 14px; line-height: 1.45; }
+.ai-detail p { margin: 0 0 4px; }
+.ai-detail p:last-child { margin: 0; }
+.ai-detail .link-btn { background: none; border: 0; padding: 0; color: var(--accent2); text-decoration: underline; cursor: pointer; font-size: 14px; }
+.ai-bar-row { display: inline-flex; align-items: center; gap: 5px; }
+.ai-bar-label { font-size: 9px; font-weight: 700; letter-spacing: .04em; color: var(--muted); line-height: 1; }

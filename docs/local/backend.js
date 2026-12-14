@@ -405,8 +405,15 @@ async function runQueue(sources, pass) {
     if (source.lastError) progress.failed++;
     progress.done++;
     save();
+    // Sortera det som hunnit komma in, högst en gång i minuten, i stället för
+    // att vänta tills hela rundan är klar.
+    if (!ai.status.running && Date.now() - lastMidClassify > 60e3 && core.pendingForAi(db)) {
+      lastMidClassify = Date.now();
+      ai.classifyPending();
+    }
   }
 }
+let lastMidClassify = 0;
 
 async function runRefresh(sources) {
   await runQueue(sources, 1);
@@ -519,7 +526,7 @@ const routes = [
     return { ok: true };
   }],
   ["GET", /^\/api\/status$/, () => ({
-    ai: { ...ai.status, configured: ai.isConfigured(), pending: core.pendingForAi(db), limit: core.aiLimitStatus(db) },
+    ai: { ...ai.status, configured: ai.isConfigured(), pending: core.pendingForAi(db), oldestPending: core.oldestPending(db), limit: core.aiLimitStatus(db) },
     briefsRunning: core.briefsRunning(),
     refreshing,
     paused,
