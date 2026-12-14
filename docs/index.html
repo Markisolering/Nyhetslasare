@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
-  <link rel="stylesheet" href="style.css?v=45">
+  <link rel="stylesheet" href="style.css?v=46">
 </head>
 <body>
   <div id="login" class="screen hidden">
@@ -31,7 +31,8 @@
       <div class="title-wrap">
         <div class="title-row">
           <h1 id="view-title">Flöde</h1>
-          <button type="button" id="se-toggle" class="se-toggle hidden" aria-pressed="false" title="Visa bara nyheter med svenskkoppling">Svenskkoppling</button>
+          <button type="button" id="se-toggle" class="se-toggle hidden" aria-pressed="false" title="Visa bara nyheter med svenskkoppling">🇸🇪-koppling</button>
+          <button type="button" id="alert-toggle" class="alert-toggle hidden" aria-pressed="false" aria-label="Larm på eller av" title="Larm på eller av (alla enheter)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path class="bell-slash" d="M3 3l18 18"/></svg></button>
         </div>
         <span id="focus-label" class="focus-label"></span>
       </div>
@@ -144,6 +145,37 @@
           <label>När flödet slås på: hämta artiklar från de senaste <input type="number" id="s-resumeFeedHours" min="0" max="720"> timmarna</label>
           <label>När AI:n slås på: sortera artiklar från de senaste <input type="number" id="s-resumeAiHours" min="0" max="720"> timmarna</label>
           <p class="muted small">Stäng av när du är ledig. Avstängt flöde: ingenting hämtas, varken i appen eller hos Cloudflare, och molntjänsten sover. Avstängd AI: ingen sortering och inga sammanfattningar, alltså inga AI-kostnader. Uppdatera alla fungerar ändå om du vill hämta en gång för hand. 0 timmar betyder ingen gräns.</p>
+        </div>
+        <div class="card form" id="alerts-card">
+          <h2>Larm</h2>
+          <div class="ctrl-row">
+            <div class="ctrl-info">
+              <strong>Larm på alla enheter</strong>
+              <p id="alerts-text" class="muted small"></p>
+            </div>
+            <button type="button" id="alerts-switch" class="switch" role="switch" aria-checked="false" aria-label="Larm på eller av"><span></span></button>
+          </div>
+          <div class="alert-device">
+            <p id="alert-device-text" class="muted small"></p>
+            <div class="alert-device-btns">
+              <button type="button" id="alert-device-btn"></button>
+              <button type="button" id="alert-test-btn">Skicka testlarm</button>
+            </div>
+          </div>
+          <h3>Larma när</h3>
+          <div class="alert-rules">
+            <label class="alert-rule"><input type="checkbox" data-rule="score"> <span>AI:n ger en artikel minst</span> <input type="number" data-min="score" min="0" max="100"> <span>poäng</span></label>
+            <label class="alert-rule"><input type="checkbox" data-rule="hot"> <span>En händelse rapporteras av minst</span> <input type="number" data-min="hot" min="2" max="30"> <span>oberoende medier</span></label>
+            <label class="alert-rule"><input type="checkbox" data-rule="swedish"> <span>🇸🇪-koppling och minst</span> <input type="number" data-min="swedish" min="0" max="100"> <span>poäng</span></label>
+            <label class="alert-rule"><input type="checkbox" data-rule="priority"> <span>Prioriterad källa och minst</span> <input type="number" data-min="priority" min="0" max="100"> <span>poäng</span></label>
+            <label class="alert-rule"><input type="checkbox" data-rule="keywords"> <span>Rubrik eller ingress innehåller ett bevakningsord</span></label>
+            <textarea id="alert-words" rows="2" placeholder="T.ex. Tre Kronor, Robyn, Melodifestivalen (skilj med komma)"></textarea>
+          </div>
+          <h3>Ämnen som larmar</h3>
+          <div id="alert-focuses" class="alert-focuses"></div>
+          <label>Högst <input type="number" id="alert-max" min="1" max="60"> larm per timme</label>
+          <p class="muted small">Samma händelse larmar bara en gång, även när fler medier skriver om den. Larmen följer nattpausen och flödets av/på. Poängreglerna gäller bara artiklar som AI:n inte sorterat bort. Bevakningsord larmar alltid. Ändringar sparas direkt.</p>
+          <details class="alert-log-wrap"><summary>Senaste larm</summary><div id="alert-log"></div></details>
         </div>
         <div class="card form" id="usage-card">
           <h2>AI-kostnad</h2>
@@ -346,6 +378,6 @@
       };
     })();
   </script>
-  <script src="app.js?v=45" type="module"></script>
+  <script src="app.js?v=46" type="module"></script>
 </body>
 </html>

@@ -16,6 +16,7 @@ import { parseFeedText } from "../../../docs/shared/feedparse.js";
 import { createClassifier } from "../../../docs/shared/classify.js";
 import { createBriefer } from "../../../docs/shared/brief.js";
 import * as usage from "../../../docs/shared/usage.js";
+import { createVapidKeys, sendPush } from "../../../docs/shared/webpush.js";
 import { seedSources, SUGGESTIONS_BY_FOCUS } from "../../../docs/shared/suggestions.js";
 
 const UA = "Mozilla/5.0 (compatible; Nyhetslasare/1.0; +https://github.com/Markisolering/Nyhetslasare)";
@@ -343,6 +344,45 @@ export class NewsDB extends DurableObject {
       await this.flush();
       if (!done || this.ai.status.lastError) break;
     }
+    await this.runAlerts();
+  }
+
+  // ---------- Larm ----------
+  // VAPID-nyckeln skapas första gången och sparas för sig (inte i exporten).
+  async vapid() {
+    if (!this.vapidKeys) {
+      this.vapidKeys = await this.ctx.storage.get("vapid");
+      if (!this.vapidKeys) {
+        this.vapidKeys = await createVapidKeys();
+        await this.ctx.storage.put("vapid", this.vapidKeys);
+      }
+    }
+    return this.vapidKeys;
+  }
+  pushContact() {
+    const origin = String(this.env.ALLOWED_ORIGINS || "").split(",").map((s) => s.trim()).find((s) => s.startsWith("https://"));
+    return this.env.PUSH_CONTACT || origin || "https://github.com";
+  }
+  async pushTo(subs, message) {
+    const vapid = await this.vapid();
+    let sent = 0;
+    for (const sub of subs) {
+      try {
+        const r = await sendPush(sub, message, vapid, this.pushContact());
+        if (r.ok) sent++;
+        if (r.gone) this.db.pushSubs = this.db.pushSubs.filter((x) => x.endpoint !== sub.endpoint);
+        else if (!r.ok) console.error("Push misslyckades", r.status);
+      } catch (err) {
+        console.error("Push misslyckades:", err);
+      }
+    }
+    return sent;
+  }
+  async runAlerts() {
+    const fresh = core.checkAlerts(this.db);
+    // Hämta listan för varje larm: enheter som försvunnit tas bort på vägen.
+    for (const e of fresh) if (this.db.pushSubs?.length) await this.pushTo(this.db.pushSubs, core.alertMessage(e));
+    await this.flush();
   }
 
   async runQueue(sources) {
@@ -522,6 +562,32 @@ export class NewsDB extends DurableObject {
         return withSave({ ok: true });
       }],
       ["GET", /^\/api\/export$/, () => db],
+      ["GET", /^\/api\/alerts$/, async () => ({
+        log: (db.alertLog || []).slice(0, 40),
+        devices: (db.pushSubs || []).map((s) => ({ device: s.device, endpoint: s.endpoint, at: s.at })),
+        publicKey: (await this.vapid()).publicKey,
+        push: true,
+      })],
+      ["POST", /^\/api\/alerts\/subscribe$/, async () => {
+        const sub = b?.subscription;
+        if (!sub?.endpoint || !sub.keys?.p256dh || !sub.keys?.auth) throw new Error("Ogiltig prenumeration");
+        db.pushSubs = (db.pushSubs || []).filter((s) => s.endpoint !== sub.endpoint);
+        db.pushSubs.push({ endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth }, device: String(b.device || "Enhet").slice(0, 80), at: new Date().toISOString() });
+        db.pushSubs = db.pushSubs.slice(-20);
+        await this.flush();
+        return { ok: true, devices: db.pushSubs.length };
+      }],
+      ["POST", /^\/api\/alerts\/unsubscribe$/, async () => {
+        db.pushSubs = (db.pushSubs || []).filter((s) => s.endpoint !== b?.endpoint);
+        await this.flush();
+        return { ok: true };
+      }],
+      ["POST", /^\/api\/alerts\/test$/, async () => {
+        const subs = (db.pushSubs || []).filter((s) => !b?.endpoint || s.endpoint === b.endpoint);
+        const sent = await this.pushTo(subs, { title: "Testlarm från Nyhetsläsaren", body: "Så här ser ett larm ut.", tag: "test" });
+        await this.flush();
+        return { ok: sent > 0, sent, devices: subs.length };
+      }],
       // Flyttar över allt från appens fristående läge (ersätter det som finns här).
       ["POST", /^\/api\/import$/, async () => {
         if (!b || !Array.isArray(b.sources) || !Array.isArray(b.items)) throw new Error("Ogiltig export");

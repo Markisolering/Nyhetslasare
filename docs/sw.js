@@ -1,6 +1,6 @@
 // Enkel service worker: gör appen installerbar och cachar skalet.
 // API-anrop går alltid mot nätet.
-const CACHE = "nyhetslasare-v45";
+const CACHE = "nyhetslasare-v46";
 const SHELL = ["./", "index.html", "style.css", "app.js", "icon.svg", "manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
@@ -23,5 +23,37 @@ self.addEventListener("fetch", (e) => {
         return res;
       })
       .catch(() => caches.match(e.request)),
+  );
+});
+
+// ---------- Larm (webbaviseringar) ----------
+// Ett tryck på aviseringen öppnar artikeln; knappen "Öppna appen" öppnar appen.
+self.addEventListener("push", (e) => {
+  let m = {};
+  try {
+    m = e.data ? e.data.json() : {};
+  } catch {
+    m = { title: e.data?.text() };
+  }
+  e.waitUntil(
+    self.registration.showNotification(m.title || "Nyhetsläsaren", {
+      body: m.body || "",
+      tag: m.tag,
+      icon: "icon.svg",
+      badge: "icon.svg",
+      data: { url: m.url || "" },
+      actions: m.url ? [{ action: "app", title: "Öppna appen" }] : [],
+    }),
+  );
+});
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const app = new URL("./", self.registration.scope).href;
+  const url = e.action === "app" || !e.notification.data?.url ? app : e.notification.data.url;
+  e.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((wins) => {
+      const open = url === app && wins.find((w) => w.url.startsWith(app));
+      return open ? open.focus() : self.clients.openWindow(url);
+    }),
   );
 });

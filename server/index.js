@@ -7,6 +7,7 @@ import * as ai from "./ai.js";
 import * as core from "../docs/shared/core.js";
 import * as usage from "../docs/shared/usage.js";
 import { SUGGESTIONS_BY_FOCUS } from "../docs/shared/suggestions.js";
+import { createVapidKeys, sendPush } from "../docs/shared/webpush.js";
 
 const PORT = process.env.PORT || 3000;
 const APP_PASSWORD = process.env.APP_PASSWORD || "";
@@ -146,6 +147,61 @@ app.post("/api/reclassify", handle(() => {
   ai.classifyPending();
   return { ok: true };
 }));
+// ---------- Larm ----------
+async function vapid() {
+  if (!db.vapid) {
+    db.vapid = await createVapidKeys();
+    store.save();
+  }
+  return db.vapid;
+}
+const pushContact = () => process.env.PUSH_CONTACT || "https://github.com";
+async function pushTo(subs, message) {
+  let sent = 0;
+  for (const sub of subs) {
+    try {
+      const r = await sendPush(sub, message, await vapid(), pushContact());
+      if (r.ok) sent++;
+      if (r.gone) db.pushSubs = db.pushSubs.filter((x) => x.endpoint !== sub.endpoint);
+    } catch (err) {
+      console.error("Push misslyckades:", err.message);
+    }
+  }
+  store.save();
+  return sent;
+}
+setInterval(async () => {
+  const fresh = core.checkAlerts(db);
+  if (!core.alertSettings(db.settings).enabled) return;
+  store.save();
+  for (const e of fresh) if (db.pushSubs?.length) await pushTo(db.pushSubs, core.alertMessage(e));
+}, 20000);
+app.get("/api/alerts", handle(async () => ({
+  log: (db.alertLog || []).slice(0, 40),
+  devices: (db.pushSubs || []).map((s) => ({ device: s.device, endpoint: s.endpoint, at: s.at })),
+  publicKey: (await vapid()).publicKey,
+  push: true,
+})));
+app.post("/api/alerts/subscribe", handle((req) => {
+  const sub = req.body?.subscription;
+  if (!sub?.endpoint || !sub.keys?.p256dh || !sub.keys?.auth) throw new Error("Ogiltig prenumeration");
+  db.pushSubs = (db.pushSubs || []).filter((s) => s.endpoint !== sub.endpoint);
+  db.pushSubs.push({ endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth }, device: String(req.body.device || "Enhet").slice(0, 80), at: new Date().toISOString() });
+  db.pushSubs = db.pushSubs.slice(-20);
+  store.save();
+  return { ok: true, devices: db.pushSubs.length };
+}));
+app.post("/api/alerts/unsubscribe", handle((req) => {
+  db.pushSubs = (db.pushSubs || []).filter((s) => s.endpoint !== req.body?.endpoint);
+  store.save();
+  return { ok: true };
+}));
+app.post("/api/alerts/test", handle(async (req) => {
+  const subs = (db.pushSubs || []).filter((s) => !req.body?.endpoint || s.endpoint === req.body.endpoint);
+  const sent = await pushTo(subs, { title: "Testlarm från Nyhetsläsaren", body: "Så här ser ett larm ut.", tag: "test" });
+  return { ok: sent > 0, sent, devices: subs.length };
+}));
+
 app.get("/api/status", handle(() => ({
   ai: { ...ai.status, configured: ai.isConfigured(), pending: core.pendingForAi(db), limit: core.aiLimitStatus(db) },
   briefsRunning: core.briefsRunning(),

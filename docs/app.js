@@ -215,8 +215,172 @@ $("#se-toggle").addEventListener("click", () => {
   loadFeed();
 });
 
+// ---------- Larm ----------
+let alertCfg = null; // larminställningarna (alerts) från servern
+let alertInfo = null; // { log, devices, publicKey, push }
+const notifSupported = () => typeof Notification !== "undefined" && "serviceWorker" in navigator;
+function deviceName() {
+  const ua = navigator.userAgent;
+  const os = /Android/.test(ua) ? "Android" : /iPhone|iPad/.test(ua) ? "iPhone/iPad" : /Windows/.test(ua) ? "Windows" : /Mac OS/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "Enhet";
+  const br = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "webbläsare";
+  return `${os} – ${br}`;
+}
+function keyBytes(b64) {
+  const s = atob(b64.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((b64.length + 3) % 4));
+  return Uint8Array.from(s, (c) => c.charCodeAt(0));
+}
+async function currentSub() {
+  if (!notifSupported() || !("PushManager" in window)) return null;
+  const reg = await navigator.serviceWorker.ready;
+  return reg.pushManager.getSubscription();
+}
+// Slår på larm för den här enheten: tillstånd för aviseringar och, med moln
+// eller server, en prenumeration som tjänsten skickar larmen till.
+async function enableDevice() {
+  if (!notifSupported()) throw new Error("Den här webbläsaren kan inte visa aviseringar.");
+  const perm = await Notification.requestPermission();
+  if (perm !== "granted") throw new Error("Aviseringar är blockerade. Tillåt dem i webbläsarens inställningar för sidan.");
+  alertInfo ||= await api("/api/alerts");
+  if (!alertInfo.push) return;
+  if (!("PushManager" in window)) throw new Error("Den här webbläsaren kan inte ta emot larm när appen är stängd. På iPhone: lägg först till appen på hemskärmen.");
+  const reg = await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  // Annan nyckel (t.ex. bytt från server till moln): börja om.
+  if (sub && localStorage.getItem("nyhetslasare-push-key") !== alertInfo.publicKey) {
+    await sub.unsubscribe().catch(() => {});
+    sub = null;
+  }
+  sub ||= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(alertInfo.publicKey) });
+  localStorage.setItem("nyhetslasare-push-key", alertInfo.publicKey);
+  await api("/api/alerts/subscribe", { method: "POST", body: { subscription: sub.toJSON(), device: deviceName() } });
+}
+async function disableDevice() {
+  const sub = await currentSub();
+  if (sub) {
+    await api("/api/alerts/unsubscribe", { method: "POST", body: { endpoint: sub.endpoint } }).catch(() => {});
+    await sub.unsubscribe().catch(() => {});
+  }
+}
+async function deviceState() {
+  if (!notifSupported()) return "unsupported";
+  if (Notification.permission === "denied") return "blocked";
+  if (Notification.permission !== "granted") return "off";
+  if (!alertInfo?.push) return "on";
+  const sub = await currentSub();
+  return sub && alertInfo.devices.some((d) => d.endpoint === sub.endpoint) ? "on" : "off";
+}
+function updateAlertToggle() {
+  const b = $("#alert-toggle");
+  b.classList.toggle("hidden", state.tab !== "feed" || !alertCfg);
+  const on = Boolean(alertCfg?.enabled);
+  b.classList.toggle("on", on);
+  b.setAttribute("aria-pressed", String(on));
+  b.title = on ? "Larm på (alla enheter). Tryck för att stänga av." : "Larm av. Tryck för att slå på (alla enheter).";
+}
+async function setAlertsEnabled(on) {
+  await api("/api/settings", { method: "PUT", body: { alerts: { enabled: on } } });
+  alertCfg = (await api("/api/settings")).alerts;
+  updateAlertToggle();
+  // Slås larmen på från en enhet som inte tar emot dem än: fråga direkt
+  // (kräver ett tryck, därför här och inte senare).
+  if (on && (await deviceState()) === "off") {
+    try {
+      await enableDevice();
+    } catch (err) {
+      alert(err.message);
+    }
+  }
+  if (state.tab === "settings") loadAlerts();
+}
+$("#alert-toggle").addEventListener("click", (e) => {
+  e.currentTarget.disabled = true;
+  setAlertsEnabled(!alertCfg?.enabled).finally(() => ($("#alert-toggle").disabled = false));
+});
+$("#alerts-switch").addEventListener("click", (e) => {
+  e.currentTarget.disabled = true;
+  setAlertsEnabled(!alertCfg?.enabled).finally(() => ($("#alerts-switch").disabled = false));
+});
+
+async function loadAlerts() {
+  const [s, info] = await Promise.all([api("/api/settings"), api("/api/alerts")]);
+  alertCfg = s.alerts;
+  alertInfo = info;
+  updateAlertToggle();
+  const a = alertCfg;
+  $("#alerts-switch").setAttribute("aria-checked", String(a.enabled));
+  $("#alerts-switch").closest(".ctrl-row").classList.toggle("off", !a.enabled);
+  $("#alerts-text").textContent = a.enabled
+    ? `På${a.since ? " sedan " + when(a.since) : ""}. Gäller alla enheter.` + (info.push ? ` Larm skickas till ${info.devices.length} ${info.devices.length === 1 ? "enhet" : "enheter"}.` : "")
+    : "Av. Inga larm skickas till någon enhet.";
+  const ds = await deviceState();
+  const local = !info.push;
+  $("#alert-device-text").textContent = {
+    unsupported: "Den här webbläsaren kan inte visa aviseringar.",
+    blocked: "Aviseringar är blockerade för appen i den här webbläsaren. Tillåt dem i webbläsarens inställningar för sidan.",
+    off: local ? "Den här enheten visar inga larm än." : "Den här enheten tar inte emot larm än.",
+    on: local ? "Den här enheten visar larm, men bara medan appen är öppen (fristående läge)." : "Den här enheten tar emot larm, även när appen är stängd.",
+  }[ds];
+  const devBtn = $("#alert-device-btn");
+  devBtn.classList.toggle("hidden", ds === "unsupported" || ds === "blocked" || (ds === "on" && local));
+  devBtn.textContent = ds === "on" ? "Sluta ta emot på den här enheten" : "Ta emot larm på den här enheten";
+  devBtn.dataset.state = ds;
+  $("#alert-test-btn").classList.toggle("hidden", ds !== "on");
+  for (const k of ["score", "hot", "swedish", "priority"]) {
+    $(`[data-rule="${k}"]`).checked = a[k].on;
+    $(`[data-min="${k}"]`).value = a[k].min;
+  }
+  $('[data-rule="keywords"]').checked = a.keywords.on;
+  if (document.activeElement !== $("#alert-words")) $("#alert-words").value = a.keywords.words.join(", ");
+  $("#alert-max").value = a.maxPerHour;
+  $("#alert-focuses").innerHTML = (s.focuses || []).map((f) =>
+    `<label class="switch-row"><input type="checkbox" value="${f.id}" ${a.focuses.includes(f.id) ? "checked" : ""}> ${esc(f.label)}</label>`).join("");
+  $("#alert-log").innerHTML = info.log.length
+    ? `<ul class="alert-log">${info.log.map((e) => `<li><span class="muted">${when(e.at)}</span> ${e.link ? `<a href="${esc(e.link)}" target="_blank" rel="noopener">${esc(e.title)}</a>` : esc(e.title)}
+        <span class="muted">– ${esc(e.source || "")} · ${esc(e.reason)}${e.held ? ` · ej skickat (${esc(e.held)})` : ""}</span></li>`).join("")}</ul>`
+    : `<p class="muted small">Inga larm än.</p>`;
+}
+async function saveAlertRules() {
+  const body = { keywords: { on: $('[data-rule="keywords"]').checked, words: $("#alert-words").value.split(",") } };
+  for (const k of ["score", "hot", "swedish", "priority"]) body[k] = { on: $(`[data-rule="${k}"]`).checked, min: $(`[data-min="${k}"]`).value };
+  body.focuses = $$("#alert-focuses input:checked").map((c) => c.value);
+  body.maxPerHour = $("#alert-max").value;
+  await api("/api/settings", { method: "PUT", body: { alerts: body } });
+  loadAlerts();
+}
+$("#alerts-card").addEventListener("change", (e) => {
+  if (e.target.matches(".alert-rules input, .alert-rules textarea, #alert-focuses input, #alert-max")) saveAlertRules();
+});
+$("#alert-device-btn").addEventListener("click", async (e) => {
+  const b = e.currentTarget;
+  b.disabled = true;
+  try {
+    if (b.dataset.state === "on") await disableDevice();
+    else await enableDevice();
+  } catch (err) {
+    alert(err.message);
+  } finally {
+    b.disabled = false;
+    loadAlerts();
+  }
+});
+$("#alert-test-btn").addEventListener("click", async (e) => {
+  const b = e.currentTarget;
+  b.disabled = true;
+  try {
+    const sub = await currentSub();
+    const r = await api("/api/alerts/test", { method: "POST", body: { endpoint: sub?.endpoint } });
+    b.textContent = r.ok ? "Testlarm skickat" : "Kunde inte skicka";
+  } catch (err) {
+    b.textContent = "Kunde inte skicka";
+  } finally {
+    setTimeout(() => { b.textContent = "Skicka testlarm"; b.disabled = false; }, 3000);
+  }
+});
+
 function render() {
   updateSeToggle();
+  updateAlertToggle();
+  if (state.tab === "settings") loadAlerts();
   if (state.tab === "feed") loadFeed();
   if (state.tab === "stories") loadStories();
   if (state.tab === "saved") loadSaved();
@@ -236,7 +400,7 @@ const FILTERS = {
       { value: "relevant", label: "Viktigt" },
       { value: "hot", label: "Många medier" },
       // Mjukt bindestreck: "Svensk-/koppling" på två rader när ordet inte får plats.
-      { value: "swedish", label: "Svenskkoppling", short: "Svensk\u00ADkoppling", wrap: true, notFor: "inrikes" },
+      { value: "swedish", label: "🇸🇪-koppling", wrap: true, notFor: "inrikes" },
       { value: "all", label: "Allt" },
       { value: "hidden", label: "Bortsorterat" },
     ],
@@ -1381,7 +1545,11 @@ async function start() {
   // Tidszonen behövs för dygnsgränser och nattpaus (även hos Cloudflare).
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   api("/api/settings").then((s) => tz && s.timeZone !== tz && api("/api/settings", { method: "PUT", body: { timeZone: tz } })).catch(() => {});
-  api("/api/settings").then(showFocus).catch(() => {});
+  api("/api/settings").then((s) => {
+    showFocus(s);
+    alertCfg = s.alerts;
+    updateAlertToggle();
+  }).catch(() => {});
   applyLayout();
   render();
   pollStatus();

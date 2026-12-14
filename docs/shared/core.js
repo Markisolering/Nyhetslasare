@@ -5,7 +5,7 @@ import { FOCUSES, DEFAULT_FOCUS, focusOf, itemFocus, profileFor } from "./focus.
 import { lateSeeds, seedSources } from "./suggestions.js";
 import { aiBlock } from "./limits.js";
 export { aiBlock, aiLimitStatus, inQuietHours } from "./limits.js";
-import { pendingCount } from "./limits.js";
+import { pendingCount, inQuietHours } from "./limits.js";
 export const pendingForAi = (db) => pendingCount(db, focusItems(db));
 
 export { FOCUSES, itemFocus, profileFor };
@@ -45,6 +45,7 @@ export const DEFAULT_SETTINGS = {
   quietFrom: 23,
   quietTo: 6,
   timeZone: "",
+  alerts: null, // larmregler, se alertSettings()
   settingsVersion: 3,
 };
 
@@ -715,6 +716,7 @@ export function publicSettings(db, extra = {}) {
   const focuses = Object.entries(FOCUSES).map(([id, f]) => ({ id, label: f.label }));
   return {
     ...rest,
+    alerts: alertSettings(db.settings),
     profile: profileFor(db.settings),
     profileIsDefault: !profiles?.[db.settings.focus],
     focuses,
@@ -780,4 +782,113 @@ export function updateSettings(db, b = {}) {
     if (r > 0 && r < 100) s.sekPerUsd = r;
   }
   if (Array.isArray(b.hideTypes)) s.hideTypes = b.hideTypes.filter((t) => t in TEXT_TYPES && t !== "news");
+  if (b.alerts && typeof b.alerts === "object") updateAlerts(s, b.alerts);
+}
+
+// ---------- Larm ----------
+// Varje regel kan slås på och av för sig. Larmen gäller bara artiklar som
+// kommit in efter att larmen slogs på (since), så att inget gammalt larmar.
+export function alertSettings(settings) {
+  const a = settings.alerts || {};
+  const rule = (k, on, min) => ({ on: a[k]?.on ?? on, min: a[k]?.min ?? min });
+  return {
+    enabled: Boolean(a.enabled),
+    since: a.since || null,
+    score: rule("score", true, 85),
+    hot: rule("hot", true, 5),
+    swedish: rule("swedish", false, 70),
+    priority: rule("priority", false, 60),
+    keywords: { on: a.keywords?.on ?? false, words: Array.isArray(a.keywords?.words) ? a.keywords.words : [] },
+    focuses: Array.isArray(a.focuses) ? a.focuses.filter((f) => FOCUSES[f]) : Object.keys(FOCUSES),
+    maxPerHour: a.maxPerHour ?? 6,
+  };
+}
+
+function updateAlerts(s, b) {
+  const a = alertSettings(s);
+  if (typeof b.enabled === "boolean" && b.enabled !== a.enabled) {
+    a.enabled = b.enabled;
+    if (b.enabled) a.since = new Date().toISOString();
+  }
+  for (const [k, lo, hi] of [["score", 0, 100], ["hot", 2, 30], ["swedish", 0, 100], ["priority", 0, 100]]) {
+    const r = b[k];
+    if (!r || typeof r !== "object") continue;
+    if (typeof r.on === "boolean") a[k].on = r.on;
+    if (r.min !== undefined && r.min !== "") a[k].min = Math.max(lo, Math.min(hi, Math.round(Number(r.min)) || lo));
+  }
+  if (b.keywords && typeof b.keywords === "object") {
+    if (typeof b.keywords.on === "boolean") a.keywords.on = b.keywords.on;
+    if (Array.isArray(b.keywords.words)) a.keywords.words = [...new Set(b.keywords.words.map((w) => String(w).trim()).filter(Boolean))].slice(0, 50);
+  }
+  if (Array.isArray(b.focuses)) a.focuses = b.focuses.filter((f) => FOCUSES[f]);
+  if (b.maxPerHour !== undefined) a.maxPerHour = Math.max(1, Math.min(60, Math.round(Number(b.maxPerHour)) || 6));
+  s.alerts = a;
+}
+
+const ALERT_KEEP = 100;
+const time = (t) => new Date(t).getTime();
+
+// Går igenom nya artiklar och händelser och returnerar larmen som ska skickas.
+// Alla larm loggas i db.alertLog, även de som hålls tillbaka av taket per timme
+// eller nattpausen. Samma händelse larmar bara en gång.
+export function checkAlerts(db, now = Date.now()) {
+  const a = alertSettings(db.settings);
+  if (!a.enabled) return [];
+  db.alertLog ||= [];
+  const since = a.since ? time(a.since) : now;
+  const sent = new Set(db.alertLog.filter((e) => now - time(e.at) < 72 * 3600e3).map((e) => e.key));
+  let lastHour = db.alertLog.filter((e) => !e.held && now - time(e.at) < 3600e3).length;
+  const quiet = inQuietHours(db.settings, new Date(now));
+  const aiActive = db.settings.aiEnabled && !db.settings.aiPaused;
+  const prio = new Set(db.sources.filter((s) => s.priority).map((s) => s.id));
+  const words = a.keywords.on ? a.keywords.words : [];
+  const fresh = (i) => time(i.fetchedAt) >= since && now - time(i.published) < 24 * 3600e3 && a.focuses.includes(itemFocus(i));
+  const items = db.items.filter(fresh);
+  const { stories, itemToStory } = buildStories(focusItems(db), storyOptions(db));
+  const keyOf = (i) => (itemToStory.get(i.id) ? "s:" + itemToStory.get(i.id).label.toLowerCase() : "i:" + i.id);
+  const out = [];
+  const add = (i, reason, title = i.title, extra = "") => {
+    const key = keyOf(i);
+    if (sent.has(key)) return;
+    sent.add(key);
+    const entry = { id: i.id, key, title, source: i.sourceName, link: i.link, reason, focus: itemFocus(i), at: new Date(now).toISOString() };
+    if (quiet) entry.held = "nattpaus";
+    else if (lastHour >= a.maxPerHour) entry.held = "taket per timme";
+    else {
+      lastHour++;
+      out.push({ ...entry, body: `${i.sourceName}${extra} · ${reason}` });
+    }
+    db.alertLog.unshift(entry);
+  };
+  for (const i of items) {
+    if (i.alertChecked) continue;
+    if (!i.ai && aiActive) continue; // vänta på AI:ns bedömning
+    i.alertChecked = true;
+    if (i.feedback === "down") continue;
+    const { verdict } = effectiveVerdict(i, db.settings);
+    const ok = verdict && verdict !== "irrelevant";
+    const score = i.ai?.score ?? 0;
+    const text = `${i.title} ${i.summary || ""}`.toLowerCase();
+    const word = words.find((w) => text.includes(w.toLowerCase()));
+    if (word) add(i, `Bevakningsord: ${word}`);
+    else if (ok && a.score.on && score >= a.score.min) add(i, `AI-poäng ${score}`);
+    else if (ok && a.swedish.on && score >= a.swedish.min && swedishOf(i)) add(i, `🇸🇪-koppling · poäng ${score}`);
+    else if (ok && a.priority.on && score >= a.priority.min && prio.has(i.sourceId)) add(i, `Prioriterad källa · poäng ${score}`);
+  }
+  if (a.hot.on) {
+    for (const s of stories) {
+      if (s.independentCount < a.hot.min) continue;
+      const members = s.items.map((x) => db.items.find((i) => i.id === x.id)).filter(Boolean);
+      if (!members.some(fresh)) continue;
+      const first = members[members.length - 1];
+      add(first, `${s.independentCount} medier`, s.label, "");
+    }
+  }
+  db.alertLog = db.alertLog.slice(0, ALERT_KEEP);
+  return out;
+}
+
+// Meddelandet som visas som avisering.
+export function alertMessage(e) {
+  return { title: e.title, body: e.body || e.reason, url: e.link, tag: e.key, id: e.id };
 }

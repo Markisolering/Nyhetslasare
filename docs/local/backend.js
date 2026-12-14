@@ -446,6 +446,24 @@ function schedule() {
 schedule();
 refreshAll(true, true);
 
+// Larm i fristående läge: bara medan appen är öppen, som aviseringar från
+// den här webbläsaren (det finns ingen server som kan skicka när den är stängd).
+async function notifyLocal(entries) {
+  if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+  const reg = await navigator.serviceWorker?.ready;
+  for (const e of entries) {
+    const m = core.alertMessage(e);
+    if (reg) reg.showNotification(m.title, { body: m.body, tag: m.tag, data: { url: m.url } });
+    else new Notification(m.title, { body: m.body, tag: m.tag });
+  }
+}
+function checkLocalAlerts() {
+  const fresh = core.checkAlerts(db);
+  if (core.alertSettings(db.settings).enabled) save();
+  if (fresh.length) notifyLocal(fresh).catch(() => {});
+}
+setInterval(checkLocalAlerts, 15000);
+
 // ---------- "API" med samma adresser som serverversionen ----------
 const routes = [
   ["GET", /^\/api\/auth$/, () => ({ mode: "local", required: false, authed: true })],
@@ -529,6 +547,11 @@ const routes = [
     return withSave({ ok: true });
   }],
   ["GET", /^\/api\/export$/, () => db],
+  ["GET", /^\/api\/alerts$/, () => ({ log: (db.alertLog || []).slice(0, 40), devices: [], push: false })],
+  ["POST", /^\/api\/alerts\/test$/, async () => {
+    await notifyLocal([{ title: "Testlarm från Nyhetsläsaren", body: "Så här ser ett larm ut.", key: "test" }]);
+    return { ok: typeof Notification !== "undefined" && Notification.permission === "granted", local: true };
+  }],
 ];
 
 function withSave(result) {

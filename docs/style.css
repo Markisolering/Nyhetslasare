@@ -368,3 +368,19 @@ html, body { overflow-x: clip; }
 .title-row { display: flex; align-items: center; gap: 10px; }
 .se-toggle { padding: 4px 11px; font-size: 13px; font-weight: 600; color: var(--muted); border-radius: 999px; white-space: nowrap; }
 .se-toggle.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* Larm */
+.alert-toggle { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 30px; padding: 0; border-radius: 999px; color: var(--muted); }
+.alert-toggle .bell-slash { display: inline; }
+.alert-toggle.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.alert-toggle.on .bell-slash { display: none; }
+.alert-device { display: grid; gap: 8px; }
+.alert-device p { margin: 0; }
+.alert-device-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+#alerts-card h3 { font-size: 15px; margin: 8px 0 0; }
+.alert-rules { display: grid; gap: 8px; }
+.alert-rule { display: flex !important; flex-wrap: wrap; align-items: center; gap: 6px; }
+.alert-rule input[type=number] { width: 64px; }
+.alert-focuses { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.alert-log { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 6px; font-size: 14px; }
+.alert-log-wrap summary { cursor: pointer; font-weight: 600; }
