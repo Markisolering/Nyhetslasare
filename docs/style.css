@@ -240,12 +240,27 @@ body.desktop .item-title { font-size: 19px; }
 body.desktop .item-summary { -webkit-line-clamp: 4; font-size: 15px; }
 body.desktop .filter-bar { grid-template-columns: repeat(4, minmax(0, 200px)) auto auto; }
 body.desktop .desktop-only { display: inline-flex !important; }
-body.desktop.split-feed .feed-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
-body.desktop.split-feed .feed2 { display: grid !important; }
+body.desktop.split-feed .feed-cols { grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); gap: 16px; align-items: start; }
+body.desktop[data-cols="2"] .feed-cols { --cols: 2; }
+body.desktop[data-cols="3"] .feed-cols { --cols: 3; gap: 12px; }
+body.desktop[data-cols="4"] .feed-cols { --cols: 4; gap: 10px; }
+body.desktop.split-feed .feed2:not(.hidden) { display: grid !important; }
 body.desktop.split-feed .filter-bar { grid-template-columns: repeat(4, minmax(0, 1fr)) auto auto; }
 body.desktop.split-feed .filter-bar.f2 { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
 body.desktop.split-feed #tab-feed .item { padding: 14px 16px; }
 body.desktop.split-feed #tab-feed .item-title { font-size: 17px; }
+/* Tre och fyra flöden: bredare sida och tätare inlägg */
+body.desktop[data-cols="3"] main, body.desktop[data-cols="4"] main { max-width: 2200px; }
+body.desktop[data-cols="3"] #tab-feed .filter-bar:not(.f2), body.desktop[data-cols="4"] #tab-feed .filter-bar:not(.f2) { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
+body.desktop[data-cols="3"] #split-toggle, body.desktop[data-cols="4"] #split-toggle { grid-column: 4; grid-row: 2; }
+body.desktop[data-cols="3"] #tab-feed .filter-bar.f2, body.desktop[data-cols="4"] #tab-feed .filter-bar.f2 { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
+body.desktop[data-cols="4"] .dd-value { font-size: 14px; }
+body.desktop[data-cols="3"] #tab-feed .item, body.desktop[data-cols="4"] #tab-feed .item { padding: 12px 13px; }
+body.desktop[data-cols="3"] #tab-feed .item-title { font-size: 16px; }
+body.desktop[data-cols="4"] #tab-feed .item-title { font-size: 15px; }
+body.desktop[data-cols="4"] #tab-feed .item-summary { font-size: 14px; -webkit-line-clamp: 3; }
+body.desktop[data-cols="3"] .dd-btn, body.desktop[data-cols="4"] .dd-btn { min-height: 44px; padding: 5px 8px; }
+#split-toggle:disabled { opacity: .45; cursor: default; }
 body.desktop .filter-bar.single { grid-template-columns: minmax(0, 240px); }
 
 /* Flikarna flyttas upp i sidhuvudet */

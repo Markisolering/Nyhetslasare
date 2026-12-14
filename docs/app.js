@@ -12,12 +12,25 @@ const state = {
   tab: "feed", view: "sorted", region: "", category: "", q: "", editing: null, savedView: "starred",
   time: localStorage.getItem("nyhetslasare-time") || "1",
   sort: localStorage.getItem("nyhetslasare-sort") === "arrival" ? "arrival" : "published",
-  // Extra flödet bredvid (datorvyn).
+  // Extra flöden bredvid (datorvyn), kolumn 2–4.
   view2: "sorted", region2: "int", category2: "",
+  view3: "hot", region3: "", category3: "",
+  view4: "sorted", region4: "se", category4: "",
   ...JSON.parse(localStorage.getItem("nyhetslasare-feed2") || "{}"),
+  ...JSON.parse(localStorage.getItem("nyhetslasare-feed3") || "{}"),
+  ...JSON.parse(localStorage.getItem("nyhetslasare-feed4") || "{}"),
 };
 const showThumbs = () => localStorage.getItem("nyhetslasare-thumbs") !== "off";
-const splitOn = () => isDesktop() && localStorage.getItem("nyhetslasare-split") === "on";
+// Antal extra flöden bredvid det vanliga (0–3), bara i datorvyn.
+const EXTRA_COLS = [2, 3, 4];
+function savedExtra() {
+  const n = localStorage.getItem("nyhetslasare-cols");
+  if (n !== null) return Math.max(0, Math.min(3, Number(n) || 0));
+  return localStorage.getItem("nyhetslasare-split") === "on" ? 1 : 0; // äldre inställning
+}
+const extraCount = () => (isDesktop() ? savedExtra() : 0);
+const activeCols = () => EXTRA_COLS.slice(0, extraCount());
+const splitOn = () => extraCount() > 0;
 
 // Läge: "server" om appen körs med Node-servern, "cloud" om den är ansluten
 // till molntjänsten på Cloudflare, annars "local" där allt sker i webbläsaren
@@ -490,10 +503,13 @@ const FILTERS = {
     ],
   },
 };
-FILTERS.view2 = FILTERS.view;
-FILTERS.region2 = { ...FILTERS.region };
-FILTERS.category2 = { label: "Typ", options: [{ value: "", label: "Alla" }] };
-const DEFAULTS = { view: "sorted", region: "", category: "", time: "1", view2: "sorted", region2: "int", category2: "" };
+for (const k of EXTRA_COLS) {
+  FILTERS["view" + k] = FILTERS.view;
+  FILTERS["region" + k] = { ...FILTERS.region };
+  FILTERS["category" + k] = { label: "Typ", options: [{ value: "", label: "Alla" }] };
+}
+const DEFAULTS = { view: "sorted", region: "", category: "", time: "1",
+  view2: "sorted", region2: "int", category2: "", view3: "hot", region3: "", category3: "", view4: "sorted", region4: "se", category4: "" };
 
 function renderDropdown(key) {
   const f = FILTERS[key];
@@ -512,8 +528,8 @@ function renderDropdown(key) {
       `<button role="option" data-value="${esc(o.value)}" class="${o.value === state[key] ? "selected" : ""}">${esc(o.label)}</button>`).join("")}</div>`;
 }
 
-function saveFeed2() {
-  localStorage.setItem("nyhetslasare-feed2", JSON.stringify({ view2: state.view2, region2: state.region2, category2: state.category2 }));
+function saveCol(k) {
+  localStorage.setItem("nyhetslasare-feed" + k, JSON.stringify({ ["view" + k]: state["view" + k], ["region" + k]: state["region" + k], ["category" + k]: state["category" + k] }));
 }
 
 function setOpen(el, open) {
@@ -543,7 +559,8 @@ $$(".dd").forEach((el) => {
         localStorage.setItem("nyhetslasare-time", state.time);
         loadStories();
       } else {
-        if (key.endsWith("2")) saveFeed2();
+        const col = key.match(/[234]$/);
+        if (col) saveCol(col[0]);
         loadFeed();
       }
     } else if (e.target.closest(".dd-btn")) {
@@ -830,7 +847,7 @@ function itemHtml(i, ctx = "feed", view = state.view) {
 
 // Ritar om flödet från senaste data utan att hämta igen (för sammanfattningar).
 let lastFeedData = null;
-let lastFeed2Data = null;
+const lastColData = {}; // kolumn -> svar, för de extra flödena
 document.addEventListener("click", (e) => {
   if (!e.target.closest(".sort-toggle")) return;
   state.sort = state.sort === "arrival" ? "published" : "arrival";
@@ -850,7 +867,9 @@ renderCompactToggle();
 
 function rerenderFeed() {
   if (lastFeedData) $("#feed-list").innerHTML = lastFeedData.items.map((i) => itemHtml(i, "feed")).join("");
-  if (lastFeed2Data && splitOn()) $("#feed2-list").innerHTML = lastFeed2Data.items.map((i) => itemHtml(i, "feed", state.view2)).join("");
+  for (const k of activeCols()) {
+    if (lastColData[k]) $(`#feed${k}-list`).innerHTML = lastColData[k].items.map((i) => itemHtml(i, "feed", state["view" + k])).join("");
+  }
 }
 
 const countText = (d) => `${d.total} artiklar` + (d.total > d.items.length ? ` (visar ${d.items.length})` : "");
@@ -871,25 +890,28 @@ function renderSort() {
 
 async function loadFeed() {
   const params = new URLSearchParams({ view: state.view, region: state.region, category: state.category, q: state.q, sort: state.sort });
-  const params2 = new URLSearchParams({ view: state.view2, region: state.region2, category: state.category2, sort: state.sort });
-  const [data, data2] = await Promise.all([api("/api/items?" + params), splitOn() ? api("/api/items?" + params2) : null]);
+  const cols = activeCols();
+  const colParams = (k) => new URLSearchParams({ view: state["view" + k], region: state["region" + k], category: state["category" + k], sort: state.sort });
+  const [data, ...extra] = await Promise.all([api("/api/items?" + params), ...cols.map((k) => api("/api/items?" + colParams(k)))]);
   lastFeedData = data;
-  lastFeed2Data = data2;
+  for (const k of EXTRA_COLS) delete lastColData[k];
+  cols.forEach((k, n) => (lastColData[k] = extra[n]));
   const cats = [{ value: "", label: "Alla" }, ...data.categories.map((c) => ({ value: c, label: c }))];
   FILTERS.category.options = cats;
-  FILTERS.category2.options = cats;
-  for (const key of ["category", "category2"]) if (!$(`.dd[data-key="${key}"]`).classList.contains("open")) renderDropdown(key);
+  for (const k of EXTRA_COLS) FILTERS["category" + k].options = cats;
+  for (const key of ["category", ...EXTRA_COLS.map((k) => "category" + k)]) if (!$(`.dd[data-key="${key}"]`).classList.contains("open")) renderDropdown(key);
   $("#feed-count").textContent = countText(data);
   $("#feed-list").innerHTML = data.items.length
     ? data.items.map((i) => itemHtml(i, "feed")).join("")
     : `<div class="empty">Inga artiklar här än.<br>Tryck på uppdateringsknappen eller lägg till källor under Källor.</div>`;
-  if (data2) {
-    $("#feed2-count").textContent = countText(data2);
-    $("#feed2-list").innerHTML = data2.items.length
-      ? data2.items.map((i) => itemHtml(i, "feed", state.view2)).join("")
+  cols.forEach((k, n) => {
+    const d = extra[n];
+    $(`#feed${k}-count`).textContent = countText(d);
+    $(`#feed${k}-list`).innerHTML = d.items.length
+      ? d.items.map((i) => itemHtml(i, "feed", state["view" + k])).join("")
       : `<div class="empty">Inga artiklar med de här valen.</div>`;
-  }
-  scheduleLeave([...data.items, ...(data2?.items || [])]);
+  });
+  scheduleLeave([...data.items, ...extra.flatMap((d) => d.items)]);
 }
 
 // Ladda om flödet när ett inlägg som är på väg bort ska försvinna.
@@ -901,20 +923,41 @@ function scheduleLeave(items) {
 }
 setInterval(() => $$(".leave-count").forEach((el) => (el.textContent = leaveText(Number(el.dataset.until)))), 1000);
 
-// Extra flöde bredvid (datorvyn).
+// Extra flöden bredvid (datorvyn): upp till fyra flöden totalt.
 function applySplit() {
-  document.body.classList.toggle("split-feed", splitOn());
-  $("#split-toggle").classList.toggle("changed", splitOn());
+  const n = extraCount();
+  document.body.classList.toggle("split-feed", n > 0);
+  document.body.dataset.cols = String(n + 1);
+  for (const k of EXTRA_COLS) $(`#feed${k}-col`).classList.toggle("hidden", k > n + 1);
+  const b = $("#split-toggle");
+  b.classList.toggle("changed", n > 0);
+  b.disabled = n >= 3;
+  b.title = n >= 3 ? "Fyra flöden är max" : "Lägg till ett flöde bredvid (upp till fyra)";
 }
 $("#split-toggle").addEventListener("click", () => {
-  localStorage.setItem("nyhetslasare-split", splitOn() ? "off" : "on");
+  const n = savedExtra();
+  if (n >= 3) return;
+  localStorage.setItem("nyhetslasare-cols", String(n + 1));
   applySplit();
   loadFeed();
 });
-$("#split-close").addEventListener("click", () => {
-  localStorage.setItem("nyhetslasare-split", "off");
+// Stänger ett extra flöde. Flödena till höger om det flyttar ett steg åt vänster.
+$$(".col-close").forEach((btn) => btn.addEventListener("click", () => {
+  const n = savedExtra();
+  const k = Number(btn.dataset.col);
+  for (let j = k; j < n + 1; j++) {
+    for (const f of ["view", "region", "category"]) state[f + j] = state[f + (j + 1)];
+  }
+  // Den sista kolumnen som stängs får standardvalen igen.
+  for (const f of ["view", "region", "category"]) state[f + (n + 1)] = DEFAULTS[f + (n + 1)];
+  for (const k2 of EXTRA_COLS) {
+    for (const f of ["view", "region", "category"]) renderDropdown(f + k2);
+    saveCol(k2);
+  }
+  localStorage.setItem("nyhetslasare-cols", String(Math.max(0, n - 1)));
   applySplit();
-});
+  loadFeed();
+}));
 
 // Knapparna på ett inlägg, i Flöde och i Sparat.
 function itemClicks(listEl, ctx, rerender, reload) {
@@ -937,7 +980,7 @@ function itemClicks(listEl, ctx, rerender, reload) {
       return onBriefClick(id, act === "rebrief", rerender, ctx, meta);
     }
     // Ändra direkt i appen, skicka i bakgrunden.
-    const lists = [lastFeedData, lastFeed2Data, lastSavedData].filter(Boolean);
+    const lists = [lastFeedData, ...Object.values(lastColData), lastSavedData].filter(Boolean);
     const targets = lists.flatMap((d) => d.items.filter((i) => i.id === id));
     const before = targets.map((i) => ({ ...i }));
     const savedBefore = lastSavedData ? [...lastSavedData.items] : null;
@@ -988,7 +1031,7 @@ function itemClicks(listEl, ctx, rerender, reload) {
   });
 }
 itemClicks($("#feed-list"), "feed", () => rerenderFeed(), () => loadFeed());
-itemClicks($("#feed2-list"), "feed", () => rerenderFeed(), () => loadFeed());
+for (const k of EXTRA_COLS) itemClicks($(`#feed${k}-list`), "feed", () => rerenderFeed(), () => loadFeed());
 itemClicks($("#saved-list"), "saved", () => rerenderSaved(), () => loadSaved());
 
 // ---------- Sparat ----------
@@ -1355,10 +1398,10 @@ function showFocus(s) {
   const f = s.focuses.find((x) => x.id === s.focus);
   state.focus = s.focus;
   // Svenskkoppling finns inte för Inrikes: gå tillbaka till Sorterat.
-  for (const k of ["view", "view2"]) {
+  for (const k of ["view", ...EXTRA_COLS.map((c) => "view" + c)]) {
     if (state.focus === "inrikes" && state[k] === "swedish") {
       state[k] = "sorted";
-      if (k === "view2") saveFeed2();
+      if (k !== "view") saveCol(k.slice(4));
       if (state.tab === "feed") loadFeed();
     }
     if (!$(`.dd[data-key="${k}"]`).classList.contains("open")) renderDropdown(k);
@@ -1384,9 +1427,11 @@ async function setFocus(id) {
   await api("/api/settings", { method: "PUT", body: { focus: id } });
   // Filter och sammanfattningar från förra området gäller inte längre.
   state.category = "";
-  state.category2 = "";
   renderDropdown("category");
-  renderDropdown("category2");
+  for (const k of EXTRA_COLS) {
+    state["category" + k] = "";
+    renderDropdown("category" + k);
+  }
   panel = null;
   lastFeedData = lastStoriesData = lastSavedData = null;
   showFocus(await api("/api/settings"));
