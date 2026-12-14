@@ -351,7 +351,7 @@ html, body { overflow-x: clip; }
 .compact-toggle { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; font-size: 13px; color: var(--muted); border-radius: 999px; }
 .compact-toggle.on { color: var(--accent); border-color: var(--accent); font-weight: 600; }
 .item.compact { gap: 4px; padding-top: 10px; padding-bottom: 10px; }
-.compact-row { display: flex; align-items: flex-start; gap: 8px; }
+.compact-row { display: flex; align-items: flex-end; gap: 8px; }
 .compact-title { flex: 1; min-width: 0; background: none; border: 0; padding: 0; text-align: left; font: inherit; font-size: 16px; font-weight: 650; line-height: 1.3; color: var(--text); cursor: pointer; }
 .item.read .compact-title { color: var(--muted); }
 .compact-btns { display: flex; gap: 6px; flex: none; }
