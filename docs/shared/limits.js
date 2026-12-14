@@ -45,16 +45,25 @@ export function itemsLeftToday(db) {
 }
 
 // Tidigaste publiceringstid för artiklar som ska sorteras (null = alla).
+// Den senaste av åldersgränsen och gränsen från när AI:n startades igen.
 export function ageCutoff(settings) {
   const h = Number(settings.aiMaxAgeHours) || 0;
-  return h > 0 ? new Date(Date.now() - h * 3600e3) : null;
+  const times = [h > 0 ? Date.now() - h * 3600e3 : 0, settings.aiResumeCutoff ? new Date(settings.aiResumeCutoff).getTime() : 0];
+  const t = Math.max(...times);
+  return t > 0 ? new Date(t) : null;
+}
+
+// Artiklar i valt område som AI:n ska sortera (inom åldersgränserna).
+export function pendingCount(db, items) {
+  const cutoff = ageCutoff(db.settings);
+  return items.filter((i) => !i.ai && (!cutoff || new Date(i.published) >= cutoff)).length;
 }
 
 // Är AI:n spärrad just nu? Gäller både sortering och sammanfattningar.
 // Returnerar null eller { reason: "stopped" | "budget", text }.
 export function aiBlock(db) {
   const s = db.settings;
-  if (s.aiPaused) return { reason: "stopped", text: "AI:n är stoppad. Starta den igen under Inställningar → AI-kostnad." };
+  if (s.aiPaused) return { reason: "stopped", text: "AI:n är avstängd. Slå på den under Inställningar → Kontrollpanel." };
   const budget = Number(s.dailyBudgetSek) || 0;
   if (budget > 0) {
     const spent = todaySek(db);

@@ -925,7 +925,7 @@ async function loadSettings() {
   $("#s-dailyBudgetSek").value = s.dailyBudgetSek ? String(s.dailyBudgetSek).replace(".", ",") : "";
   $("#s-dailyMaxItems").value = s.dailyMaxItems || "";
   $("#s-aiMaxAgeHours").value = s.aiMaxAgeHours || "";
-  showAiStop(s.aiPaused, st0.ai.limit);
+  showControl(s, st0.ai.limit, st0);
   $("#s-hotThreshold").value = s.hotThreshold;
   $("#s-keepDays").value = s.keepDays;
   $("#s-sekPerUsd").value = String(s.sekPerUsd ?? 9.5).replace(".", ",");
@@ -976,30 +976,49 @@ function ingressLines(text) {
   return lines.map((l) => `<p>${esc(l)}</p>`).join("");
 }
 
-// ---------- Nödstopp för AI:n ----------
-let aiPausedNow = false;
-function showAiStop(paused, limit) {
-  aiPausedNow = Boolean(paused);
-  $("#ai-stop-box").classList.toggle("stopped", aiPausedNow || limit?.reason === "budget");
-  $("#ai-stop-text").textContent = aiPausedNow
-    ? "AI:n är stoppad. Ingen sortering eller sammanfattning görs, och nya artiklar visas som Osorterad."
-    : limit?.text || "";
-  const btn = $("#ai-stop-btn");
-  btn.textContent = aiPausedNow ? "Starta AI:n igen" : "Stoppa all AI nu";
-  btn.className = `${aiPausedNow ? "primary" : "danger"} block`;
+// ---------- Kontrollpanel: flödet och AI:n på/av ----------
+function when(iso) {
+  return new Date(iso).toLocaleString("sv-SE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 }
-$("#ai-stop-btn").addEventListener("click", async () => {
-  const pause = !aiPausedNow;
-  $("#ai-stop-btn").disabled = true;
+function freqText(min) {
+  return min >= 60 ? (min === 60 ? "varje timme" : min === 1440 ? "en gång per dygn" : `var ${min / 60}:e timme`) : `var ${min}:e minut`;
+}
+function showControl(s, limit, st = {}) {
+  const feedOn = !s.feedPaused;
+  const aiOn = !s.aiPaused;
+  $("#ctrl-feed").setAttribute("aria-checked", String(feedOn));
+  $("#ctrl-ai").setAttribute("aria-checked", String(aiOn));
+  $("#ctrl-feed").closest(".ctrl-row").classList.toggle("off", !feedOn);
+  $("#ctrl-ai").closest(".ctrl-row").classList.toggle("off", !aiOn || limit?.reason === "budget");
+  $("#ctrl-feed-text").textContent = feedOn
+    ? `På. Hämtar ${freqText(s.refreshMinutes)}${s.quietEnabled ? `, nattpaus ${String(s.quietFrom).padStart(2, "0")}–${String(s.quietTo).padStart(2, "0")}` : ""}.` +
+      (st.nextWake ? ` Molntjänsten vaknar nästa gång ${new Date(st.nextWake).toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" })}.` : "")
+    : `Av${s.feedPausedAt ? " sedan " + when(s.feedPausedAt) : ""}. Ingenting hämtas${s.mode === "cloud" && !st.nextWake ? " och molntjänsten sover" : ""}.`;
+  $("#ctrl-ai-text").textContent = aiOn
+    ? (limit ? limit.text : "På. Sorterar nya artiklar och sammanfattar.")
+    : `Av${s.aiPausedAt ? " sedan " + when(s.aiPausedAt) : ""}. Ingen sortering eller sammanfattning.`;
+  $("#s-resumeFeedHours").value = s.resumeFeedHours ?? 6;
+  $("#s-resumeAiHours").value = s.resumeAiHours ?? 6;
+}
+async function toggleControl(key, btn) {
+  const on = btn.getAttribute("aria-checked") === "true";
+  btn.disabled = true;
   try {
-    await api("/api/settings", { method: "PUT", body: { aiPaused: pause } });
-    showAiStop(pause, null);
+    await api("/api/settings", { method: "PUT", body: { [key]: on } });
+    const [s, st] = await Promise.all([api("/api/settings"), api("/api/status")]);
+    showControl(s, st.ai.limit, st);
     pollStatus();
   } finally {
-    $("#ai-stop-btn").disabled = false;
+    btn.disabled = false;
   }
-});
-// Statusen uppe till höger leder till inställningarna när AI:n är spärrad.
+}
+$("#ctrl-feed").addEventListener("click", (e) => toggleControl("feedPaused", e.currentTarget));
+$("#ctrl-ai").addEventListener("click", (e) => toggleControl("aiPaused", e.currentTarget));
+for (const id of ["s-resumeFeedHours", "s-resumeAiHours"]) {
+  $("#" + id).addEventListener("change", (e) =>
+    api("/api/settings", { method: "PUT", body: { [id.slice(2)]: e.target.value } }).catch(() => {}));
+}
+// Statusen uppe till höger leder till kontrollpanelen när något är avstängt.
 $("#ai-status").addEventListener("click", () => {
   if ($("#ai-status").classList.contains("blocked")) $('.tabbar button[data-tab="settings"]').click();
 });
@@ -1115,16 +1134,19 @@ async function pollStatus() {
 
   const el = $("#ai-status");
   const limit = st.ai.limit;
-  el.classList.toggle("blocked", Boolean(limit) && !busy);
+  const feedOff = st.control?.feedPaused;
+  el.classList.toggle("blocked", (Boolean(limit) || feedOff) && !busy);
   if (st.paused) el.textContent = "Pausad";
-  else if (limit && !busy) el.textContent = { stopped: "AI stoppad", budget: "AI-budget nådd", items: "AI-gräns nådd" }[limit.reason];
+  else if (!busy && feedOff && limit?.reason === "stopped") el.textContent = "Allt avstängt";
+  else if (!busy && feedOff) el.textContent = "Flödet av";
+  else if (limit && !busy) el.textContent = { stopped: "AI av", budget: "AI-budget nådd", items: "AI-gräns nådd" }[limit.reason];
   else if (st.progress) el.textContent = st.progress.waiting ? "Väntar…" : `Hämtar ${st.progress.done}/${st.progress.total}`;
   else if (busy) el.textContent = "Hämtar…";
   else if (!st.ai.configured) el.textContent = "AI av – lägg in nyckel";
   else if (st.ai.running) el.textContent = `Sorterar… (${st.ai.pending} kvar)`;
   else if (st.ai.lastError) el.textContent = "AI-fel";
   else el.textContent = st.ai.pending ? `${st.ai.pending} väntar på AI` : "AI klar";
-  el.title = limit?.text || st.ai.lastError || "";
+  el.title = (feedOff ? "Flödet är avstängt. " : "") + (limit?.text || st.ai.lastError || "");
 
   // Visa nya artiklar och källstatus allteftersom de kommer in.
   const done = `${st.progress?.pass}-${st.progress?.done}-${st.items}-${st.ai.pending}-${st.briefsRunning}`;

@@ -119,6 +119,7 @@ async function refreshAndClassify() {
   refreshing = true;
   try {
     const added = await fetcher.refreshAll();
+    db.settings.feedResumeCutoff = null;
     ai.classifyPending();
     return added;
   } finally {
@@ -129,14 +130,16 @@ async function refreshAndClassify() {
 app.post("/api/refresh", handle(async () => ({ ok: true, added: await refreshAndClassify() })));
 app.post("/api/reclassify", handle(() => {
   for (const i of core.focusItems(db)) i.ai = null;
+  db.settings.aiResumeCutoff = null;
   store.save();
   ai.classifyPending();
   return { ok: true };
 }));
 app.get("/api/status", handle(() => ({
-  ai: { ...ai.status, configured: ai.isConfigured(), pending: core.focusItems(db).filter((i) => !i.ai).length, limit: core.aiLimitStatus(db) },
+  ai: { ...ai.status, configured: ai.isConfigured(), pending: core.pendingForAi(db), limit: core.aiLimitStatus(db) },
   briefsRunning: core.briefsRunning(),
   refreshing,
+  control: core.controlStatus(db),
   items: db.items.length,
   sources: db.sources.length,
 })));
@@ -155,9 +158,10 @@ app.get("/api/settings", handle(() =>
 ));
 app.put("/api/settings", handle((req) => {
   const before = db.settings.focus;
+  const wasPaused = db.settings.feedPaused;
   core.updateSettings(db, req.body);
   const focusChanged = db.settings.focus !== before;
-  if (focusChanged) {
+  if (focusChanged || (wasPaused && !db.settings.feedPaused)) {
     core.ensureFocusSources(db);
     refreshAndClassify();
   }
@@ -174,7 +178,7 @@ app.use(express.static(path.resolve("docs"), { extensions: ["html"] }));
 let timer = null;
 function scheduleRefresh() {
   clearInterval(timer);
-  timer = setInterval(() => !core.inQuietHours(db.settings) && refreshAndClassify(), db.settings.refreshMinutes * 60e3);
+  timer = setInterval(() => !core.inQuietHours(db.settings) && !db.settings.feedPaused && refreshAndClassify(), db.settings.refreshMinutes * 60e3);
 }
 scheduleRefresh();
 

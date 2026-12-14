@@ -50,7 +50,8 @@ export default {
     return out;
   },
 
-  // Schemalagd säkerhetslina: ser till att larmet i databasen är igång.
+  // Används inte längre (larmet i databasen sköter schemat), men finns kvar
+  // ifall en schemaläggning ligger kvar hos Cloudflare.
   async scheduled(event, env) {
     await stub(env).poke();
   },
@@ -189,7 +190,14 @@ export class NewsDB extends DurableObject {
       this.db = this.fresh();
       await this.flush();
     }
-    if (!(await this.ctx.storage.getAlarm())) await this.ctx.storage.setAlarm(Date.now() + 5000);
+    await this.ensureAlarm(5000);
+  }
+
+  // Larmet väcker tjänsten med jämna mellanrum. När flödet är avstängt sätts
+  // inget larm, så tjänsten sover helt och drar inga resurser.
+  async ensureAlarm(delay = 1000) {
+    if (this.db.settings.feedPaused) return;
+    if (!(await this.ctx.storage.getAlarm())) await this.ctx.storage.setAlarm(Date.now() + delay);
   }
 
   fresh() {
@@ -237,7 +245,7 @@ export class NewsDB extends DurableObject {
 
   // ---------- Schemaläggning ----------
   async poke() {
-    if (!(await this.ctx.storage.getAlarm())) await this.ctx.storage.setAlarm(Date.now() + 1000);
+    await this.ensureAlarm();
     return true;
   }
 
@@ -247,7 +255,7 @@ export class NewsDB extends DurableObject {
     try {
       await this.tick(full);
     } finally {
-      await this.ctx.storage.setAlarm(Date.now() + TICK_MS);
+      if (!this.db.settings.feedPaused) await this.ctx.storage.setAlarm(Date.now() + TICK_MS);
     }
   }
 
@@ -256,8 +264,9 @@ export class NewsDB extends DurableObject {
   async tick(full = false) {
     if (this.refreshing) return;
     const db = this.db;
-    // Nattpaus: bara Uppdatera alla (full) hämtar, men väntande artiklar sorteras.
-    if (!full && core.inQuietHours(db.settings)) full = null;
+    // Nattpaus och avstängt flöde: bara Uppdatera alla (full) hämtar, men
+    // väntande artiklar sorteras.
+    if (!full && (core.inQuietHours(db.settings) || db.settings.feedPaused)) full = null;
     const maxAge = db.settings.refreshMinutes * 60e3;
     const wanted = full === null ? [] : core.focusSources(db)
       .filter((s) => s.enabled && (full || !s.lastFetched || Date.now() - new Date(s.lastFetched).getTime() > maxAge - 30e3))
@@ -270,6 +279,7 @@ export class NewsDB extends DurableObject {
       try {
         await this.runQueue(wanted);
       } finally {
+        db.settings.feedResumeCutoff = null;
         core.prune(db);
         db.lastRefresh = new Date().toISOString();
         this.refreshing = false;
@@ -342,6 +352,7 @@ export class NewsDB extends DurableObject {
   async fetch(request) {
     const url = new URL(request.url);
     const body = ["POST", "PUT"].includes(request.method) ? await request.json().catch(() => ({})) : undefined;
+    await this.ensureAlarm();
     try {
       const result = await this.route(request.method, url.pathname, Object.fromEntries(url.searchParams), body);
       return json(result);
@@ -408,12 +419,14 @@ export class NewsDB extends DurableObject {
       }],
       ["POST", /^\/api\/reclassify$/, async () => {
         for (const i of core.focusItems(db)) i.ai = null;
+        db.settings.aiResumeCutoff = null;
         await this.flush();
         await this.requestRefresh(false);
         return { ok: true };
       }],
-      ["GET", /^\/api\/status$/, () => ({
-        ai: { ...this.ai.status, configured: this.ai.isConfigured(), pending: core.focusItems(db).filter((i) => !i.ai).length, limit: core.aiLimitStatus(db) },
+      ["GET", /^\/api\/status$/, async () => ({
+        nextWake: (await this.ctx.storage.getAlarm()) || null,
+        ai: { ...this.ai.status, configured: this.ai.isConfigured(), pending: core.pendingForAi(db), limit: core.aiLimitStatus(db) },
         briefsRunning: core.briefsRunning(),
         refreshing: this.refreshing,
         paused: this.paused,
@@ -421,16 +434,24 @@ export class NewsDB extends DurableObject {
         items: db.items.length,
         sources: db.sources.length,
         lastRefresh: db.lastRefresh || null,
+        control: core.controlStatus(db),
         fresh: Boolean(db.fresh),
       })],
       ["GET", /^\/api\/settings$/, () => core.publicSettings(db, { mode: "cloud", apiKeyFromEnv: Boolean(this.env.ANTHROPIC_API_KEY) })],
       ["PUT", /^\/api\/settings$/, async () => {
         const before = db.settings.focus;
+        const wasPaused = db.settings.feedPaused;
         core.updateSettings(db, b);
         const focusChanged = db.settings.focus !== before;
         if (focusChanged) core.ensureFocusSources(db);
         await this.flush();
-        await this.requestRefresh(false);
+        if (db.settings.feedPaused) {
+          // Avstängt: ta bort larmet. AI:n kan ändå sortera det som väntar.
+          if (!wasPaused) await this.ctx.storage.deleteAlarm();
+          this.ctx.waitUntil(this.ai.classifyPending().then(() => this.flush()));
+        } else {
+          await this.requestRefresh(wasPaused);
+        }
         return { ok: true, focusChanged };
       }],
       ["GET", /^\/api\/usage$/, () => usage.usageSummary(db, db.settings.sekPerUsd)],
@@ -447,7 +468,9 @@ export class NewsDB extends DurableObject {
         delete next.fresh;
         this.db = next;
         await this.flush();
-        await this.requestRefresh(true);
+        // Hämta allt direkt, utom när flödet är avstängt.
+        if (next.settings.feedPaused) await this.ctx.storage.deleteAlarm();
+        else await this.requestRefresh(true);
         return { ok: true, sources: next.sources.length, items: next.items.length };
       }],
     ];

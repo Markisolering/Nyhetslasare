@@ -315,7 +315,7 @@ function stopRefresh() {
 // (används när appen öppnas, så att en omladdning inte hämtar allt igen).
 function refreshAll(onlyStale = false, auto = false) {
   // Nattpaus: automatisk uppdatering väntar, Uppdatera alla fungerar ändå.
-  if (auto && core.inQuietHours(db.settings)) return false;
+  if (auto && (core.inQuietHours(db.settings) || db.settings.feedPaused)) return false;
   const maxAge = db.settings.refreshMinutes * 60e3;
   const wanted = core.focusSources(db).filter((s) =>
     s.enabled && (!onlyStale || !s.lastFetched || Date.now() - new Date(s.lastFetched).getTime() > maxAge));
@@ -371,6 +371,8 @@ async function runQueue(sources, pass) {
 
 async function runRefresh(sources) {
   await runQueue(sources, 1);
+  // Gränsen för hur långt bakåt flödet hämtar efter start gäller bara första gången.
+  db.settings.feedResumeCutoff = null;
   core.prune(db);
   db.lastRefresh = new Date().toISOString();
   save();
@@ -450,28 +452,32 @@ const routes = [
   ["POST", /^\/api\/refresh\/stop$/, () => ({ ok: stopRefresh() })],
   ["POST", /^\/api\/reclassify$/, () => {
     for (const i of core.focusItems(db)) i.ai = null;
+    db.settings.aiResumeCutoff = null;
     save();
     ai.classifyPending();
     return { ok: true };
   }],
   ["GET", /^\/api\/status$/, () => ({
-    ai: { ...ai.status, configured: ai.isConfigured(), pending: core.focusItems(db).filter((i) => !i.ai).length, limit: core.aiLimitStatus(db) },
+    ai: { ...ai.status, configured: ai.isConfigured(), pending: core.pendingForAi(db), limit: core.aiLimitStatus(db) },
     briefsRunning: core.briefsRunning(),
     refreshing,
     paused,
     progress,
+    control: core.controlStatus(db),
     items: db.items.length,
     sources: db.sources.length,
   })],
   ["GET", /^\/api\/settings$/, () => core.publicSettings(db, { mode: "local", apiKeyFromEnv: false })],
   ["PUT", /^\/api\/settings$/, (m, q, b) => {
     const before = db.settings.focus;
+    const wasPaused = db.settings.feedPaused;
     core.updateSettings(db, b);
     const focusChanged = db.settings.focus !== before;
     if (focusChanged) core.ensureFocusSources(db);
     save();
     schedule();
-    if (focusChanged) refreshAll(true);
+    if (wasPaused && !db.settings.feedPaused) refreshAll();
+    else if (focusChanged) refreshAll(true);
     else ai.classifyPending();
     return { ok: true, focusChanged };
   }],

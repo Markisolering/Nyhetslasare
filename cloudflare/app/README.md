@@ -72,7 +72,7 @@ Den gamla proxyn (`nyhetsproxy`) behövs inte i molnläge. Du kan låta den vara
 - **Workern** (`src/index.js`) sköter inloggning och CORS och skickar vidare till ett Durable Object, **NewsDB**. Det är en enda liten "server" med egen lagring, och där finns hela databasen.
 - **NewsDB** kör samma kod som appen (`docs/shared`). Ett larm väcker den var femte minut. Då hämtas källor som är äldre än uppdateringsintervallet, sex åt gången, och AI:n sorterar det nya.
 - **"Uppdatera alla"** i appen startar en hämtning direkt. Pausa, Fortsätt och Stoppa fungerar som vanligt.
-- **Säkerhetslina:** ett schemalagt anrop var tionde minut ser till att larmet aldrig stannar.
+- **Avstängt flöde:** när flödet är avstängt i appens kontrollpanel tas larmet bort och tjänsten sover helt. Den vaknar bara om appen anropar den, och sätter inte igång hämtningen igen förrän du slår på flödet.
 
 ## Driftsätta själv (för den som har Node installerat)
 

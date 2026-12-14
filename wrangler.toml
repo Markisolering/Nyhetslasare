@@ -16,9 +16,10 @@ class_name = "NewsDB"
 tag = "v1"
 new_sqlite_classes = ["NewsDB"]
 
-# Säkerhetslina: väcker databasen om dess eget larm skulle ha stannat.
+# Ingen schemaläggning här: databasen väcker sig själv med ett larm, och
+# sover helt när flödet är avstängt i appens kontrollpanel.
 [triggers]
-crons = ["*/10 * * * *"]
+crons = []
 
 [observability]
 enabled = true

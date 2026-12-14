@@ -121,12 +121,28 @@
 
       <!-- INSTÄLLNINGAR -->
       <section id="tab-settings" class="tab hidden">
+        <div class="card form" id="control-card">
+          <h2>Kontrollpanel</h2>
+          <div class="ctrl-row">
+            <div class="ctrl-info">
+              <strong>Flödet</strong>
+              <p id="ctrl-feed-text" class="muted small"></p>
+            </div>
+            <button type="button" id="ctrl-feed" class="switch" role="switch" aria-checked="true" aria-label="Flödet på eller av"><span></span></button>
+          </div>
+          <div class="ctrl-row">
+            <div class="ctrl-info">
+              <strong>AI:n</strong>
+              <p id="ctrl-ai-text" class="muted small"></p>
+            </div>
+            <button type="button" id="ctrl-ai" class="switch" role="switch" aria-checked="true" aria-label="AI:n på eller av"><span></span></button>
+          </div>
+          <label>När flödet slås på: hämta artiklar från de senaste <input type="number" id="s-resumeFeedHours" min="0" max="720"> timmarna</label>
+          <label>När AI:n slås på: sortera artiklar från de senaste <input type="number" id="s-resumeAiHours" min="0" max="720"> timmarna</label>
+          <p class="muted small">Stäng av när du är ledig. Avstängt flöde: ingenting hämtas, varken i appen eller hos Cloudflare, och molntjänsten sover. Avstängd AI: ingen sortering och inga sammanfattningar, alltså inga AI-kostnader. Uppdatera alla fungerar ändå om du vill hämta en gång för hand. 0 timmar betyder ingen gräns.</p>
+        </div>
         <div class="card form" id="usage-card">
           <h2>AI-kostnad</h2>
-          <div id="ai-stop-box" class="ai-stop">
-            <p id="ai-stop-text" class="small"></p>
-            <button type="button" id="ai-stop-btn" class="danger block">Stoppa all AI nu</button>
-          </div>
           <div id="usage-body" class="usage"><p class="muted small">Laddar…</p></div>
           <label>Växelkurs <input type="text" inputmode="decimal" id="s-sekPerUsd"> kr per dollar</label>
           <p class="muted small">Räknat på Anthropics listpriser i dollar för varje anrop, inklusive webbsökningar (10 dollar per 1 000 sökningar). Det slutliga beloppet ser du på console.anthropic.com. Eventuell moms ingår inte.</p>

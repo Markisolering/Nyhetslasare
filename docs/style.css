@@ -88,9 +88,18 @@ main { padding: 12px 12px calc(72px + env(safe-area-inset-bottom)); max-width: 7
 .leave-count { font-variant-numeric: tabular-nums; }
 .quiet-row { display: flex; gap: 12px; }
 .quiet-row label { flex: 1; }
-.ai-stop { display: grid; gap: 8px; }
-.ai-stop p:empty { display: none; }
-.ai-stop.stopped p { color: var(--bad); font-weight: 600; }
+.ctrl-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 4px 0; }
+.ctrl-info { display: grid; gap: 2px; min-width: 0; }
+.ctrl-info strong { font-size: 17px; }
+.ctrl-info p { margin: 0; }
+.ctrl-row.off .ctrl-info p { color: var(--bad); }
+.switch { position: relative; flex-shrink: 0; width: 64px; height: 36px; padding: 0; border-radius: 18px; border: none;
+  background: var(--card2); transition: background .2s; }
+.switch span { position: absolute; top: 4px; left: 4px; width: 28px; height: 28px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .2s; }
+.switch[aria-checked="true"] { background: var(--good); }
+.switch[aria-checked="true"] span { transform: translateX(28px); }
+.switch:disabled { opacity: .6; }
 .ai-status.blocked { color: var(--bad); font-weight: 600; cursor: pointer; }
 .item-actions .icon-act.read-on.gone { opacity: .55; }
 .source-btns { display: flex; gap: 6px; flex-shrink: 0; }

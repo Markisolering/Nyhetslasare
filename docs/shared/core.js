@@ -5,6 +5,8 @@ import { FOCUSES, DEFAULT_FOCUS, focusOf, itemFocus, profileFor } from "./focus.
 import { lateSeeds, seedSources } from "./suggestions.js";
 import { aiBlock } from "./limits.js";
 export { aiBlock, aiLimitStatus, inQuietHours } from "./limits.js";
+import { pendingCount } from "./limits.js";
+export const pendingForAi = (db) => pendingCount(db, focusItems(db));
 
 export { FOCUSES, itemFocus, profileFor };
 
@@ -24,6 +26,14 @@ export const DEFAULT_SETTINGS = {
   briefWebSearch: true, // låt AI:n söka på webben när den sammanfattar
   hideTypes: [], // texttyper som sorteras bort, t.ex. ["analysis", "opinion"]
   sekPerUsd: 9.5, // växelkurs för kostnadsräknaren
+  // Kontrollpanelen: flödet och AI:n kan stängas av helt (t.ex. vid ledighet).
+  feedPaused: false,
+  feedPausedAt: null,
+  aiPausedAt: null,
+  resumeFeedHours: 6, // när flödet startas igen: hämta så här många timmar bakåt
+  resumeAiHours: 6, // när AI:n startas igen: sortera så här många timmar bakåt
+  feedResumeCutoff: null, // satt tills första hämtningen efter start är klar
+  aiResumeCutoff: null, // artiklar äldre än så sorteras inte efter start
   // Gränser för AI:n (0 = ingen gräns) och nödstopp.
   aiPaused: false,
   dailyBudgetSek: 0,
@@ -157,7 +167,8 @@ export function hashId(s) {
 export function addItems(db, source, rawItems) {
   const known = new Set(db.items.map((i) => i.id));
   const knownTitles = new Set(db.items.filter((i) => i.sourceId === source.id).map((i) => normTitle(i.title)));
-  const cutoff = Date.now() - (db.settings.keepDays || 7) * 864e5;
+  const resume = db.settings.feedResumeCutoff ? new Date(db.settings.feedResumeCutoff).getTime() : 0;
+  const cutoff = Math.max(Date.now() - (db.settings.keepDays || 7) * 864e5, resume);
   const now = new Date().toISOString();
   let added = 0;
   for (const raw of rawItems) {
@@ -617,6 +628,12 @@ export function setRead(db, id, body = {}) {
 }
 
 // Uppgraderar sparad data till nyaste formatet. Returnerar true om något ändrats.
+// Status för kontrollpanelen och statusraden.
+export function controlStatus(db) {
+  const s = db.settings;
+  return { feedPaused: Boolean(s.feedPaused), feedPausedAt: s.feedPausedAt || null, aiPaused: Boolean(s.aiPaused), aiPausedAt: s.aiPausedAt || null };
+}
+
 export function upgradeDb(db) {
   let changed = false;
   // Reuters-källorna som appen lade in själv är borttagna (en gång; en
@@ -667,7 +684,21 @@ export function updateSettings(db, b = {}) {
   if (["low", "medium", "high"].includes(b.effort)) s.effort = b.effort;
   if (b.refreshMinutes) s.refreshMinutes = Math.max(5, Math.min(1440, Number(b.refreshMinutes) || 15));
   const whole = (v, min, max) => Math.max(min, Math.min(max, Math.round(Number(String(v).replace(",", ".")) || 0)));
-  if (typeof b.aiPaused === "boolean") s.aiPaused = b.aiPaused;
+  if (b.resumeFeedHours !== undefined) s.resumeFeedHours = whole(b.resumeFeedHours, 0, 720);
+  if (b.resumeAiHours !== undefined) s.resumeAiHours = whole(b.resumeAiHours, 0, 720);
+  const since = (h) => (h > 0 ? new Date(Date.now() - h * 3600e3).toISOString() : null);
+  // Av: inget hämtas automatiskt. På: hämta allt från de senaste N timmarna.
+  if (typeof b.feedPaused === "boolean" && b.feedPaused !== Boolean(s.feedPaused)) {
+    s.feedPaused = b.feedPaused;
+    s.feedPausedAt = b.feedPaused ? new Date().toISOString() : null;
+    if (!b.feedPaused) s.feedResumeCutoff = since(s.resumeFeedHours);
+  }
+  // Av: ingen sortering eller sammanfattning. På: sortera de senaste N timmarna.
+  if (typeof b.aiPaused === "boolean" && b.aiPaused !== Boolean(s.aiPaused)) {
+    s.aiPaused = b.aiPaused;
+    s.aiPausedAt = b.aiPaused ? new Date().toISOString() : null;
+    if (!b.aiPaused) s.aiResumeCutoff = since(s.resumeAiHours);
+  }
   if (b.dailyMaxItems !== undefined) s.dailyMaxItems = whole(b.dailyMaxItems, 0, 100000);
   if (b.aiMaxAgeHours !== undefined) s.aiMaxAgeHours = whole(b.aiMaxAgeHours, 0, 720);
   if (b.dailyBudgetSek !== undefined) {
