@@ -1981,6 +1981,7 @@ function aiDetailHtml(st) {
   else if (!a.configured) lines.push("Ingen API-nyckel: lägg in den under Inställningar → AI-sortering.");
   else if (a.lastError) lines.push("Senaste felet: " + esc(a.lastError));
   else if (a.blocked) lines.push(esc(a.blocked));
+  else if (a.batchError) lines.push("En grupp misslyckades senast (" + esc(a.batchError) + "). Den försöks igen, efter tre försök släpps artiklarna igenom som Kanske.");
   else if (a.pending && !a.running) lines.push(st.refreshing ? "Sorteringen startar medan källorna hämtas (högst en gång i minuten) och när hämtningen är klar." : "Sorteringen startar vid nästa uppdatering, inom några minuter.");
   if (a.lastRun) lines.push(`<span class="muted">Senaste sortering: ${minutesAgo(a.lastRun)}${a.lastClassified ? `, ${a.lastClassified} artiklar` : ""}.</span>`);
   if (a.limit || st.control?.aiPaused || !a.configured) lines.push('<button type="button" class="link-btn" data-open-settings>Öppna Inställningar</button>');

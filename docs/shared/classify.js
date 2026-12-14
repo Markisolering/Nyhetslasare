@@ -7,6 +7,8 @@ import { aiBlock, ageCutoff, itemsLeftToday } from "./limits.js";
 // se när flera medier rapporterar om samma sak.
 
 const BATCH_SIZE = 40;
+const MAX_TRIES = 3; // så många försök får en artikel innan den släpps igenom osorterad-men-klar
+const STALE_RUN_MS = 10 * 60e3; // en körning som hängt så här länge räknas som död
 const MAX_PER_RUN = 400; // tak per körning så att kostnaden inte skenar
 
 const OUTPUT_SCHEMA = {
@@ -90,8 +92,10 @@ function buildUser(batch, existingStories) {
   const stories = existingStories.length
     ? existingStories.map((s) => `- ${s}`).join("\n")
     : "(inga än)";
-  const items = batch.map((i) => ({
-    id: i.id,
+  // Korta löpnummer som id: långa hash-id:n skrev AI:n ibland av fel, och då
+  // blev artikeln aldrig sorterad.
+  const items = batch.map((i, n) => ({
+    id: String(n + 1),
     källa: i.sourceName,
     region: i.region === "se" ? "Sverige" : "Internationellt",
     rubrik: i.title,
@@ -157,15 +161,19 @@ function recentStories(db) {
 
 export function createClassifier({ Anthropic, getDb, save, getApiKey, clientOptions = {}, onUsage = () => {} }) {
   let running = false;
+  let runningSince = 0;
   // runTotal/runDone: förloppet i pågående körning (för förloppsmätaren i appen).
-  const status = { running: false, lastRun: null, lastError: null, lastClassified: 0, blocked: null, runTotal: 0, runDone: 0 };
+  const status = { running: false, lastRun: null, lastError: null, lastClassified: 0, blocked: null, runTotal: 0, runDone: 0, batchError: null };
   const apiKey = () => getApiKey() || "";
   const isConfigured = () => Boolean(apiKey());
 
   async function classifyPending() {
     const db = getDb();
     const { settings } = db;
-    if (running || !settings.aiEnabled || !isConfigured()) return 0;
+    // En körning som hängt sig (t.ex. ett anrop som aldrig svarade) får inte
+    // stoppa sorteringen för gott.
+    if (running && Date.now() - runningSince < STALE_RUN_MS) return 0;
+    if (!settings.aiEnabled || !isConfigured()) return 0;
     // Nödstopp och dagsbudget: ingen sortering alls.
     const block = aiBlock(db);
     status.blocked = block?.text || null;
@@ -175,6 +183,7 @@ export function createClassifier({ Anthropic, getDb, save, getApiKey, clientOpti
     if (left === 0) return 0;
     const cutoff = ageCutoff(settings);
     running = true;
+    runningSince = Date.now();
     status.running = true;
     status.lastError = null;
     let done = 0;
@@ -183,9 +192,12 @@ export function createClassifier({ Anthropic, getDb, save, getApiKey, clientOpti
       const active = new Set(activeFocusList(settings));
       const pending = db.items
         .filter((i) => !i.ai && active.has(itemFocus(i)) && (!cutoff || new Date(i.published) >= cutoff))
-        .sort((a, b) => new Date(b.published) - new Date(a.published))
+        // Nyast först, men artiklar som misslyckats förut sist så att de inte
+        // blockerar resten.
+        .sort((a, b) => (a.aiTries || 0) - (b.aiTries || 0) || new Date(b.published) - new Date(a.published))
         .slice(0, Math.min(MAX_PER_RUN, left));
       status.runTotal = pending.length;
+      status.batchError = null;
       status.runDone = 0;
       // Varje område sorteras för sig, med sin egen profil.
       const batches = [];
@@ -200,11 +212,26 @@ export function createClassifier({ Anthropic, getDb, save, getApiKey, clientOpti
           status.blocked = stop.text;
           break;
         }
-        const results = await classifyBatch(client, { ...settings, focus: batchFocus }, batch, recentStories(db), db.feedback, onUsage);
-        const byId = new Map(batch.map((i) => [i.id, i]));
-        for (const r of results) {
-          const item = byId.get(r.id);
-          if (!item) continue;
+        let results;
+        try {
+          results = await classifyBatch(client, { ...settings, focus: batchFocus }, batch, recentStories(db), db.feedback, onUsage);
+        } catch (err) {
+          // Nyckel-, gräns- och anslutningsfel stoppar körningen. Andra fel
+          // (avböjt, trasigt eller för långt svar) gäller bara den här gruppen:
+          // den räknas som ett misslyckat försök och nästa grupp tas.
+          if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.RateLimitError ||
+              (err instanceof Anthropic.APIError && (!err.status || err.status >= 500 || err.status === 429))) throw err;
+          console.error("[ai] grupp misslyckades:", err?.message || err);
+          status.lastError = null;
+          results = [];
+          status.batchError = String(err?.message || err);
+        }
+        const byId = new Map(batch.map((i, n) => [String(n + 1), i]));
+        const got = new Set();
+        for (const r of results || []) {
+          const item = byId.get(String(r.id));
+          if (!item || got.has(item)) continue;
+          got.add(item);
           item.ai = {
             verdict: r.verdict,
             score: Math.max(0, Math.min(100, r.score)),
@@ -218,7 +245,20 @@ export function createClassifier({ Anthropic, getDb, save, getApiKey, clientOpti
             model: settings.model,
             at: new Date().toISOString(),
           };
+          delete item.aiTries;
           done++;
+        }
+        // Artiklar som AI:n hoppade över försöks igen. Efter några försök
+        // släpps de igenom som "kanske" så att kön inte står still.
+        for (const item of batch) {
+          if (got.has(item)) continue;
+          item.aiTries = (item.aiTries || 0) + 1;
+          if (item.aiTries >= MAX_TRIES) {
+            item.ai = { verdict: "maybe", score: 50, category: "", story: "", reason: "AI:n kunde inte bedöma artikeln efter flera försök.",
+              wire: false, type: "other", countries: [], swedish: false, model: settings.model, at: new Date().toISOString(), failed: true };
+            delete item.aiTries;
+            done++;
+          }
         }
         status.runDone += batch.length;
         save();

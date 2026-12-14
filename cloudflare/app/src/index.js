@@ -292,7 +292,9 @@ export class NewsDB extends DurableObject {
     const jobs = [];
     if (prio.length && !this.prioRunning) jobs.push(this.runPrio(prio));
     if (normal.length && !this.refreshing) jobs.push(this.runNormal(normal));
-    if (!jobs.length && !this.refreshing && !this.prioRunning) jobs.push(this.classifyRounds());
+    // Väntande artiklar sorteras vid varje väckning, även medan en lång
+    // hämtrunda pågår (classifyPending kör aldrig två gånger samtidigt).
+    if ((!jobs.length && !this.refreshing && !this.prioRunning) || (core.pendingForAi(db) && !this.ai.status.running)) jobs.push(this.classifyRounds());
     const all = Promise.all(jobs).catch((err) => console.error("Uppdateringen misslyckades:", err));
     this.ctx.waitUntil(all);
     return all;

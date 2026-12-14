@@ -1,6 +1,6 @@
 // Enkel service worker: gör appen installerbar och cachar skalet.
 // API-anrop går alltid mot nätet.
-const CACHE = "nyhetslasare-v66";
+const CACHE = "nyhetslasare-v67";
 const SHELL = ["./", "index.html", "style.css", "app.js", "icon.svg", "manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
