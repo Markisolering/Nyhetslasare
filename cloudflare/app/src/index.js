@@ -15,6 +15,7 @@ import * as core from "../../../docs/shared/core.js";
 import { parseFeedText } from "../../../docs/shared/feedparse.js";
 import { createClassifier } from "../../../docs/shared/classify.js";
 import { createBriefer } from "../../../docs/shared/brief.js";
+import { createAgendaMaker } from "../../../docs/shared/agenda.js";
 import * as usage from "../../../docs/shared/usage.js";
 import { createVapidKeys, sendPush } from "../../../docs/shared/webpush.js";
 import { seedSources, SUGGESTIONS_BY_FOCUS } from "../../../docs/shared/suggestions.js";
@@ -181,6 +182,7 @@ export class NewsDB extends DurableObject {
     this.ai = createClassifier({ Anthropic, getDb: () => this.db, save: () => this.save(), getApiKey, clientOptions, onUsage });
     this.briefer = createBriefer({ Anthropic, getApiKey, clientOptions, onUsage });
     this.briefer.generateBrief.keyFromEnv = Boolean(env.ANTHROPIC_API_KEY);
+    this.agendaMaker = createAgendaMaker({ Anthropic, getApiKey, clientOptions, onUsage });
 
     ctx.blockConcurrencyWhile(() => this.load());
   }
@@ -557,6 +559,14 @@ export class NewsDB extends DurableObject {
         return { ok: true };
       }],
       ["GET", /^\/api\/ai\/pending$/, () => core.pendingItemsList(db)],
+      ["GET", /^\/api\/agenda$/, () => core.agendaState(db)],
+      // Agendan tas fram i bakgrunden; appen frågar efter resultatet (och
+      // håller på så vis tjänsten vaken) tills den är klar.
+      ["POST", /^\/api\/agenda$/, () => {
+        const { job, ...r } = core.startAgenda(db, b, this.agendaMaker.generateAgenda, () => this.save());
+        if (job) this.ctx.waitUntil(job.then(() => this.flush()));
+        return r;
+      }],
       ["GET", /^\/api\/status$/, async () => ({
         nextWake: (await this.ctx.storage.getAlarm()) || null,
         ai: { ...this.ai.status, configured: this.ai.isConfigured(), pending: core.pendingForAi(db), oldestPending: core.oldestPending(db), enabled: db.settings.aiEnabled !== false, limit: core.aiLimitStatus(db) },

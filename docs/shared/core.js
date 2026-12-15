@@ -652,6 +652,47 @@ export async function getBrief(db, id, generateBrief, refresh = false) {
   }
 }
 
+// ---------- Agenda ----------
+// Tas fram bara när användaren ber om det, ett jobb per ämne åt gången.
+// Resultatet sparas i db.agendas[ämne] så att det syns på alla enheter.
+const agendaJobs = new Map(); // ämne -> { startedAt, range }
+const agendaErrors = new Map(); // ämne -> felmeddelande
+export function agendaState(db) {
+  return {
+    agendas: db.agendas || {},
+    running: Object.fromEntries(agendaJobs),
+    errors: Object.fromEntries(agendaErrors),
+  };
+}
+// Artiklar i ämnet från de senaste två dygnen, som ledtrådar till AI:n.
+function agendaHeadlines(db, focus) {
+  const since = Date.now() - 48 * 3600e3;
+  return focusItems(db, focus)
+    .filter((i) => new Date(i.published).getTime() > since && i.ai?.verdict !== "irrelevant")
+    .sort((a, b) => new Date(b.published) - new Date(a.published))
+    .slice(0, 120);
+}
+export function startAgenda(db, body = {}, generateAgenda, save) {
+  const focus = pickFocus(db, body.focus);
+  const range = body.range === "tomorrow" ? "tomorrow" : "day";
+  if (agendaJobs.has(focus)) return { ok: true, focus, job: null };
+  const block = aiBlock(db);
+  if (block) throw new Error(block.text);
+  agendaErrors.delete(focus);
+  agendaJobs.set(focus, { startedAt: new Date().toISOString(), range });
+  const settings = { ...db.settings, focus };
+  const job = generateAgenda(settings, focus, range, agendaHeadlines(db, focus))
+    .then((result) => {
+      db.agendas = { ...(db.agendas || {}), [focus]: result };
+      save();
+    })
+    .catch((err) => {
+      agendaErrors.set(focus, String(err?.message || err));
+    })
+    .finally(() => agendaJobs.delete(focus));
+  return { ok: true, focus, job };
+}
+
 // "Hitta tidpunkt" för en händelse i Stort nu. Svaret sparas på första artikeln.
 const originsInFlight = new Map();
 export async function getOrigin(db, id, findOrigin, refresh = false) {

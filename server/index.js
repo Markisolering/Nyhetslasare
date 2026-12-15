@@ -207,6 +207,11 @@ app.post("/api/alerts/test", handle(async (req) => {
 }));
 
 app.get("/api/ai/pending", handle(() => core.pendingItemsList(db)));
+app.get("/api/agenda", handle(() => core.agendaState(db)));
+app.post("/api/agenda", handle((req) => {
+  const { job, ...r } = core.startAgenda(db, req.body, ai.generateAgenda, store.save);
+  return r;
+}));
 app.get("/api/status", handle(() => ({
   ai: { ...ai.status, configured: ai.isConfigured(), pending: core.pendingForAi(db), oldestPending: core.oldestPending(db), enabled: db.settings.aiEnabled !== false, limit: core.aiLimitStatus(db) },
   briefsRunning: core.briefsRunning(),

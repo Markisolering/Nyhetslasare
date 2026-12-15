@@ -4,7 +4,7 @@ const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 
 
 const VERDICT_LABEL = { relevant: "Viktigt", maybe: "Kanske", irrelevant: "Ointressant" };
-const TAB_TITLE = { feed: "Flöde", stories: "Stort nu", saved: "Sparat", sources: "Källor", settings: "Inställningar" };
+const TAB_TITLE = { feed: "Flöde", stories: "Stort nu", agenda: "Agenda", saved: "Sparat", sources: "Källor", settings: "Inställningar" };
 // Sammanfattningar hålls isär per flik, så att samma nyhet kan vara öppen på ett ställe men inte ett annat.
 const TAB_CTX = { feed: "feed", stories: "story", saved: "saved" };
 
@@ -501,6 +501,7 @@ function render() {
   if (state.tab === "settings") loadAlerts();
   if (state.tab === "feed") loadFeed();
   if (state.tab === "stories") loadStories();
+  if (state.tab === "agenda") loadAgenda();
   if (state.tab === "saved") loadSaved();
   if (state.tab === "sources") loadSources();
   if (state.tab === "settings") loadSettings();
@@ -1427,6 +1428,116 @@ function renderStories({ stories, hotThreshold }, target = $("#stories-list")) {
     parts.push(older.map((s) => storyHtml(s, hotThreshold)).join(""));
   }
   target.innerHTML = parts.join("");
+}
+
+// ---------- Agenda ----------
+// Planerade händelser det kommande dygnet, per ämne. Tas fram bara på begäran.
+let agendaData = null; // { agendas, running, errors }
+let agendaTimer = null;
+const focusLabel = (id) => FILTERS.focus.options.find((o) => o.value === id)?.label || id;
+function agendaFocuses() {
+  const saved = JSON.parse(localStorage.getItem("nyhetslasare-agenda-focuses") || "null");
+  const valid = (saved || [state.focus]).filter((f) => focusIds().includes(f));
+  return valid.length ? valid : [state.focus];
+}
+function renderAgendaForm() {
+  const chosen = agendaFocuses();
+  $("#agenda-focus").innerHTML = FILTERS.focus.options.map((o) =>
+    `<label><input type="checkbox" value="${esc(o.value)}" ${chosen.includes(o.value) ? "checked" : ""}><span>${esc(o.label)}</span></label>`).join("");
+  const range = localStorage.getItem("nyhetslasare-agenda-range") || "day";
+  $$("[name=agenda-range]").forEach((r) => (r.checked = r.value === range));
+  const running = Object.keys(agendaData?.running || {});
+  const n = chosen.length;
+  $("#agenda-run").disabled = chosen.every((f) => running.includes(f));
+  $("#agenda-run").textContent = running.length ? "AI:n arbetar…" : n > 1 ? `Ta fram agenda för ${n} ämnen` : "Ta fram agenda";
+}
+$("#agenda-focus").addEventListener("change", () => {
+  const list = $$("#agenda-focus input:checked").map((c) => c.value);
+  localStorage.setItem("nyhetslasare-agenda-focuses", JSON.stringify(list.length ? list : [state.focus]));
+  renderAgendaForm();
+});
+$$("[name=agenda-range]").forEach((r) => r.addEventListener("change", () => localStorage.setItem("nyhetslasare-agenda-range", r.value)));
+
+async function loadAgenda() {
+  clearTimeout(agendaTimer);
+  try {
+    agendaData = await api("/api/agenda");
+  } catch (err) {
+    $("#agenda-list").innerHTML = `<div class="error small">${esc(err.message)}</div>`;
+    return;
+  }
+  renderAgendaForm();
+  renderAgenda();
+  // Fråga igen medan något pågår (det håller också molntjänsten vaken).
+  if (Object.keys(agendaData.running || {}).length) agendaTimer = setTimeout(loadAgenda, 3000);
+}
+async function runAgenda(focuses) {
+  const range = localStorage.getItem("nyhetslasare-agenda-range") || "day";
+  try {
+    await Promise.all(focuses.map((focus) => api("/api/agenda", { method: "POST", body: { focus, range } })));
+  } catch (err) {
+    toast("Kunde inte starta agendan: " + err.message, 5000);
+  }
+  loadAgenda();
+  pollStatus();
+}
+$("#agenda-run").addEventListener("click", () => runAgenda(agendaFocuses()));
+$("#agenda-list").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-agenda-redo]");
+  if (b) runAgenda([b.dataset.agendaRedo]);
+});
+
+function agendaRangeText(a) {
+  if (a.range !== "tomorrow") return "Närmaste dygnet";
+  const d = new Date(new Date(a.at).getTime() + 864e5);
+  return "I morgon, " + d.toLocaleDateString("sv-SE", { weekday: "long", day: "numeric", month: "long" });
+}
+function agendaItemHtml(e) {
+  const meta = [e.who && `<span><b>Vem:</b> ${esc(e.who)}</span>`, e.where && `<span><b>Var:</b> ${esc(e.where)}</span>`].filter(Boolean).join("");
+  let host = "";
+  try { host = e.link ? new URL(e.link).hostname.replace(/^www\./, "") : ""; } catch {}
+  return `<div class="agenda-item">
+    <div class="agenda-time">${esc(e.time)}</div>
+    <div class="agenda-body">
+      <div class="agenda-what">${esc(e.what)}${e.uncertain ? ' <span class="badge">Osäker uppgift</span>' : ""}</div>
+      ${meta ? `<div class="agenda-meta">${meta}</div>` : ""}
+      ${e.why ? `<p class="agenda-why">${esc(e.why)}</p>` : ""}
+      ${e.link ? `<a class="agenda-link small" href="${esc(e.link)}" target="_blank" rel="noopener">Källa: ${esc(host)}</a>` : ""}
+    </div>
+  </div>`;
+}
+function renderAgenda() {
+  const d = agendaData || { agendas: {}, running: {}, errors: {} };
+  // Huvudämnet först, sedan de valda, sedan övriga som har en agenda.
+  const order = [...new Set([state.focus, ...agendaFocuses(), ...Object.keys(d.agendas), ...Object.keys(d.running), ...Object.keys(d.errors)])]
+    .filter((f) => d.agendas[f] || d.running[f] || d.errors[f]);
+  if (!order.length) {
+    $("#agenda-list").innerHTML = `<div class="empty">Ingen agenda än. Välj ämnen och tryck på Ta fram agenda.</div>`;
+    return;
+  }
+  $("#agenda-list").innerHTML = order.map((f) => {
+    const a = d.agendas[f];
+    const run = d.running[f];
+    const err = d.errors[f];
+    const age = a ? (Date.now() - new Date(a.at)) / 3600e3 : 0;
+    const head = `<div class="agenda-head">
+        <div><h2>${esc(focusLabel(f))}</h2>
+        ${a ? `<div class="muted small">${esc(agendaRangeText(a))} · framtagen ${esc(clock(a.at))}</div>` : ""}</div>
+        ${run ? "" : `<button type="button" class="btn-small-outline" data-agenda-redo="${esc(f)}">${a ? "Gör om" : "Försök igen"}</button>`}
+      </div>`;
+    const body = [];
+    if (run) body.push(`<div class="brief-loading"><span class="dot-spin"></span>AI:n letar i kalendrar, pressprogram och nyheter … Det kan ta ett par minuter. Du kan lämna fliken under tiden.</div>`);
+    if (err) body.push(`<div class="error small">${esc(err)}</div>`);
+    if (a && !run) {
+      if (a.range === "day" && age > 12) body.push(`<div class="warn small">Den här agendan är ${Math.round(age)} timmar gammal. Tryck på Gör om för en ny.</div>`);
+      body.push(a.items.length
+        ? a.items.map(agendaItemHtml).join("")
+        : `<div class="empty small">Inga relevanta händelser hittades i tidsfönstret.</div>`);
+      if (a.note) body.push(`<p class="muted small agenda-note">${esc(a.note)}</p>`);
+      body.push(`<div class="brief-foot">AI-genererat${a.webSearch ? ` med webbsökning${a.searches ? ` (${a.searches} sökningar)` : ""}` : ", utan webbsökning"} – kontrollera uppgifterna innan du planerar efter dem.</div>`);
+    }
+    return `<section class="card agenda-card">${head}${body.join("")}</section>`;
+  }).join("");
 }
 
 // ---------- Källor ----------

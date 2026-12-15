@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
-  <link rel="stylesheet" href="style.css?v=74">
+  <link rel="stylesheet" href="style.css?v=75">
   <script>
     // Designprofil (sparas per enhet). Sätts före första ritningen så att färgerna inte blinkar.
     window.NL_THEMES = {ljus:["light","#f4f4f6"],mork:["dark","#14161a"],ljusbla:["light","#e9f3fc"],midnatt:["dark","#0c1525"],salvia:["light","#edf3ee"],sand:["light","#f6f0e6"],lavendel:["light","#f2f0fa"]};
@@ -150,6 +150,23 @@
             <div id="stories4-list" class="list"></div>
           </div>
         </div>
+      </section>
+
+      <!-- AGENDA -->
+      <section id="tab-agenda" class="tab hidden">
+        <div class="card agenda-form">
+          <p class="muted small">AI:n letar efter planerade händelser i officiella kalendrar, pressprogram och bland appens nyheter, och gör en agenda med hållpunkter för dagen. Tas bara fram när du ber om det. Med webbsökning kostar det ungefär 1–5 kr per ämne, beroende på modell.</p>
+          <div class="agenda-row">
+            <span class="agenda-row-label">Ämnen</span>
+            <div class="chip-choice" id="agenda-focus"></div>
+          </div>
+          <div class="segmented two" id="agenda-range" role="radiogroup" aria-label="Tidsfönster">
+            <label><input type="radio" name="agenda-range" value="day" checked><span>Närmaste dygnet</span></label>
+            <label><input type="radio" name="agenda-range" value="tomorrow"><span>I morgon</span></label>
+          </div>
+          <button type="button" class="primary block" id="agenda-run">Ta fram agenda</button>
+        </div>
+        <div id="agenda-list" class="agenda-list"></div>
       </section>
 
       <!-- SPARAT -->
@@ -436,6 +453,7 @@
     <nav class="tabbar">
       <button data-tab="feed" class="active">Flöde</button>
       <button data-tab="stories">Stort nu</button>
+      <button data-tab="agenda">Agenda</button>
       <button data-tab="saved">Sparat</button>
       <button data-tab="sources">Källor</button>
       <button data-tab="settings">Inställningar</button>
@@ -522,6 +540,6 @@
       };
     })();
   </script>
-  <script src="app.js?v=74" type="module"></script>
+  <script src="app.js?v=75" type="module"></script>
 </body>
 </html>

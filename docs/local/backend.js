@@ -6,6 +6,7 @@ import Anthropic from "../vendor/anthropic-sdk.js";
 import * as core from "../shared/core.js";
 import { createClassifier } from "../shared/classify.js";
 import { createBriefer } from "../shared/brief.js";
+import { createAgendaMaker } from "../shared/agenda.js";
 import * as usage from "../shared/usage.js";
 import { seedSources, SUGGESTIONS_BY_FOCUS } from "../shared/suggestions.js";
 
@@ -273,6 +274,13 @@ const briefer = createBriefer({
   onUsage,
 });
 
+const agendaMaker = createAgendaMaker({
+  Anthropic,
+  getApiKey: () => db.settings.apiKey,
+  clientOptions: { dangerouslyAllowBrowser: true, ...(baseURL ? { baseURL } : {}) },
+  onUsage,
+});
+
 let refreshing = false;
 let progress = null; // { total, done, index, current, failed, pass, waiting }
 let queue = []; // källor som väntar i pågående omgång
@@ -530,6 +538,11 @@ const routes = [
     return { ok: true };
   }],
   ["GET", /^\/api\/ai\/pending$/, () => core.pendingItemsList(db)],
+  ["GET", /^\/api\/agenda$/, () => core.agendaState(db)],
+  ["POST", /^\/api\/agenda$/, (m, q, b) => {
+    const { job, ...r } = core.startAgenda(db, b, agendaMaker.generateAgenda, save);
+    return r;
+  }],
   ["GET", /^\/api\/status$/, () => ({
     ai: { ...ai.status, configured: ai.isConfigured(), pending: core.pendingForAi(db), oldestPending: core.oldestPending(db), enabled: db.settings.aiEnabled !== false, limit: core.aiLimitStatus(db) },
     briefsRunning: core.briefsRunning(),
