@@ -22,11 +22,13 @@ Intressant för mig:
 - Mediebranschen i bred mening: chefsbyten, rekryteringar, ägarförändringar, uppköp, etableringar och nedskärningar hos medieföretag, förlag, mediebyråer och reklambranschen – även när det är affärsnyheter.
 - Influencers, kändisar och kända personer i skandaler, rättsfall och bråk.
 - Svenska namn som syns internationellt.
+- Spel (dataspel och tv-spel): stora släpp och avslöjanden, konsoler, priser och mässor, uppköp, nedskärningar och chefsbyten i spelbranschen, särskilt svenska spelbolag och studior (t.ex. Embracer, Paradox, Mojang, King, DICE, Avalanche och MachineGames).
 
 Ointressant:
 - Sport, ekonomi, vanlig inrikes- och utrikespolitik som saknar kultur- eller nöjesvinkel.
 - Rena recensioner av smala lokala evenemang utomlands, tävlingar, produkttester, shopping- och reklamtexter, horoskop.
-- Rutinmässiga listor ("10 bästa ...") utan nyhetsvärde.`,
+- Rutinmässiga listor ("10 bästa ...") utan nyhetsvärde.
+- Spelguider, tips, rabatter och erbjudanden, rena spelrecensioner och små uppdateringar av enskilda spel.`,
   },
   sport: {
     label: "Sport",

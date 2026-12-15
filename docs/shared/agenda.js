@@ -51,7 +51,8 @@ export const AGENDA_GUIDES = {
 - Pressträffar och programsläpp (t.ex. scenernas och tv-kanalernas säsongsprogram).
 - Kulturpolitik: beslut, budget, utnämningar av chefer på kulturinstitutioner.
 - Mediebranschen: rapporter, omorganisationer, chefsbyten och utnämningar hos medieföretag.
-- Rättegångar och domar som rör kändisar och kulturprofiler.`,
+- Rättegångar och domar som rör kändisar och kulturprofiler.
+- Spel: stora spelsläpp, presentationer (t.ex. Nintendo Direct, State of Play, Xbox-showcase, Summer Game Fest, Gamescom, The Game Awards) och kvartalsrapporter från spelbolag som Embracer, Paradox och MTG.`,
     angle: "konkreta kultur- och nöjeshändelser som en svensk kultur- och nöjesredaktion kan behöva förbereda bevakning för",
   },
 };

@@ -74,6 +74,32 @@ const KULTUR_GROUPS = [
       { name: "New York Times Music", url: "https://rss.nytimes.com/services/xml/rss/nyt/Music.xml" },
     ],
   },
+  {
+    name: "Sverige – spel",
+    sources: [
+      { name: "FZ Nyheter", url: "https://www.fz.se/feeds/nyheter" },
+      { name: "Gamereactor Sverige", url: "https://www.gamereactor.se/rss/rss.php?texttype=4" },
+    ],
+  },
+  {
+    name: "Internationellt – spel",
+    sources: [
+      { name: "The Guardian Games", url: "https://www.theguardian.com/games/rss" },
+      { name: "Eurogamer", url: "https://www.eurogamer.net/feed" },
+      { name: "Video Games Chronicle", url: "https://www.videogameschronicle.com/feed/" },
+      { name: "GamesIndustry.biz", url: "https://www.gamesindustry.biz/feed" },
+      { name: "Game Developer", url: "https://www.gamedeveloper.com/rss.xml" },
+      { name: "IGN", url: "https://feeds.feedburner.com/ign/news" },
+      { name: "GameSpot", url: "https://www.gamespot.com/feeds/game-news" },
+      { name: "Polygon", url: "https://www.polygon.com/rss/index.xml" },
+      { name: "Kotaku", url: "https://kotaku.com/rss" },
+      { name: "PC Gamer", url: "https://www.pcgamer.com/rss/" },
+      { name: "Rock Paper Shotgun", url: "https://www.rockpapershotgun.com/feed" },
+      { name: "The Verge Games", url: "https://www.theverge.com/rss/games/index.xml" },
+      { name: "Nintendo Life", url: "https://www.nintendolife.com/feeds/latest" },
+      { name: "Push Square", url: "https://www.pushsquare.com/feeds/latest" },
+    ],
+  },
 ];
 
 const SPORT_GROUPS = [
