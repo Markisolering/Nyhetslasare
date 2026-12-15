@@ -262,8 +262,8 @@ body.desktop .filter-bar.single { grid-template-columns: minmax(0, 240px); }
 /* Flikarna flyttas upp i sidhuvudet */
 body.desktop .topbar { padding: 10px 24px; }
 body.desktop .tabbar { position: fixed; top: 0; bottom: auto; left: 50%; right: auto; transform: translateX(-50%);
-  width: min(660px, 54vw); height: 61px; background: transparent; border: 0; padding: 0; z-index: 6; }
-body.desktop .tabbar button { height: 61px; font-size: 15px; border-bottom: 3px solid transparent; }
+  width: min(660px, 54vw); height: 52px; background: transparent; border: 0; padding: 0; z-index: 6; }
+body.desktop .tabbar button { height: 52px; font-size: 15px; border-bottom: 3px solid transparent; }
 body.desktop .tabbar button.active { border-bottom-color: var(--accent); }
 body.desktop .tabbar button:hover { color: var(--text); }
 
