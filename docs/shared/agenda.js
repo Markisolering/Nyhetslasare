@@ -78,6 +78,7 @@ function buildPrompt(focusId, range, now, headlines, webSearch) {
   return `Tid just nu: ${now.toISOString()} (svensk tid: ${now.toLocaleString("sv-SE", { timeZone: "Europe/Stockholm" })})
 Ämne: ${focus.label}
 Tidsfönster: ${windowText(range, now)}
+All tid i agendan ska utgå från svensk tid (Europe/Stockholm), oavsett var användaren befinner sig.
 
 Uppgift: ta fram en agenda med ${guide.angle}, som är planerade att ske inom tidsfönstret. Syftet är att redaktionen redan vid arbetsdagens början ska veta vad som händer under dagen.
 
@@ -98,7 +99,7 @@ Urval:
 Svara i exakt detta format:
 <agenda>
 En JSON-lista, sorterad efter tid, där varje punkt är ett objekt:
-{"tid": "klockslag i svensk tid, t.ex. \\"16.00\\", eller \\"Under dagen\\"", "lokal_tid": "klockslag och ort där händelsen sker om tidszonen skiljer sig från svensk tid, t.ex. \\"10.00 i New York\\", annars tomt", "start": "ISO 8601 med tidszon om klockslag finns, annars datum (ÅÅÅÅ-MM-DD)", "vad": "kort rubrik: vad som ska hända", "vem": "vilka som deltar", "var": "plats", "varfor": "1–2 meningar om varför det är viktigt", "kalla": "länk till källan", "osaker": false}
+{"tid": "klockslag i svensk tid, t.ex. \\"16.00\\", eller \\"Under dagen\\"", "lokal_tid": "klockslag och ort där händelsen sker om tidszonen skiljer sig från svensk tid, t.ex. \\"10.00 i New York\\", annars tomt", "start": "ISO 8601 i svensk tid med offset (+01:00 vintertid, +02:00 sommartid) om klockslag finns, annars datum (ÅÅÅÅ-MM-DD)", "vad": "kort rubrik: vad som ska hända", "vem": "vilka som deltar", "var": "plats", "varfor": "1–2 meningar om varför det är viktigt", "kalla": "länk till källan", "osaker": false}
 Skriv [] om inget relevant hittades.
 </agenda>
 <kommentar>Högst två meningar: t.ex. vad du letade i, eller om det finns kända händelser strax utanför tidsfönstret.</kommentar>

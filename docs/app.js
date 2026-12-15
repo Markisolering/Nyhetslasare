@@ -1490,17 +1490,40 @@ $("#agenda-list").addEventListener("click", (e) => {
   if (b) runAgenda([b.dataset.agendaRedo]);
 });
 
+// Agendan räknas i svensk tid, oavsett vilken tidszon enheten står på.
+const SWE_TZ = "Europe/Stockholm";
+const deviceTz = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+const sweOffsetDiffers = (iso) => {
+  const d = new Date(iso);
+  const f = (tz) => d.toLocaleString("sv-SE", { timeZone: tz || undefined, hour: "2-digit", minute: "2-digit", day: "numeric" });
+  return f(SWE_TZ) !== f(deviceTz());
+};
+function sweClock(iso) {
+  const d = new Date(iso);
+  const day = (x) => x.toLocaleDateString("sv-SE", { timeZone: SWE_TZ });
+  const today = day(new Date()) === day(d) ? "i dag" : d.toLocaleDateString("sv-SE", { timeZone: SWE_TZ, weekday: "long", day: "numeric", month: "short" });
+  return `${today} kl. ${d.toLocaleTimeString("sv-SE", { timeZone: SWE_TZ, hour: "2-digit", minute: "2-digit" })} svensk tid`;
+}
 function agendaRangeText(a) {
   if (a.range !== "tomorrow") return "Närmaste dygnet";
   const d = new Date(new Date(a.at).getTime() + 864e5);
-  return "I morgon, " + d.toLocaleDateString("sv-SE", { weekday: "long", day: "numeric", month: "long" });
+  return "I morgon, " + d.toLocaleDateString("sv-SE", { timeZone: SWE_TZ, weekday: "long", day: "numeric", month: "long" });
+}
+// "Din tid": bara när enheten står på en annan tidszon än Sverige och
+// händelsen har ett klockslag.
+function agendaDeviceTime(e) {
+  if (!/T\d{2}:\d{2}/.test(e.start || "") || !/[+-]\d{2}:?\d{2}$|Z$/.test(e.start)) return "";
+  const d = new Date(e.start);
+  if (Number.isNaN(d.getTime()) || !sweOffsetDiffers(d.toISOString())) return "";
+  const t = d.toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" }).replace(":", ".");
+  return `<span class="agenda-local"><span class="agenda-tz">din tid</span>${esc(t)}</span>`;
 }
 function agendaItemHtml(e) {
   const meta = [e.who && `<span><b>Vem:</b> ${esc(e.who)}</span>`, e.where && `<span><b>Var:</b> ${esc(e.where)}</span>`].filter(Boolean).join("");
   let host = "";
   try { host = e.link ? new URL(e.link).hostname.replace(/^www\./, "") : ""; } catch {}
   return `<div class="agenda-item">
-    <div class="agenda-time">${esc(e.time)}${/^\d/.test(e.time) ? '<span class="agenda-tz">svensk tid</span>' : ""}${e.localTime ? `<span class="agenda-local"><span class="agenda-tz">lokal tid</span>${esc(e.localTime)}</span>` : ""}</div>
+    <div class="agenda-time">${esc(e.time)}${/^\d/.test(e.time) ? '<span class="agenda-tz">svensk tid</span>' : ""}${e.localTime ? `<span class="agenda-local"><span class="agenda-tz">lokal tid</span>${esc(e.localTime)}</span>` : ""}${agendaDeviceTime(e)}</div>
     <div class="agenda-body">
       <div class="agenda-what">${esc(e.what)}${e.uncertain ? ' <span class="badge">Osäker uppgift</span>' : ""}</div>
       ${meta ? `<div class="agenda-meta">${meta}</div>` : ""}
@@ -1525,7 +1548,7 @@ function renderAgenda() {
     const age = a ? (Date.now() - new Date(a.at)) / 3600e3 : 0;
     const head = `<div class="agenda-head">
         <div><h2>${esc(focusLabel(f))}</h2>
-        ${a ? `<div class="muted small">${esc(agendaRangeText(a))} · framtagen ${esc(clock(a.at))}</div>` : ""}</div>
+        ${a ? `<div class="muted small">${esc(agendaRangeText(a))} · framtagen ${esc(sweClock(a.at))}</div>` : ""}</div>
         ${run ? "" : `<button type="button" class="btn-small-outline" data-agenda-redo="${esc(f)}">${a ? "Gör om" : "Försök igen"}</button>`}
       </div>`;
     const body = [];
