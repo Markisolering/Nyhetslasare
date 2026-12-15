@@ -475,7 +475,7 @@ setInterval(checkLocalAlerts, 15000);
 const routes = [
   ["GET", /^\/api\/auth$/, () => ({ mode: "local", required: false, authed: true })],
   ["GET", /^\/api\/items$/, (m, q) => core.queryItems(db, q)],
-  ["GET", /^\/api\/stories$/, () => core.queryStories(db)],
+  ["GET", /^\/api\/stories$/, (m, q) => core.queryStories(db, q.focus)],
   ["POST", /^\/api\/items\/([^/]+)\/feedback$/, (m, q, b) => withSave(core.setFeedback(db, m[1], b?.vote))],
   ["POST", /^\/api\/items\/([^/]+)\/origin$/, async (m, q, b) =>
     withSave(await core.getOrigin(db, m[1], briefer.findOrigin, Boolean(b?.refresh)))],

@@ -546,3 +546,23 @@ html[data-theme="lavendel"] { --bg: #f2f0fa; --card: #ffffff; --card2: #e7e3f5; 
 .segmented.two span { line-height: 1.25; }
 .ai-detail .btn-small { padding: 5px 12px; font-size: 13px; border-radius: 999px; background: var(--accent2); border-color: var(--accent2); color: #fff; font-weight: 600; }
 .ai-detail .btn-small:disabled { opacity: .6; }
+
+/* Stort nu: fler kolumner med andra ämnen (datorvyn) */
+.stories-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.stories-top .filter-bar { flex: 0 1 240px; }
+.story-col-head { display: none; }
+.story-col.hidden { display: none !important; }
+.story-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.story-cols:not([data-n="1"]) .story-col-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; height: 52px; }
+.story-cols:not([data-n="1"]) .story-col-head .dd { flex: 1 1 auto; min-width: 0; }
+.story-col-label { font-weight: 700; font-size: 15px; padding: 0 4px; }
+.story-col { min-width: 0; }
+body:not(.desktop) .story-col:not(#story1-col) { display: none !important; }
+body:not(.desktop) .story-col-head { display: none !important; }
+body.desktop .story-cols[data-n="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+body.desktop .story-cols[data-n="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+body.desktop .story-cols[data-n="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+body.desktop .story-cols:not([data-n="1"]) .story-col { padding: 10px; border-radius: calc(var(--radius) + 4px); }
+body.desktop .story-cols:not([data-n="1"]) .story-col:nth-child(even) { background: color-mix(in srgb, var(--text) 5%, transparent); }
+body.desktop.story-wide main { max-width: 2200px; }
+body.desktop .story-cols[data-n="4"] .story h3, body.desktop .story-cols[data-n="3"] .story h3 { font-size: 15px; }

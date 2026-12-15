@@ -493,6 +493,7 @@ function updateQuickRow() {
 }
 
 function render() {
+  document.body.classList.toggle("story-wide", state.tab === "stories" && activeStoryCols().length >= 2);
   updateQuickRow();
   updateSeToggle();
   updateAlertToggle();
@@ -543,6 +544,9 @@ const FILTERS = {
     ],
   },
 };
+// Stort nu: extra kolumner med andra ämnen (datorvyn).
+for (const k of EXTRA_COLS) FILTERS["sfocus" + k] = { label: "Ämne", options: [] };
+for (const k of EXTRA_COLS) state["sfocus" + k] = localStorage.getItem("nyhetslasare-story-focus" + k) || "";
 for (const k of EXTRA_COLS) {
   // Ämne per kolumn: varje extra flöde kan visa ett annat bevakningsområde.
   FILTERS["focus" + k] = { label: "Ämne", options: [] };
@@ -561,7 +565,7 @@ function renderDropdown(key) {
   const options = f.options.filter((o) => !o.notFor || o.notFor !== colFocus(colOf(key)));
   const current = options.find((o) => o.value === state[key]) || options[0] || { label: "…" };
   const open = el.classList.contains("open");
-  el.classList.toggle("changed", key.startsWith("focus") ? key !== "focus" && (state[key] || state.focus) !== state.focus : state[key] !== DEFAULTS[key]);
+  el.classList.toggle("changed", key.startsWith("sfocus") ? false : key.startsWith("focus") ? key !== "focus" && (state[key] || state.focus) !== state.focus : state[key] !== DEFAULTS[key]);
   if (key.startsWith("view") || key.startsWith("focus")) updateSeToggle();
   el.innerHTML = `<button class="dd-btn" aria-haspopup="listbox" aria-expanded="${open}">
       <span class="dd-label"><span class="dd-label-text">${f.label}</span><svg class="dd-chevron" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
@@ -584,7 +588,7 @@ function saveCol(k) {
 // så att de också hämtas och AI-sorteras. Bara i datorvyn.
 let serverExtraFocuses = [];
 async function syncExtraFocuses() {
-  const want = [...new Set(activeCols().map(colFocus))].filter((f) => f && f !== state.focus).slice(0, 3);
+  const want = [...new Set([...activeCols().map(colFocus), ...activeStoryCols().map(storyFocus)])].filter((f) => f && f !== state.focus).slice(0, 3);
   if (want.join() === serverExtraFocuses.join()) return;
   const prev = serverExtraFocuses;
   serverExtraFocuses = want;
@@ -616,6 +620,15 @@ $$(".dd").forEach((el) => {
       if (key === "focus") {
         setOpen(el, false);
         if (opt.dataset.value !== state.focus) setFocus(opt.dataset.value);
+        return;
+      }
+      if (key.startsWith("sfocus")) {
+        state[key] = opt.dataset.value;
+        localStorage.setItem("nyhetslasare-story-focus" + colOf(key), state[key]);
+        setOpen(el, false);
+        renderDropdown(key);
+        loadStories();
+        syncExtraFocuses();
         return;
       }
       if (key.startsWith("focus")) {
@@ -1309,10 +1322,11 @@ function originButton(id) {
 
 function rerenderStories() {
   if (lastStoriesData) renderStories(lastStoriesData);
+  for (const k of EXTRA_COLS) if (lastStoryCols[k]) renderStories(lastStoryCols[k], $(`#stories${k}-list`));
 }
 let lastStoriesData = null;
 
-$("#stories-list").addEventListener("click", (e) => {
+$("#story-cols").addEventListener("click", (e) => {
   const btn = e.target.closest("button[data-act]");
   if (!btn) return;
   const card = btn.closest(".story");
@@ -1326,15 +1340,68 @@ $("#stories-list").addEventListener("click", (e) => {
   onBriefClick(id, btn.dataset.act === "rebrief", rerenderStories, "story", meta);
 });
 
+// Antal extra kolumner i Stort nu (0–3, bara datorvyn) och deras ämnen.
+const savedStoryExtra = () => Math.max(0, Math.min(3, Number(localStorage.getItem("nyhetslasare-story-cols")) || 0));
+const activeStoryCols = () => (isDesktop() ? EXTRA_COLS.slice(0, savedStoryExtra()) : []);
+const focusIds = () => FILTERS.focus.options.map((o) => o.value);
+function storyFocus(k) {
+  const f = state["sfocus" + k];
+  return f && focusIds().includes(f) ? f : state.focus;
+}
+const lastStoryCols = {}; // kolumn -> svar
+function applyStoryCols() {
+  const cols = activeStoryCols();
+  const n = cols.length;
+  $("#story-cols").dataset.n = String(n + 1);
+  document.body.classList.toggle("story-wide", n >= 2 && state.tab === "stories");
+  for (const k of EXTRA_COLS) $(`#story${k}-col`).classList.toggle("hidden", !cols.includes(k));
+  const b = $("#story-col-add");
+  b.disabled = savedStoryExtra() >= 3;
+  $("#story-col-text").textContent = savedStoryExtra() >= 3 ? "4 av 4 ämnen visas" : `Lägg till ämne bredvid · ${n + 1} av 4 visas`;
+  $("#story1-label").textContent = FILTERS.focus.options.find((o) => o.value === state.focus)?.label || "";
+}
+$("#story-col-add").addEventListener("click", () => {
+  const n = savedStoryExtra();
+  if (n >= 3) return;
+  const k = n + 2;
+  // Nästa ämne som inte redan visas.
+  const used = new Set([state.focus, ...activeStoryCols().map(storyFocus)]);
+  state["sfocus" + k] = focusIds().find((f) => !used.has(f)) || state.focus;
+  localStorage.setItem("nyhetslasare-story-focus" + k, state["sfocus" + k]);
+  localStorage.setItem("nyhetslasare-story-cols", String(n + 1));
+  renderDropdown("sfocus" + k);
+  loadStories();
+  syncExtraFocuses();
+});
+$$(".story-close").forEach((btn) => btn.addEventListener("click", () => {
+  const n = savedStoryExtra();
+  const k = Number(btn.dataset.scol);
+  for (let j = k; j < n + 1; j++) state["sfocus" + j] = state["sfocus" + (j + 1)] || "";
+  state["sfocus" + (n + 1)] = "";
+  for (const k2 of EXTRA_COLS) {
+    localStorage.setItem("nyhetslasare-story-focus" + k2, state["sfocus" + k2] || "");
+    renderDropdown("sfocus" + k2);
+  }
+  localStorage.setItem("nyhetslasare-story-cols", String(Math.max(0, n - 1)));
+  loadStories();
+  syncExtraFocuses();
+}));
+
 async function loadStories() {
   renderDropdown("time");
-  lastStoriesData = await api("/api/stories");
-  renderStories(lastStoriesData);
+  applyStoryCols();
+  const cols = activeStoryCols();
+  const [main, ...extra] = await Promise.all([api("/api/stories"),
+    ...cols.map((k) => api("/api/stories?focus=" + encodeURIComponent(storyFocus(k))))]);
+  lastStoriesData = main;
+  for (const k of EXTRA_COLS) delete lastStoryCols[k];
+  cols.forEach((k, n) => (lastStoryCols[k] = extra[n]));
+  rerenderStories();
 }
 
-function renderStories({ stories, hotThreshold }) {
+function renderStories({ stories, hotThreshold }, target = $("#stories-list")) {
   if (!stories.length) {
-    $("#stories-list").innerHTML = `<div class="empty">Inga händelser som flera källor rapporterar om just nu.</div>`;
+    target.innerHTML = `<div class="empty">Inga händelser som flera källor rapporterar om just nu.</div>`;
     return;
   }
   const start = Number(state.time) || 1;
@@ -1355,7 +1422,7 @@ function renderStories({ stories, hotThreshold }) {
     parts.push(`<div class="time-divider"><span>Äldre</span></div>`);
     parts.push(older.map((s) => storyHtml(s, hotThreshold)).join(""));
   }
-  $("#stories-list").innerHTML = parts.join("");
+  target.innerHTML = parts.join("");
 }
 
 // ---------- Källor ----------
@@ -1555,6 +1622,10 @@ function showFocus(s) {
   }
   FILTERS.focus.options = s.focuses.map((x) => ({ value: x.id, label: x.label, short: x.label.split(" ")[0] }));
   if (!$('.dd[data-key="focus"]').classList.contains("open")) renderDropdown("focus");
+  for (const c of EXTRA_COLS) {
+    FILTERS["sfocus" + c].options = FILTERS.focus.options;
+    if (!$(`.dd[data-key="sfocus${c}"]`).classList.contains("open")) renderDropdown("sfocus" + c);
+  }
   // Extra kolumner: "Samma" följer appens ämne.
   for (const c of EXTRA_COLS) {
     FILTERS["focus" + c].options = [{ value: "", label: `Samma (${f ? f.label : ""})`, short: f ? f.label.split(" ")[0] : "Samma" },

@@ -57,7 +57,7 @@ app.use("/api", (req, res, next) => (isAuthed(req) ? next() : res.status(401).js
 
 // ---------- Artiklar ----------
 app.get("/api/items", handle((req) => core.queryItems(db, req.query)));
-app.get("/api/stories", handle(() => core.queryStories(db)));
+app.get("/api/stories", handle((req) => core.queryStories(db, req.query.focus)));
 app.post("/api/items/:id/feedback", handle((req) => {
   const r = core.setFeedback(db, req.params.id, req.body?.vote);
   store.save();

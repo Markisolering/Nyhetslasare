@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
-  <link rel="stylesheet" href="style.css?v=70">
+  <link rel="stylesheet" href="style.css?v=71">
   <script>
     // Designprofil (sparas per enhet). Sätts före första ritningen så att färgerna inte blinkar.
     window.NL_THEMES = {ljus:["light","#f4f4f6"],mork:["dark","#14161a"],ljusbla:["light","#e9f3fc"],midnatt:["dark","#0c1525"],salvia:["light","#edf3ee"],sand:["light","#f6f0e6"],lavendel:["light","#f2f0fa"]};
@@ -125,11 +125,31 @@
 
       <!-- STORA NYHETER -->
       <section id="tab-stories" class="tab hidden">
-        <div class="filter-bar single">
-          <div class="dd" data-key="time"></div>
+        <div class="stories-top">
+          <div class="filter-bar single">
+            <div class="dd" data-key="time"></div>
+          </div>
+          <button type="button" id="story-col-add" class="quick-btn desktop-only" title="Lägg till en kolumn med ett annat ämne (upp till fyra)"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg><span id="story-col-text">Lägg till ämne bredvid</span></button>
         </div>
         <p class="muted small">Händelser som flera av dina källor rapporterar om. En händelse visas under den tid då den senast fick en ny artikel, med alla källor.</p>
-        <div id="stories-list" class="list"></div>
+        <div class="story-cols" id="story-cols">
+          <div class="story-col" id="story1-col">
+            <div class="story-col-head main-head"><span class="story-col-label" id="story1-label"></span></div>
+            <div id="stories-list" class="list"></div>
+          </div>
+          <div class="story-col hidden" id="story2-col">
+            <div class="story-col-head"><div class="dd" data-key="sfocus2"></div><button type="button" class="col-close story-close" data-scol="2" aria-label="Stäng kolumnen" title="Stäng kolumnen"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg><span>Stäng</span></button></div>
+            <div id="stories2-list" class="list"></div>
+          </div>
+          <div class="story-col hidden" id="story3-col">
+            <div class="story-col-head"><div class="dd" data-key="sfocus3"></div><button type="button" class="col-close story-close" data-scol="3" aria-label="Stäng kolumnen" title="Stäng kolumnen"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg><span>Stäng</span></button></div>
+            <div id="stories3-list" class="list"></div>
+          </div>
+          <div class="story-col hidden" id="story4-col">
+            <div class="story-col-head"><div class="dd" data-key="sfocus4"></div><button type="button" class="col-close story-close" data-scol="4" aria-label="Stäng kolumnen" title="Stäng kolumnen"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg><span>Stäng</span></button></div>
+            <div id="stories4-list" class="list"></div>
+          </div>
+        </div>
       </section>
 
       <!-- SPARAT -->
@@ -502,6 +522,6 @@
       };
     })();
   </script>
-  <script src="app.js?v=70" type="module"></script>
+  <script src="app.js?v=71" type="module"></script>
 </body>
 </html>

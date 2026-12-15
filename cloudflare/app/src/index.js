@@ -490,7 +490,7 @@ export class NewsDB extends DurableObject {
     };
     const routes = [
       ["GET", /^\/api\/items$/, () => core.queryItems(db, q)],
-      ["GET", /^\/api\/stories$/, () => core.queryStories(db)],
+      ["GET", /^\/api\/stories$/, () => core.queryStories(db, q.focus)],
       ["POST", /^\/api\/items\/([^/]+)\/feedback$/, (m) => withSave(core.setFeedback(db, m[1], b?.vote))],
       ["POST", /^\/api\/items\/([^/]+)\/origin$/, async (m) =>
         withSave(await core.getOrigin(db, m[1], this.briefer.findOrigin, Boolean(b?.refresh)))],

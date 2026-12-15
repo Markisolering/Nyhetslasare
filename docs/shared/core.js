@@ -678,14 +678,14 @@ export function briefInBackground(db, id, generateBrief, save) {
     .catch((err) => console.error("[sammanfatta i bakgrunden]", err.message || err));
 }
 
-export function queryStories(db) {
-  const stories = buildStories(focusItems(db), storyOptions(db)).stories.map(({ copiedIds, ...rest }) => ({
+export function queryStories(db, focus) {
+  const stories = buildStories(focusItems(db, focus), storyOptions(db)).stories.map(({ copiedIds, ...rest }) => ({
     ...rest,
     countries: storyCountries(db, rest),
     brief: db.items.find((i) => i.id === rest.items[0].id)?.brief || null,
     origin: db.items.find((i) => i.id === rest.items[0].id)?.origin || null,
   }));
-  return { hotThreshold: db.settings.hotThreshold, stories };
+  return { hotThreshold: db.settings.hotThreshold, focus: pickFocus(db, focus), stories };
 }
 
 export function setFeedback(db, id, rawVote) {
