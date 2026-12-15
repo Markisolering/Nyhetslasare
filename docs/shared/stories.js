@@ -69,10 +69,11 @@ function textGroups(group) {
   const sets = group.map(textWords);
   const parent = group.map((_, k) => k);
   const find = (k) => (parent[k] === k ? k : (parent[k] = find(parent[k])));
+  const wire = group.map(looksLikeWire);
   for (let a = 0; a < group.length; a++) {
     for (let b = a + 1; b < group.length; b++) {
-      const sameText = sets[a].size >= 6 && sets[b].size >= 6 && jaccard(sets[a], sets[b]) >= 0.7;
-      const bothWire = looksLikeWire(group[a]) && looksLikeWire(group[b]);
+      const bothWire = wire[a] && wire[b];
+      const sameText = !bothWire && sets[a].size >= 6 && sets[b].size >= 6 && jaccard(sets[a], sets[b]) >= 0.7;
       if (sameText || bothWire) parent[find(a)] = find(b);
     }
   }
@@ -104,13 +105,34 @@ export function buildStories(items, { windowHours = 72, exclude = () => false } 
     else byStory.set(s, k);
   });
 
+  // Rubriklikhet: jämför bara artiklar som har ord gemensamt (ordindex), i
+  // stället för varje artikel mot alla andra. Mediet räknas ut en gång per
+  // artikel. Samma regel som förut: minst 60 % gemensamma ord, olika medier.
+  const outlets = recent.map(outletOf);
   const wordSets = recent.map((i) => words(i.title));
+  const index = new Map();
+  wordSets.forEach((set, k) => {
+    if (set.size < 3) return;
+    for (const w of set) {
+      if (!index.has(w)) index.set(w, []);
+      index.get(w).push(k);
+    }
+  });
+  // Ord som står i väldigt många rubriker säger lite om vilken händelse det
+  // gäller; de räknas fortfarande i likheten men används inte för att hitta par.
+  const MAX_POSTINGS = 2000;
+  const shared = new Map();
   for (let a = 0; a < recent.length; a++) {
-    for (let b = a + 1; b < recent.length; b++) {
-      if (outletOf(recent[a]) === outletOf(recent[b])) continue;
-      if (wordSets[a].size >= 3 && wordSets[b].size >= 3 && similarity(wordSets[a], wordSets[b]) >= 0.6) {
-        union(a, b);
-      }
+    if (wordSets[a].size < 3) continue;
+    shared.clear();
+    for (const w of wordSets[a]) {
+      const list = index.get(w);
+      if (!list || list.length > MAX_POSTINGS) continue;
+      for (const b of list) if (b > a) shared.set(b, (shared.get(b) || 0) + 1);
+    }
+    for (const b of shared.keys()) {
+      if (outlets[a] === outlets[b]) continue;
+      if (similarity(wordSets[a], wordSets[b]) >= 0.6) union(a, b);
     }
   }
 

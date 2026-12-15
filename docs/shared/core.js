@@ -519,11 +519,35 @@ function leavingOf(i) {
   return null;
 }
 
+// Händelsegrupperingen är den tyngsta beräkningen i appen. Resultatet sparas
+// och återanvänds tills något som påverkar den ändras: vilka artiklar som
+// finns, AI:ns bedömning av dem, dolda texttyper, eller (var tionde minut)
+// tidsfönstret. Resultatet får inte ändras av den som använder det.
+const storyCache = new Map(); // nyckel -> { sig, result }
+function storiesOf(db, key, items) {
+  let h = 0x811c9dc5;
+  const mix = (s) => {
+    for (let k = 0; k < s.length; k++) h = Math.imul(h ^ s.charCodeAt(k), 16777619);
+  };
+  mix(String(Math.floor(Date.now() / 600e3)));
+  mix(JSON.stringify(db.settings.hideTypes || []));
+  for (const i of items) {
+    mix(i.id);
+    mix(i.ai ? `${i.ai.verdict || ""}|${i.ai.story || ""}|${i.ai.type || ""}|${i.ai.wire ? 1 : 0}` : "-");
+  }
+  const sig = `${items.length}:${h >>> 0}`;
+  const hit = storyCache.get(key);
+  if (hit && hit.sig === sig) return hit.result;
+  const result = buildStories(items, storyOptions(db));
+  storyCache.set(key, { sig, result });
+  return result;
+}
+
 export function queryItems(db, query = {}) {
   const { view = "sorted", region = "", q = "", source = "", category = "", sort = "" } = query;
   leaveMs = undoMs(db);
   const all = focusItems(db, query.focus);
-  const { itemToStory } = buildStories(all, storyOptions(db));
+  const { itemToStory } = storiesOf(db, "f:" + pickFocus(db, query.focus), all);
   const hot = db.settings.hotThreshold;
   const needle = String(q).toLowerCase();
 
@@ -604,10 +628,10 @@ function countriesOf(i) {
 }
 
 // Länderna för en händelse: de som förekommer oftast bland artiklarna.
-function storyCountries(db, story) {
+function storyCountries(db, story, byId = itemsById(db)) {
   const counts = new Map();
   for (const si of story.items) {
-    const item = db.items.find((i) => i.id === si.id);
+    const item = byId.get(si.id);
     for (const c of item ? countriesOf(item) : []) counts.set(c, (counts.get(c) || 0) + 1);
   }
   return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([c]) => c);
@@ -617,9 +641,9 @@ function storyCountries(db, story) {
 export function briefContext(db, id) {
   const item = db.items.find((i) => i.id === id);
   if (!item) throw new Error("Hittades inte");
-  const story = buildStories(focusItems(db, itemFocus(item)), storyOptions(db)).itemToStory.get(id);
+  const story = storiesOf(db, "f:" + itemFocus(item), focusItems(db, itemFocus(item))).itemToStory.get(id);
   const related = story
-    ? story.items.map((si) => db.items.find((i) => i.id === si.id)).filter(Boolean).slice(0, 12)
+    ? ((m) => story.items.map((si) => m.get(si.id)))(itemsById(db)).filter(Boolean).slice(0, 12)
     : [];
   return { item, related };
 }
@@ -728,12 +752,16 @@ export function briefInBackground(db, id, generateBrief, save) {
     .catch((err) => console.error("[sammanfatta i bakgrunden]", err.message || err));
 }
 
+// Uppslag id -> artikel (en gång per anrop i stället för en sökning per artikel).
+const itemsById = (db) => new Map(db.items.map((i) => [i.id, i]));
+
 export function queryStories(db, focus) {
-  const stories = buildStories(focusItems(db, focus), storyOptions(db)).stories.map(({ copiedIds, ...rest }) => ({
+  const byId = itemsById(db);
+  const stories = storiesOf(db, "f:" + pickFocus(db, focus), focusItems(db, focus)).stories.map(({ copiedIds, ...rest }) => ({
     ...rest,
-    countries: storyCountries(db, rest),
-    brief: db.items.find((i) => i.id === rest.items[0].id)?.brief || null,
-    origin: db.items.find((i) => i.id === rest.items[0].id)?.origin || null,
+    countries: storyCountries(db, rest, byId),
+    brief: byId.get(rest.items[0].id)?.brief || null,
+    origin: byId.get(rest.items[0].id)?.origin || null,
   }));
   return { hotThreshold: db.settings.hotThreshold, focus: pickFocus(db, focus), stories };
 }
@@ -971,7 +999,7 @@ export function checkAlerts(db, now = Date.now()) {
   const words = a.keywords.on ? a.keywords.words : [];
   const fresh = (i) => time(i.fetchedAt) >= since && now - time(i.published) < 24 * 3600e3 && a.focuses.includes(itemFocus(i));
   const items = db.items.filter(fresh);
-  const { stories, itemToStory } = buildStories(activeItems(db), storyOptions(db));
+  const { stories, itemToStory } = storiesOf(db, "active", activeItems(db));
   const keyOf = (i) => (itemToStory.get(i.id) ? "s:" + itemToStory.get(i.id).label.toLowerCase() : "i:" + i.id);
   const out = [];
   const add = (i, reason, title = i.title, extra = "") => {
@@ -1003,9 +1031,10 @@ export function checkAlerts(db, now = Date.now()) {
     else if (ok && a.priority.on && score >= a.priority.min && prio.has(i.sourceId)) add(i, `Prioriterad källa · poäng ${score}`);
   }
   if (a.hot.on) {
+    const byId = itemsById(db);
     for (const s of stories) {
       if (s.independentCount < a.hot.min) continue;
-      const members = s.items.map((x) => db.items.find((i) => i.id === x.id)).filter(Boolean);
+      const members = s.items.map((x) => byId.get(x.id)).filter(Boolean);
       if (!members.some(fresh)) continue;
       const first = members[members.length - 1];
       add(first, `${s.independentCount} medier`, s.label, "");
