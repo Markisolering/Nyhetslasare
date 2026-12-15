@@ -544,3 +544,5 @@ html[data-theme="lavendel"] { --bg: #f2f0fa; --card: #ffffff; --card2: #e7e3f5; 
 @media (max-width: 600px) { .ai-detail { left: 12px; max-width: none; } }
 .segmented.two { grid-template-columns: repeat(2, 1fr); }
 .segmented.two span { line-height: 1.25; }
+.ai-detail .btn-small { padding: 5px 12px; font-size: 13px; border-radius: 999px; background: var(--accent2); border-color: var(--accent2); color: #fff; font-weight: 600; }
+.ai-detail .btn-small:disabled { opacity: .6; }

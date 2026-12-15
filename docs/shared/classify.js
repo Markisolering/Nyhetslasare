@@ -8,7 +8,8 @@ import { aiBlock, ageCutoff, itemsLeftToday } from "./limits.js";
 
 const BATCH_SIZE = 40;
 const MAX_TRIES = 3; // så många försök får en artikel innan den släpps igenom osorterad-men-klar
-const STALE_RUN_MS = 10 * 60e3; // en körning som hängt så här länge räknas som död
+const STALE_RUN_MS = 5 * 60e3; // en körning som hängt så här länge räknas som död
+const CALL_TIMEOUT_MS = 120e3; // ett AI-anrop får ta högst så lång tid (annars 10 min × 3 försök)
 const MAX_PER_RUN = 400; // tak per körning så att kostnaden inte skenar
 
 const OUTPUT_SCHEMA = {
@@ -163,7 +164,8 @@ export function createClassifier({ Anthropic, getDb, save, getApiKey, clientOpti
   let running = false;
   let runningSince = 0;
   // runTotal/runDone: förloppet i pågående körning (för förloppsmätaren i appen).
-  const status = { running: false, lastRun: null, lastError: null, lastClassified: 0, blocked: null, runTotal: 0, runDone: 0, batchError: null };
+  // idle: varför senaste försöket inte sorterade något alls (eller null).
+  const status = { running: false, runningSince: null, lastRun: null, lastError: null, lastClassified: 0, blocked: null, runTotal: 0, runDone: 0, batchError: null, idle: null };
   const apiKey = () => getApiKey() || "";
   const isConfigured = () => Boolean(apiKey());
 
@@ -172,23 +174,41 @@ export function createClassifier({ Anthropic, getDb, save, getApiKey, clientOpti
     const { settings } = db;
     // En körning som hängt sig (t.ex. ett anrop som aldrig svarade) får inte
     // stoppa sorteringen för gott.
-    if (running && Date.now() - runningSince < STALE_RUN_MS) return 0;
-    if (!settings.aiEnabled || !isConfigured()) return 0;
+    if (running && Date.now() - runningSince < STALE_RUN_MS) {
+      status.idle = "En sortering pågår redan.";
+      return 0;
+    }
+    if (!settings.aiEnabled) {
+      status.idle = "AI-sorteringen är avslagen under Inställningar → AI-sortering.";
+      return 0;
+    }
+    if (!isConfigured()) {
+      status.idle = "Ingen API-nyckel.";
+      return 0;
+    }
     // Nödstopp och dagsbudget: ingen sortering alls.
     const block = aiBlock(db);
     status.blocked = block?.text || null;
-    if (block) return 0;
+    if (block) {
+      status.idle = block.text;
+      return 0;
+    }
     // Dagens gräns för antal sorterade artiklar.
     const left = itemsLeftToday(db);
-    if (left === 0) return 0;
+    if (left === 0) {
+      status.idle = "Dagens gräns för antal sorterade artiklar är nådd.";
+      return 0;
+    }
+    status.idle = null;
     const cutoff = ageCutoff(settings);
     running = true;
     runningSince = Date.now();
+    status.runningSince = new Date(runningSince).toISOString();
     status.running = true;
     status.lastError = null;
     let done = 0;
     try {
-      const client = new Anthropic({ apiKey: apiKey(), ...clientOptions });
+      const client = new Anthropic({ apiKey: apiKey(), timeout: CALL_TIMEOUT_MS, maxRetries: 1, ...clientOptions });
       const active = new Set(activeFocusList(settings));
       const pending = db.items
         .filter((i) => !i.ai && active.has(itemFocus(i)) && (!cutoff || new Date(i.published) >= cutoff))
@@ -236,7 +256,7 @@ export function createClassifier({ Anthropic, getDb, save, getApiKey, clientOpti
             verdict: r.verdict,
             score: Math.max(0, Math.min(100, r.score)),
             category: r.category,
-            story: r.story.trim(),
+            story: String(r.story || "").trim(),
             reason: r.reason,
             wire: Boolean(r.wire),
             type: r.type,
@@ -277,6 +297,7 @@ export function createClassifier({ Anthropic, getDb, save, getApiKey, clientOpti
     } finally {
       running = false;
       status.running = false;
+      status.runningSince = null;
       status.lastRun = new Date().toISOString();
       status.lastClassified = done;
     }

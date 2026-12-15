@@ -2004,13 +2004,18 @@ function aiDetailHtml(st) {
   else lines.push("<b>Allt är sorterat.</b>");
   if (st.progress) lines.push(`Hämtar källor: ${st.progress.done} av ${st.progress.total}.`);
   if (a.pending && a.oldestPending) lines.push(`Den som väntat längst hämtades ${minutesAgo(a.oldestPending)}.`);
+  if (a.running && a.runningSince) lines.push(`Omgången startade ${minutesAgo(a.runningSince)}.`);
   if (st.control?.aiPaused) lines.push("AI:n är avstängd (Kontrollpanel), så inget sorteras.");
+  else if (a.enabled === false) lines.push("AI-sorteringen är avslagen under Inställningar → AI-sortering.");
   else if (a.limit) lines.push(esc(a.limit.text || "En AI-gräns är nådd."));
   else if (!a.configured) lines.push("Ingen API-nyckel: lägg in den under Inställningar → AI-sortering.");
   else if (a.lastError) lines.push("Senaste felet: " + esc(a.lastError));
   else if (a.blocked) lines.push(esc(a.blocked));
+  else if (a.idle && a.pending) lines.push("Senaste försöket: " + esc(a.idle));
   else if (a.batchError) lines.push("En grupp misslyckades senast (" + esc(a.batchError) + "). Den försöks igen, efter tre försök släpps artiklarna igenom som Kanske.");
   else if (a.pending && !a.running) lines.push(st.refreshing ? "Sorteringen startar medan källorna hämtas (högst en gång i minuten) och när hämtningen är klar." : "Sorteringen startar vid nästa uppdatering, inom några minuter.");
+  if (a.pending && a.configured && !st.control?.aiPaused && !a.limit) lines.push(`<button type="button" class="btn-small" data-ai-run ${aiRunBusy ? "disabled" : ""}>${aiRunBusy ? "Sorterar…" : "Sortera nu"}</button>${aiRunResult ? ` <span class="small">${esc(aiRunResult)}</span>` : ""}`);
+  else if (aiRunResult) lines.push(`<span class="small">${esc(aiRunResult)}</span>`);
   if (a.lastRun) lines.push(`<span class="muted">Senaste sortering: ${minutesAgo(a.lastRun)}${a.lastClassified ? `, ${a.lastClassified} artiklar` : ""}.</span>`);
   if (a.limit || st.control?.aiPaused || !a.configured) lines.push('<button type="button" class="link-btn" data-open-settings>Öppna Inställningar</button>');
   lines.push('<span class="muted">Flödet uppdateras av sig självt när artiklar blir sorterade.</span>');
@@ -2059,13 +2064,39 @@ $("#ai-status-box").addEventListener("click", (e) => {
   $("#ai-status-box").setAttribute("aria-expanded", String(show));
   if (show) pollStatus();
 });
+// Sortera nu: kör en omgång direkt och visar svaret (eller felet).
+let aiRunBusy = false;
+let aiRunResult = "";
+async function runAiNow() {
+  if (aiRunBusy) return;
+  aiRunBusy = true;
+  aiRunResult = "";
+  if (lastAiStatus) $("#ai-detail").innerHTML = aiDetailHtml(lastAiStatus);
+  pollStatus();
+  try {
+    const r = await api("/api/ai/run", { method: "POST" });
+    aiRunResult = r.error ? `Fel: ${r.error}`
+      : r.done ? `${r.done} sorterade, ${r.pending} kvar.${r.batchError ? " En grupp misslyckades: " + r.batchError : ""}`
+      : r.idle ? `Inget sorterades: ${r.idle}`
+      : r.batchError ? `Inget sorterades. AI-svaret: ${r.batchError}`
+      : `Inget sorterades (${r.pending} väntar).`;
+  } catch (err) {
+    aiRunResult = "Fel: " + err.message;
+  } finally {
+    aiRunBusy = false;
+    await pollStatus();
+    if (state.tab === "feed") loadFeed();
+  }
+}
 $("#ai-detail").addEventListener("click", (e) => {
+  if (e.target.closest("[data-ai-run]")) return runAiNow();
   if (!e.target.closest("[data-open-settings]")) return;
   $("#ai-detail").classList.add("hidden");
   $('.tabbar button[data-tab="settings"]').click();
 });
 document.addEventListener("click", (e) => {
-  if (!e.target.closest("#ai-detail") && !e.target.closest("#ai-status-box")) {
+  // Ett klick på något som ritats om under klicket (t.ex. Sortera nu) räknas inte som utanför.
+  if (e.target.isConnected && !e.target.closest("#ai-detail") && !e.target.closest("#ai-status-box")) {
     $("#ai-detail").classList.add("hidden");
     $("#ai-status-box").setAttribute("aria-expanded", "false");
   }

@@ -140,6 +140,10 @@ async function refreshAndClassify(onlyStale = false) {
 }
 
 app.post("/api/refresh", handle(async () => ({ ok: true, added: await refreshAndClassify() })));
+app.post("/api/ai/run", handle(async () => {
+  const done = await ai.classifyPending();
+  return ({ done, pending: core.pendingForAi(db), error: ai.status.lastError, batchError: ai.status.batchError, idle: ai.status.idle });
+}));
 app.post("/api/reclassify", handle(() => {
   for (const i of core.focusItems(db)) i.ai = null;
   db.settings.aiResumeCutoff = null;
@@ -204,7 +208,7 @@ app.post("/api/alerts/test", handle(async (req) => {
 
 app.get("/api/ai/pending", handle(() => core.pendingItemsList(db)));
 app.get("/api/status", handle(() => ({
-  ai: { ...ai.status, configured: ai.isConfigured(), pending: core.pendingForAi(db), oldestPending: core.oldestPending(db), limit: core.aiLimitStatus(db) },
+  ai: { ...ai.status, configured: ai.isConfigured(), pending: core.pendingForAi(db), oldestPending: core.oldestPending(db), enabled: db.settings.aiEnabled !== false, limit: core.aiLimitStatus(db) },
   briefsRunning: core.briefsRunning(),
   refreshing: lanes.normal,
   prio: { running: lanes.prio },

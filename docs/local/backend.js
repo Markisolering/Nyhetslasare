@@ -518,6 +518,10 @@ const routes = [
   ["POST", /^\/api\/refresh\/pause$/, () => ({ ok: setPaused(true) })],
   ["POST", /^\/api\/refresh\/resume$/, () => ({ ok: setPaused(false) })],
   ["POST", /^\/api\/refresh\/stop$/, () => ({ ok: stopRefresh() })],
+  ["POST", /^\/api\/ai\/run$/, async () => {
+    const done = await ai.classifyPending();
+    return ({ done, pending: core.pendingForAi(db), error: ai.status.lastError, batchError: ai.status.batchError, idle: ai.status.idle });
+  }],
   ["POST", /^\/api\/reclassify$/, () => {
     for (const i of core.focusItems(db)) i.ai = null;
     db.settings.aiResumeCutoff = null;
@@ -527,7 +531,7 @@ const routes = [
   }],
   ["GET", /^\/api\/ai\/pending$/, () => core.pendingItemsList(db)],
   ["GET", /^\/api\/status$/, () => ({
-    ai: { ...ai.status, configured: ai.isConfigured(), pending: core.pendingForAi(db), oldestPending: core.oldestPending(db), limit: core.aiLimitStatus(db) },
+    ai: { ...ai.status, configured: ai.isConfigured(), pending: core.pendingForAi(db), oldestPending: core.oldestPending(db), enabled: db.settings.aiEnabled !== false, limit: core.aiLimitStatus(db) },
     briefsRunning: core.briefsRunning(),
     refreshing,
     paused,

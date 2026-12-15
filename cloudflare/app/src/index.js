@@ -271,6 +271,9 @@ export class NewsDB extends DurableObject {
       // Ändras inställningarna väcks den direkt.
       const sleep = full || this.refreshing || this.prioRunning ? 0 : core.quietEndsIn(s);
       await this.ctx.storage.setAlarm(Date.now() + Math.max(tickMs(this.db), sleep));
+    } else if (!s.aiPaused && core.pendingForAi(this.db)) {
+      // Flödet är av men artiklar väntar på AI: vakna igen om en stund.
+      await this.ctx.storage.setAlarm(Date.now() + TICK_MS);
     }
     this.tick(full);
   }
@@ -294,7 +297,7 @@ export class NewsDB extends DurableObject {
     if (normal.length && !this.refreshing) jobs.push(this.runNormal(normal));
     // Väntande artiklar sorteras vid varje väckning, även medan en lång
     // hämtrunda pågår (classifyPending kör aldrig två gånger samtidigt).
-    if ((!jobs.length && !this.refreshing && !this.prioRunning) || (core.pendingForAi(db) && !this.ai.status.running)) jobs.push(this.classifyRounds());
+    if ((!jobs.length && !this.refreshing && !this.prioRunning) || core.pendingForAi(db)) jobs.push(this.classifyRounds());
     const all = Promise.all(jobs).catch((err) => console.error("Uppdateringen misslyckades:", err));
     this.ctx.waitUntil(all);
     return all;
@@ -537,6 +540,15 @@ export class NewsDB extends DurableObject {
         this.paused = false;
         return { ok: true };
       }],
+      // Sortera nu (från appen): körs i själva anropet, så att svaret visar
+      // vad som hände.
+      ["POST", /^\/api\/ai\/run$/, async () => {
+        const ai = this.ai;
+        const done = await ai.classifyPending();
+        await this.flush();
+        if (done) this.ctx.waitUntil(this.runAlerts().catch(() => {}));
+        return ({ done, pending: core.pendingForAi(db), error: ai.status.lastError, batchError: ai.status.batchError, idle: ai.status.idle });
+      }],
       ["POST", /^\/api\/reclassify$/, async () => {
         for (const i of core.focusItems(db)) i.ai = null;
         db.settings.aiResumeCutoff = null;
@@ -547,7 +559,7 @@ export class NewsDB extends DurableObject {
       ["GET", /^\/api\/ai\/pending$/, () => core.pendingItemsList(db)],
       ["GET", /^\/api\/status$/, async () => ({
         nextWake: (await this.ctx.storage.getAlarm()) || null,
-        ai: { ...this.ai.status, configured: this.ai.isConfigured(), pending: core.pendingForAi(db), oldestPending: core.oldestPending(db), limit: core.aiLimitStatus(db) },
+        ai: { ...this.ai.status, configured: this.ai.isConfigured(), pending: core.pendingForAi(db), oldestPending: core.oldestPending(db), enabled: db.settings.aiEnabled !== false, limit: core.aiLimitStatus(db) },
         briefsRunning: core.briefsRunning(),
         refreshing: this.refreshing,
         prio: { running: this.prioRunning, current: this.prioCurrent },
