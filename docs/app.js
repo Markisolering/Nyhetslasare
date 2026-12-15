@@ -899,6 +899,8 @@ const undoText = () => (undoMsNow % 60e3 === 0 ? `${undoMsNow / 60e3} min` : `${
 function readButton(i, ctx) {
   if (ctx === "saved" && i.read) return `<button data-act="unread" class="restore-btn" title="Återställ till flödet">Återställ</button>`;
   if (i.dismissed) return `<button data-act="undismiss" class="icon-act on read-on gone" title="Ångra borttagningen" aria-label="Ångra">${ICON_READ}</button>`;
+  // Ett tryck-läget: en grön (läst, t.ex. efter Ångra) bock avmarkeras med ett tryck till.
+  if (i.read && !twoClickRead()) return `<button data-act="unread" class="icon-act on read-on" title="Markera som oläst" aria-label="Markera som oläst">${ICON_READ}</button>`;
   if (i.read) return `<button data-act="dismiss" class="icon-act on read-on" title="Tryck igen för att ta bort ur flödet" aria-label="Ta bort">${ICON_READ}</button>`;
   if (!twoClickRead()) return `<button data-act="dismiss" class="icon-act" title="Läst. Tas bort ur flödet efter ${undoText()} (går att ångra)" aria-label="Läst">${ICON_READ}</button>`;
   return `<button data-act="read" class="icon-act" title="Läst. Tryck två gånger för att ta bort ur flödet" aria-label="Läst">${ICON_READ}</button>`;
