@@ -898,6 +898,8 @@ function leaveBar(i) {
 const undoText = () => (undoMsNow % 60e3 === 0 ? `${undoMsNow / 60e3} min` : `${Math.round(undoMsNow / 1000)} s`);
 function readButton(i, ctx) {
   if (ctx === "saved" && i.read) return `<button data-act="unread" class="restore-btn" title="Återställ till flödet">Återställ</button>`;
+  // Två tryck-läget: ett tredje tryck (medan artikeln är på väg bort) gör den oläst.
+  if (i.dismissed && twoClickRead()) return `<button data-act="unread" class="icon-act on read-on gone" title="Markera som oläst" aria-label="Markera som oläst">${ICON_READ}</button>`;
   if (i.dismissed) return `<button data-act="undismiss" class="icon-act on read-on gone" title="Ångra borttagningen" aria-label="Ångra">${ICON_READ}</button>`;
   // Ett tryck-läget: en grön (läst, t.ex. efter Ångra) bock avmarkeras med ett tryck till.
   if (i.read && !twoClickRead()) return `<button data-act="unread" class="icon-act on read-on" title="Markera som oläst" aria-label="Markera som oläst">${ICON_READ}</button>`;
