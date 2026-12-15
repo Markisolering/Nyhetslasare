@@ -1460,6 +1460,9 @@ $$("[name=agenda-range]").forEach((r) => r.addEventListener("change", () => loca
 
 async function loadAgenda() {
   clearTimeout(agendaTimer);
+  // Ämnen och tidsfönster visas direkt, utan att vänta på svaret.
+  renderAgendaForm();
+  if (!agendaData) $("#agenda-list").innerHTML = `<div class="empty small">Hämtar sparade agendor…</div>`;
   try {
     agendaData = await api("/api/agenda");
   } catch (err) {
@@ -1748,6 +1751,7 @@ function showFocus(s) {
     if (!$(`.dd[data-key="focus${c}"]`).classList.contains("open")) renderDropdown("focus" + c);
   }
   if (isDesktop()) syncExtraFocuses();
+  if (state.tab === "agenda") renderAgendaForm();
   $("#focus-label").textContent = f ? f.label : "";
   $("#focus-choice").innerHTML = s.focuses.map((x) =>
     `<label><input type="radio" name="focus" value="${x.id}" ${x.id === s.focus ? "checked" : ""}><span>${esc(x.label)}</span></label>`).join("");
