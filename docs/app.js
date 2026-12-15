@@ -1497,7 +1497,7 @@ function agendaItemHtml(e) {
   let host = "";
   try { host = e.link ? new URL(e.link).hostname.replace(/^www\./, "") : ""; } catch {}
   return `<div class="agenda-item">
-    <div class="agenda-time">${esc(e.time)}</div>
+    <div class="agenda-time">${esc(e.time)}${/^\d/.test(e.time) ? '<span class="agenda-tz">svensk tid</span>' : ""}${e.localTime ? `<span class="agenda-local"><span class="agenda-tz">lokal tid</span>${esc(e.localTime)}</span>` : ""}</div>
     <div class="agenda-body">
       <div class="agenda-what">${esc(e.what)}${e.uncertain ? ' <span class="badge">Osäker uppgift</span>' : ""}</div>
       ${meta ? `<div class="agenda-meta">${meta}</div>` : ""}

@@ -594,3 +594,8 @@ body.desktop #tab-agenda .agenda-form { max-width: 760px; }
 .agenda-link { display: inline-block; margin-top: 4px; color: var(--accent2); }
 .agenda-note { margin: 0; }
 .dot-spin { flex-shrink: 0; }
+.agenda-tz, .agenda-local { display: block; font-size: 11px; font-weight: 500; color: var(--muted); line-height: 1.25; margin-top: 2px; }
+.agenda-local { color: var(--text); font-size: 12px; font-weight: 600; margin-top: 4px; }
+.agenda-item { grid-template-columns: 92px minmax(0, 1fr); }
+.agenda-local .agenda-tz { margin: 0 0 1px; }
+.agenda-local { margin-top: 8px; }

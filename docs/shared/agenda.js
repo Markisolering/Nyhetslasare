@@ -93,12 +93,12 @@ Urval:
 - Bara händelser inom tidsfönstret och inom ämnet. Ingen händelse som redan har hänt.
 - Bara relevanta händelser med nyhetsvärde för ${focus.audience}. Det finns inget krav på ett visst antal punkter. En tom agenda är bättre än en utfylld agenda med irrelevanta händelser.
 - Varje punkt ska helst besvara: Vad ska hända? Vem deltar? När? Var? Varför är det nyhetsmässigt viktigt?
-- Ange klockslag när det finns. Saknas klockslag, skriv "Under dagen". Är uppgiften osäker, säg det.
+- Ange klockslag när det finns, alltid omräknat till svensk tid. Sker händelsen i en annan tidszon, ange också den lokala tiden på platsen. Saknas klockslag, skriv "Under dagen". Är uppgiften osäker, säg det.
 
 Svara i exakt detta format:
 <agenda>
 En JSON-lista, sorterad efter tid, där varje punkt är ett objekt:
-{"tid": "klockslag i svensk tid, t.ex. \\"10.00\\", eller \\"Under dagen\\"", "start": "ISO 8601 med tidszon om klockslag finns, annars datum (ÅÅÅÅ-MM-DD)", "vad": "kort rubrik: vad som ska hända", "vem": "vilka som deltar", "var": "plats", "varfor": "1–2 meningar om varför det är viktigt", "kalla": "länk till källan", "osaker": false}
+{"tid": "klockslag i svensk tid, t.ex. \\"16.00\\", eller \\"Under dagen\\"", "lokal_tid": "klockslag och ort där händelsen sker om tidszonen skiljer sig från svensk tid, t.ex. \\"10.00 i New York\\", annars tomt", "start": "ISO 8601 med tidszon om klockslag finns, annars datum (ÅÅÅÅ-MM-DD)", "vad": "kort rubrik: vad som ska hända", "vem": "vilka som deltar", "var": "plats", "varfor": "1–2 meningar om varför det är viktigt", "kalla": "länk till källan", "osaker": false}
 Skriv [] om inget relevant hittades.
 </agenda>
 <kommentar>Högst två meningar: t.ex. vad du letade i, eller om det finns kända händelser strax utanför tidsfönstret.</kommentar>
@@ -188,6 +188,7 @@ export function createAgendaMaker({ Anthropic, getApiKey, clientOptions = {}, on
       .filter((e) => e && typeof e === "object" && str(e.vad))
       .map((e) => ({
         time: str(e.tid, 40) || "Under dagen",
+        localTime: str(e.lokal_tid, 60),
         start: str(e.start, 40),
         what: str(e.vad, 200),
         who: str(e.vem),
