@@ -676,8 +676,10 @@ export function startAgenda(db, body = {}, generateAgenda, save) {
   const focus = pickFocus(db, body.focus);
   const range = body.range === "tomorrow" ? "tomorrow" : "day";
   if (agendaJobs.has(focus)) return { ok: true, focus, job: null };
+  // Agendan körs bara på begäran, så den fungerar även när AI:n är avstängd
+  // (då görs bara just den här uppgiften). Dagsbudgeten gäller fortfarande.
   const block = aiBlock(db);
-  if (block) throw new Error(block.text);
+  if (block && block.reason !== "stopped") throw new Error(block.text);
   agendaErrors.delete(focus);
   agendaJobs.set(focus, { startedAt: new Date().toISOString(), range });
   const settings = { ...db.settings, focus };
