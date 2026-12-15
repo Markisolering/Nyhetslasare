@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
-  <link rel="stylesheet" href="style.css?v=68">
+  <link rel="stylesheet" href="style.css?v=69">
   <script>
     // Designprofil (sparas per enhet). Sätts före första ritningen så att färgerna inte blinkar.
     window.NL_THEMES = {ljus:["light","#f4f4f6"],mork:["dark","#14161a"],ljusbla:["light","#e9f3fc"],midnatt:["dark","#0c1525"],salvia:["light","#edf3ee"],sand:["light","#f6f0e6"],lavendel:["light","#f2f0fa"]};
@@ -362,6 +362,16 @@
             <label><input type="radio" name="theme" value="lavendel"><span class="theme-card"><span class="theme-swatch"><i style="background:#f2f0fa"></i><i style="background:#e7e3f5"></i><i style="background:#7454d6"></i></span>Lavendel</span></label>
           </div>
           <p class="muted small">Färgerna i hela appen. Gäller den här enheten och ändras direkt.</p>
+          <h3 class="small">Läst-bocken</h3>
+          <div class="segmented two" id="read-clicks-choice" role="radiogroup" aria-label="Läst-bocken">
+            <label><input type="radio" name="read-clicks" value="1"><span>Ett tryck: bort ur flödet</span></label>
+            <label><input type="radio" name="read-clicks" value="2"><span>Två tryck: först läst, sedan bort</span></label>
+          </div>
+          <p class="muted small">Med ett tryck markeras artikeln som läst och försvinner ur flödet efter tiden nedan. Med två tryck ligger den kvar grönmarkerad efter första trycket och försvinner först efter det andra. Bortplockade artiklar finns under Sparat → Läst. Gäller den här enheten.</p>
+          <label class="num-row"><span class="rule-text">Tid att ångra<small>innan en bortplockad artikel försvinner</small></span><span class="rule-val"><select id="s-undoSeconds">
+            <option value="10">10 s</option><option value="20">20 s</option><option value="30">30 s</option><option value="60">1 min</option><option value="120">2 min</option><option value="300">5 min</option>
+          </select></span></label>
+          <p class="muted small">Gäller också tummen ned. Gäller alla enheter.</p>
           <label class="switch-row"><input type="checkbox" id="show-thumbs"> Visa tumme upp och tumme ned på inläggen</label>
           <p class="muted small">Tummarna lär AI:n vad du tycker är intressant. De är dolda som standard. Läst-bocken påverkar inte AI:n.</p>
           </div>
@@ -492,6 +502,6 @@
       };
     })();
   </script>
-  <script src="app.js?v=68" type="module"></script>
+  <script src="app.js?v=69" type="module"></script>
 </body>
 </html>

@@ -32,6 +32,7 @@ export { FOCUSES, itemFocus, profileFor };
 export const DEFAULT_PROFILE = FOCUSES.kultur.profile;
 
 export const DEFAULT_SETTINGS = {
+  undoSeconds: 30, // så länge en borttagen artikel (läst-bocken, tummen ned) kan ångras
   focus: DEFAULT_FOCUS, // bevakningsområde, se focus.js
   profiles: {}, // egna profiltexter per bevakningsområde
   apiKey: "",
@@ -496,20 +497,24 @@ function storyOptions(db) {
 // Lästa artiklar ligger kvar i flödet, grönmarkerade. Borttagna (bocken
 // tryckt två gånger) och tummen ned försvinner först efter en fördröjning,
 // så att valet hinner ångras.
-export const LEAVE_DELAY_MS = 60e3;
+// Tiden att ångra är en inställning (undoSeconds, standard 30 sekunder).
+export const LEAVE_DELAY_MS = 30e3;
+export const undoMs = (db) => Math.max(5, Math.min(600, Number(db?.settings?.undoSeconds) || 30)) * 1000;
+let leaveMs = LEAVE_DELAY_MS; // sätts från inställningen i queryItems
 const since = (t) => (t ? Date.now() - new Date(t).getTime() : Infinity);
-const downPending = (i) => i.feedback === "down" && since(i.feedbackAt) < LEAVE_DELAY_MS;
-const dismissGone = (i) => i.dismissedAt && since(i.dismissedAt) >= LEAVE_DELAY_MS;
+const downPending = (i) => i.feedback === "down" && since(i.feedbackAt) < leaveMs;
+const dismissGone = (i) => i.dismissedAt && since(i.dismissedAt) >= leaveMs;
 
 // På väg bort ur flödet: { kind: "down" | "dismiss", until } (millisekunder).
 function leavingOf(i) {
-  if (i.dismissedAt && !dismissGone(i)) return { kind: "dismiss", until: new Date(i.dismissedAt).getTime() + LEAVE_DELAY_MS };
-  if (downPending(i)) return { kind: "down", until: new Date(i.feedbackAt).getTime() + LEAVE_DELAY_MS };
+  if (i.dismissedAt && !dismissGone(i)) return { kind: "dismiss", until: new Date(i.dismissedAt).getTime() + leaveMs };
+  if (downPending(i)) return { kind: "down", until: new Date(i.feedbackAt).getTime() + leaveMs };
   return null;
 }
 
 export function queryItems(db, query = {}) {
   const { view = "sorted", region = "", q = "", source = "", category = "", sort = "" } = query;
+  leaveMs = undoMs(db);
   const all = focusItems(db, query.focus);
   const { itemToStory } = buildStories(all, storyOptions(db));
   const hot = db.settings.hotThreshold;
@@ -706,7 +711,7 @@ export function toggleStar(db, id) {
 
 // Läst-bocken. state:
 //   "read"    läst, ligger kvar i flödet (även: ångra en borttagning)
-//   "dismiss" läst och borttagen; försvinner ur flödet efter en minut
+//   "dismiss" läst och borttagen; försvinner ur flödet efter ångra-tiden
 //   "unread"  tillbaka till flödet som oläst
 // Påverkar inte vad AI:n tror att du är intresserad av.
 export function setRead(db, id, body = {}) {
@@ -797,6 +802,7 @@ export function updateSettings(db, b = {}) {
   if (MODELS.some((m) => m.id === b.model)) s.model = b.model;
   if (["low", "medium", "high"].includes(b.effort)) s.effort = b.effort;
   if (b.refreshMinutes) s.refreshMinutes = Math.max(1, Math.min(1440, Number(b.refreshMinutes) || 15));
+  if (b.undoSeconds !== undefined) s.undoSeconds = Math.max(5, Math.min(600, Math.round(Number(b.undoSeconds) || 30)));
   if (b.priorityMinutes) s.priorityMinutes = Math.max(1, Math.min(1440, Number(b.priorityMinutes) || 2));
   const whole = (v, min, max) => Math.max(min, Math.min(max, Math.round(Number(String(v).replace(",", ".")) || 0)));
   if (b.resumeFeedHours !== undefined) s.resumeFeedHours = whole(b.resumeFeedHours, 0, 720);

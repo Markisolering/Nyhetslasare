@@ -542,3 +542,5 @@ html[data-theme="lavendel"] { --bg: #f2f0fa; --card: #ffffff; --card2: #e7e3f5; 
 .ai-pending-list li span { font-size: 12px; }
 .ai-detail { max-height: calc(100vh - 90px); overflow-y: auto; }
 @media (max-width: 600px) { .ai-detail { left: 12px; max-width: none; } }
+.segmented.two { grid-template-columns: repeat(2, 1fr); }
+.segmented.two span { line-height: 1.25; }

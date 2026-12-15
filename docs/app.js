@@ -22,6 +22,8 @@ const state = {
   ...JSON.parse(localStorage.getItem("nyhetslasare-feed4") || "{}"),
 };
 const showThumbs = () => localStorage.getItem("nyhetslasare-thumbs") === "on"; // dolda som standard
+const twoClickRead = () => localStorage.getItem("nyhetslasare-read-clicks") === "2";
+let undoMsNow = 30e3; // från inställningen undoSeconds (läst-bocken, tummen ned)
 // Antal extra flöden bredvid det vanliga (0–3), bara i datorvyn.
 const EXTRA_COLS = [2, 3, 4];
 function savedExtra() {
@@ -788,6 +790,18 @@ $$("[name=theme]").forEach((r) => {
   });
 });
 window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", () => window.applyTheme?.());
+$$("[name=read-clicks]").forEach((r) => {
+  r.checked = r.value === (twoClickRead() ? "2" : "1");
+  r.addEventListener("change", () => {
+    localStorage.setItem("nyhetslasare-read-clicks", r.value);
+    toast("Sparat ✓");
+    rerenderCurrent();
+  });
+});
+$("#s-undoSeconds").addEventListener("change", (e) => {
+  undoMsNow = Number(e.target.value) * 1000;
+  rerenderCurrent();
+});
 $("#show-thumbs").checked = showThumbs();
 $("#page-size").value = localStorage.getItem("nyhetslasare-pagesize") || "25";
 $("#page-size").addEventListener("change", (e) => {
@@ -860,16 +874,20 @@ function leaveText(until) {
 function leaveBar(i) {
   const down = i.leaving.kind === "down";
   return `<div class="leave-bar">
-    <span>${down ? "Ointressant" : "Borttagen, hamnar i Läst"} · försvinner om <span class="leave-count" data-until="${i.leaving.until}">${leaveText(i.leaving.until)}</span></span>
+    <span>${down ? "Ointressant · försvinner om" : "Läst · flyttas till Läst om"} <span class="leave-count" data-until="${i.leaving.until}">${leaveText(i.leaving.until)}</span></span>
     <button data-act="${down ? "undo-down" : "undismiss"}">Ångra</button>
   </div>`;
 }
 
-// Läst-bocken: en tryckning = läst (ligger kvar), två = tas bort efter en minut.
+// Läst-bocken. Standard: en tryckning = läst och bort ur flödet efter
+// ångra-tiden. Med inställningen Två tryck: första = läst (ligger kvar
+// grönmarkerad), andra = bort.
+const undoText = () => (undoMsNow % 60e3 === 0 ? `${undoMsNow / 60e3} min` : `${Math.round(undoMsNow / 1000)} s`);
 function readButton(i, ctx) {
   if (ctx === "saved" && i.read) return `<button data-act="unread" class="restore-btn" title="Återställ till flödet">Återställ</button>`;
   if (i.dismissed) return `<button data-act="undismiss" class="icon-act on read-on gone" title="Ångra borttagningen" aria-label="Ångra">${ICON_READ}</button>`;
   if (i.read) return `<button data-act="dismiss" class="icon-act on read-on" title="Tryck igen för att ta bort ur flödet" aria-label="Ta bort">${ICON_READ}</button>`;
+  if (!twoClickRead()) return `<button data-act="dismiss" class="icon-act" title="Läst. Tas bort ur flödet efter ${undoText()} (går att ångra)" aria-label="Läst">${ICON_READ}</button>`;
   return `<button data-act="read" class="icon-act" title="Läst. Tryck två gånger för att ta bort ur flödet" aria-label="Läst">${ICON_READ}</button>`;
 }
 
@@ -1095,7 +1113,7 @@ function itemClicks(listEl, ctx, rerender, reload) {
     const targets = lists.flatMap((d) => d.items.filter((i) => i.id === id));
     const before = targets.map((i) => ({ ...i }));
     const savedBefore = lastSavedData ? [...lastSavedData.items] : null;
-    const until = Date.now() + 60e3;
+    const until = Date.now() + undoMsNow;
     let request;
     if (act === "star") {
       const on = !targets[0]?.starred;
@@ -1520,6 +1538,7 @@ $("#source-form").addEventListener("submit", async (e) => {
 // ---------- Inställningar ----------
 // ---------- Bevakningsområde ----------
 function showFocus(s) {
+  if (s.undoSeconds) undoMsNow = s.undoSeconds * 1000;
   const f = s.focuses.find((x) => x.id === s.focus);
   state.focus = s.focus;
   // Svenskkoppling finns inte för Inrikes: gå tillbaka till Sorterat.
@@ -1615,6 +1634,7 @@ async function loadSettings() {
   showControl(s, st0.ai.limit, st0);
   $("#s-hotThreshold").value = s.hotThreshold;
   $("#s-keepDays").value = s.keepDays;
+  $("#s-undoSeconds").value = String(s.undoSeconds || 30);
   $("#s-sekPerUsd").value = String(s.sekPerUsd ?? 9.5).replace(".", ",");
   loadUsage();
   const st = await api("/api/status");
@@ -1629,7 +1649,7 @@ async function loadSettings() {
 // Inställningarna sparas direkt när något ändras (ingen spara-knapp).
 const AUTO_SAVE_IDS = ["s-aiEnabled", "s-briefWebSearch", "s-apiKey", "s-model", "s-effort", "s-profile", "s-refreshMinutes",
   "s-priorityMinutes", "s-quietEnabled", "s-quietFrom", "s-quietTo", "s-dailyBudgetSek", "s-dailyMaxItems", "s-aiMaxAgeHours",
-  "s-hotThreshold", "s-keepDays", "s-corsProxy"];
+  "s-hotThreshold", "s-keepDays", "s-corsProxy", "s-undoSeconds"];
 let saveTimer = null;
 function flashSaved(text = "Sparat ✓") {
   toast(text);
@@ -1663,6 +1683,7 @@ async function saveSettings() {
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "",
     hotThreshold: $("#s-hotThreshold").value,
     keepDays: $("#s-keepDays").value,
+    undoSeconds: $("#s-undoSeconds").value,
     corsProxy: $("#s-corsProxy").value,
   };
   const newKey = $("#s-apiKey").value.trim();
