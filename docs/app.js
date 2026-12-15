@@ -1672,7 +1672,6 @@ async function setFocus(id) {
 async function loadSettings() {
   const [s, st0] = await Promise.all([api("/api/settings"), api("/api/status")]);
   showFocus(s);
-  $("#s-aiEnabled").checked = s.aiEnabled;
   $("#s-briefWebSearch").checked = s.briefWebSearch !== false;
   $$("[name=hideTypes]").forEach((c) => (c.checked = (s.hideTypes || []).includes(c.value)));
   $("#s-apiKey").value = "";
@@ -1722,7 +1721,7 @@ async function loadSettings() {
 }
 
 // Inställningarna sparas direkt när något ändras (ingen spara-knapp).
-const AUTO_SAVE_IDS = ["s-aiEnabled", "s-briefWebSearch", "s-apiKey", "s-model", "s-effort", "s-profile", "s-refreshMinutes",
+const AUTO_SAVE_IDS = ["s-briefWebSearch", "s-apiKey", "s-model", "s-effort", "s-profile", "s-refreshMinutes",
   "s-priorityMinutes", "s-quietEnabled", "s-quietFrom", "s-quietTo", "s-dailyBudgetSek", "s-dailyMaxItems", "s-aiMaxAgeHours",
   "s-hotThreshold", "s-keepDays", "s-corsProxy", "s-undoSeconds"];
 let saveTimer = null;
@@ -1741,7 +1740,6 @@ $$("[name=hideTypes]").forEach((c) => c.addEventListener("change", queueSave));
 
 async function saveSettings() {
   const body = {
-    aiEnabled: $("#s-aiEnabled").checked,
     briefWebSearch: $("#s-briefWebSearch").checked,
     hideTypes: $$("[name=hideTypes]:checked").map((c) => c.value),
     model: $("#s-model").value,
@@ -2081,7 +2079,6 @@ function aiDetailHtml(st) {
   if (a.pending && a.oldestPending) lines.push(`Den som väntat längst hämtades ${minutesAgo(a.oldestPending)}.`);
   if (a.running && a.runningSince) lines.push(`Omgången startade ${minutesAgo(a.runningSince)}.`);
   if (st.control?.aiPaused) lines.push("AI:n är avstängd (Kontrollpanel), så inget sorteras.");
-  else if (a.enabled === false) lines.push("AI-sorteringen är avslagen under Inställningar → AI-sortering.");
   else if (a.limit) lines.push(esc(a.limit.text || "En AI-gräns är nådd."));
   else if (!a.configured) lines.push("Ingen API-nyckel: lägg in den under Inställningar → AI-sortering.");
   else if (a.lastError) lines.push("Senaste felet: " + esc(a.lastError));

@@ -84,6 +84,13 @@ export function migrateSettings(saved = {}) {
     if (saved.profile && saved.profile.trim() !== FOCUSES.kultur.profile.trim()) s.profiles.kultur = saved.profile;
     s.settingsVersion = 3;
   }
+  // Version 4: rutan "Sortera flödet med AI" är borttagen; AI:n slås på och
+  // av bara med reglaget i Kontrollpanelen. Var rutan urkryssad blir AI:n avstängd där.
+  if (s.settingsVersion < 4) {
+    if (s.aiEnabled === false) s.aiPaused = true;
+    s.settingsVersion = 4;
+  }
+  s.aiEnabled = true;
   delete s.profile;
   if (!FOCUSES[s.focus]) s.focus = DEFAULT_FOCUS;
   return s;
