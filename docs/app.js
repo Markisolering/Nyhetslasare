@@ -276,14 +276,16 @@ function updateSeToggle() {
   let split = false;
   try { split = splitOn(); } catch {} // vid start, innan visningsläget är inläst
   const b = $("#se-toggle");
-  b.classList.toggle("hidden", split || state.tab !== "feed" || state.focus === "inrikes" || !state.focus);
+  b.classList.toggle("hidden", split || state.tab !== "feed" || !state.focus);
   b.classList.toggle("on", state.view === "swedish");
+  b.title = state.focus === "inrikes" ? "Visa bara händelser i Sverige" : "Visa bara nyheter med svenskkoppling";
   b.setAttribute("aria-pressed", String(state.view === "swedish"));
   for (const cb of $$(".col-se")) {
     const k = Number(cb.dataset.col);
     const f = k === 1 ? state.focus : state["focus" + k] || state.focus;
     const on = state[viewKey(k)] === "swedish";
-    cb.classList.toggle("hidden", !split || !f || f === "inrikes");
+    cb.classList.toggle("hidden", !split || !f);
+    cb.title = f === "inrikes" ? "Visa bara händelser i Sverige i det här flödet" : "Visa bara nyheter med svenskkoppling i det här flödet";
     cb.classList.toggle("on", on);
     cb.setAttribute("aria-pressed", String(on));
   }
@@ -519,7 +521,7 @@ const FILTERS = {
       { value: "relevant", label: "Viktigt" },
       { value: "hot", label: "Många medier" },
       // Mjukt bindestreck: "Svensk-/koppling" på två rader när ordet inte får plats.
-      { value: "swedish", label: "🇸🇪-koppling", wrap: true, notFor: "inrikes" },
+      { value: "swedish", label: "🇸🇪-koppling", wrap: true },
       { value: "all", label: "Allt" },
       { value: "hidden", label: "Bortsorterat" },
     ],
@@ -633,10 +635,9 @@ $$(".dd").forEach((el) => {
         return;
       }
       if (key.startsWith("focus")) {
-        // Nytt ämne i en extra kolumn: Typ och svenskkoppling gäller inte längre.
+        // Nytt ämne i en extra kolumn: Typ gäller inte längre.
         const k = colOf(key);
         state["category" + k] = "";
-        if (opt.dataset.value === "inrikes" && state["view" + k] === "swedish") state["view" + k] = "sorted";
         renderDropdown("category" + k);
         renderDropdown("view" + k);
       }
@@ -1749,18 +1750,13 @@ function showFocus(s) {
   if (s.undoSeconds) undoMsNow = s.undoSeconds * 1000;
   const f = s.focuses.find((x) => x.id === s.focus);
   state.focus = s.focus;
-  // Svenskkoppling finns inte för Inrikes: gå tillbaka till Sorterat.
   serverExtraFocuses = s.extraFocuses || [];
   const valid = new Set(s.focuses.map((x) => x.id));
   for (const c of EXTRA_COLS) if (state["focus" + c] && !valid.has(state["focus" + c])) state["focus" + c] = "";
   for (const k of ["view", ...EXTRA_COLS.map((c) => "view" + c)]) {
-    if (colFocus(colOf(k)) === "inrikes" && state[k] === "swedish") {
-      state[k] = "sorted";
-      if (k !== "view") saveCol(k.slice(4));
-      if (state.tab === "feed") loadFeed();
-    }
     if (!$(`.dd[data-key="${k}"]`).classList.contains("open")) renderDropdown(k);
   }
+  updateSeToggle();
   FILTERS.focus.options = s.focuses.map((x) => ({ value: x.id, label: x.label, short: x.label.split(" ")[0] }));
   if (!$('.dd[data-key="focus"]').classList.contains("open")) renderDropdown("focus");
   for (const c of EXTRA_COLS) {

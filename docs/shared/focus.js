@@ -89,6 +89,7 @@ Ointressant:
 Intressant för mig:
 - Svensk politik: regeringen, riksdagen, partierna, utspel, opinionsmätningar, utredningar och nya lagar.
 - Större brott, rättegångar, domar, polisinsatser, olyckor, bränder och extremväder.
+- Grövre brott i Sverige, även lokala: mord och mordförsök, skjutningar, sprängningar, grov misshandel, knivattacker och händelser där personer skadats allvarligt.
 - Vård, skola, omsorg, migration, försvar och beredskap, klimat och miljö.
 - Myndigheter, kommuner och regioner när beslut eller skandaler får nationell betydelse.
 - Händelser som många svenskar berörs av eller pratar om.
@@ -97,8 +98,9 @@ Ointressant:
 - Utrikesnyheter utan tydlig svensk koppling.
 - Sport, kultur, nöje och ekonomi utan bred samhällsvinkel.
 - Små lokala notiser utan nationellt intresse, trafikstörningar, rutinmässiga polisnotiser.`,
-    guidance: `- Lokala händelser är "relevant" bara när de har nationellt intresse (allvarliga brott, stora olyckor, beslut som berör många).
-- Polisens och myndigheters rutinnotiser är "irrelevant" om de inte gäller något allvarligt.`,
+    guidance: `- Grövre brott i Sverige är alltid intressanta, även när de är lokala: mord, mordförsök, skjutningar, sprängningar, grov misshandel, knivattacker och händelser där personer skadats. Sådana är "relevant" eller minst "maybe", även när de kommer som polisnotiser.
+- Andra lokala händelser är "relevant" bara när de har nationellt intresse (stora olyckor, beslut som berör många).
+- Polisens och myndigheters rutinnotiser (stölder, trafik, mindre bränder utan skadade) är "irrelevant".`,
   },
   utrikes: {
     label: "Utrikes",

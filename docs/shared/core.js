@@ -45,7 +45,7 @@ export const DEFAULT_SETTINGS = {
   aiEnabled: true,
   corsProxy: "",
   briefWebSearch: true, // låt AI:n söka på webben när den sammanfattar
-  hideTypes: [], // texttyper som sorteras bort, t.ex. ["analysis", "opinion"]
+  hideTypes: ["opinion", "analysis", "review", "feature"], // texttyper som sorteras bort (standard: alla valen)
   sekPerUsd: 9.5, // växelkurs för kostnadsräknaren
   // Kontrollpanelen: flödet och AI:n kan stängas av helt (t.ex. vid ledighet).
   feedPaused: false,
@@ -67,7 +67,7 @@ export const DEFAULT_SETTINGS = {
   quietTo: 6,
   timeZone: "",
   alerts: null, // larmregler, se alertSettings()
-  settingsVersion: 3,
+  settingsVersion: 5,
 };
 
 // Uppgraderar sparade inställningar från äldre versioner.
@@ -89,6 +89,12 @@ export function migrateSettings(saved = {}) {
   if (s.settingsVersion < 4) {
     if (s.aiEnabled === false) s.aiPaused = true;
     s.settingsVersion = 4;
+  }
+  // Version 5: texttyperna (åsikt, analys, recension, reportage) sorteras bort
+  // som standard. Var inget valt slås alla på.
+  if (s.settingsVersion < 5) {
+    if (!Array.isArray(saved.hideTypes) || !saved.hideTypes.length) s.hideTypes = [...DEFAULT_SETTINGS.hideTypes];
+    s.settingsVersion = 5;
   }
   s.aiEnabled = true;
   delete s.profile;
@@ -547,7 +553,8 @@ export function queryItems(db, query = {}) {
   const { view = "sorted", region = "", q = "", source = "", category = "", sort = "" } = query;
   leaveMs = undoMs(db);
   const all = focusItems(db, query.focus);
-  const { itemToStory } = storiesOf(db, "f:" + pickFocus(db, query.focus), all);
+  const seFocus = pickFocus(db, query.focus);
+  const { itemToStory } = storiesOf(db, "f:" + seFocus, all);
   const hot = db.settings.hotThreshold;
   const needle = String(q).toLowerCase();
 
@@ -563,7 +570,8 @@ export function queryItems(db, query = {}) {
     if (view === "relevant" && verdict !== "relevant" && !downPending(i)) return false;
     if (view === "hidden" && verdict !== "irrelevant") return false;
     // Svenskkoppling: som Sorterat, men bara det AI:n bedömt ha svenskkoppling.
-    if (view === "swedish" && ((verdict === "irrelevant" && !downPending(i)) || !swedishOf(i))) return false;
+    // I Inrikes: bara händelser i Sverige.
+    if (view === "swedish" && ((verdict === "irrelevant" && !downPending(i)) || !(seFocus === "inrikes" ? inSweden(i) : swedishOf(i)))) return false;
     if (view === "hot") {
       const s = itemToStory.get(i.id);
       if (!s || s.independentCount < hot) return false;
@@ -621,6 +629,14 @@ export function queryItems(db, query = {}) {
 export function swedishOf(i) {
   if (!i.ai) return false;
   return typeof i.ai.swedish === "boolean" ? i.ai.swedish : countriesOf(i).includes("SE");
+}
+
+// Händelsen sker i Sverige: AI:n har satt Sverige som land (artiklar utan
+// länder räknas som svenska om de har svenskkoppling).
+export function inSweden(i) {
+  if (!i.ai) return false;
+  const c = countriesOf(i);
+  return c.length ? c.includes("SE") : swedishOf(i);
 }
 
 function countriesOf(i) {
