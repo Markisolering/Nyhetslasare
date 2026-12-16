@@ -189,14 +189,17 @@ export class NewsDB extends DurableObject {
 
   async load() {
     const meta = await this.ctx.storage.get("meta");
+    // Inställningarna ligger under en egen nyckel (äldre versioner: i meta).
+    const savedSettings = await this.ctx.storage.get("settings");
     if (meta) {
       const items = [];
       for (const [key, value] of await this.ctx.storage.list({ prefix: "item:" })) {
         items.push(value);
         this.written.set(key.slice(5), JSON.stringify(value));
       }
-      this.db = { sources: [], feedback: [], ...meta, items, settings: core.migrateSettings(meta.settings || {}) };
-      this.writtenMeta = JSON.stringify(meta);
+      this.db = { sources: [], feedback: [], ...meta, items, settings: core.migrateSettings(savedSettings || meta.settings || {}) };
+      this.writtenMeta = null; // skriv om meta (utan inställningar) och inställningarna vid nästa sparning
+      this.writtenSettings = JSON.stringify(savedSettings || null);
       if (core.upgradeDb(this.db)) await this.flush();
     } else {
       this.db = this.fresh();
@@ -228,15 +231,19 @@ export class NewsDB extends DurableObject {
 
   save() {
     clearTimeout(this.saveTimer);
-    this.saveTimer = setTimeout(() => this.flush(), 300);
+    this.saveTimer = setTimeout(() => this.flush().catch(() => {}), 300);
   }
 
   async flush() {
     clearTimeout(this.saveTimer);
-    const { items, ...meta } = this.db;
+    const { items, settings, ...meta } = this.db;
     const puts = {};
     const metaJson = JSON.stringify(meta);
     if (metaJson !== this.writtenMeta) puts.meta = meta;
+    // Inställningarna sparas för sig, så att de alltid får plats även när
+    // källistan och resten växer.
+    const settingsJson = JSON.stringify(settings);
+    if (settingsJson !== this.writtenSettings) puts.settings = settings;
     const alive = new Set();
     for (const item of items) {
       alive.add(item.id);
@@ -249,9 +256,22 @@ export class NewsDB extends DurableObject {
     const gone = [...this.written.keys()].filter((id) => !alive.has(id));
     for (const id of gone) this.written.delete(id);
     const entries = Object.entries(puts);
-    for (let k = 0; k < entries.length; k += 128) await this.ctx.storage.put(Object.fromEntries(entries.slice(k, k + 128)));
-    const keys = gone.map((id) => "item:" + id);
-    for (let k = 0; k < keys.length; k += 128) await this.ctx.storage.delete(keys.slice(k, k + 128));
+    try {
+      // Inställningarna först och för sig: misslyckas något annat är de ändå sparade.
+      if (puts.settings) await this.ctx.storage.put("settings", settings);
+      const rest = entries.filter(([k]) => k !== "settings");
+      for (let k = 0; k < rest.length; k += 128) await this.ctx.storage.put(Object.fromEntries(rest.slice(k, k + 128)));
+      const keys = gone.map((id) => "item:" + id);
+      for (let k = 0; k < keys.length; k += 128) await this.ctx.storage.delete(keys.slice(k, k + 128));
+      this.saveError = null;
+    } catch (err) {
+      // Visas i appen (Inställningar), så att ett sparfel inte går obemärkt förbi.
+      this.saveError = { at: new Date().toISOString(), message: String(err?.message || err), metaKb: Math.round(metaJson.length / 1024) };
+      console.error("[spara]", this.saveError);
+      for (const [k] of entries) if (k.startsWith("item:")) this.written.delete(k.slice(5));
+      throw err;
+    }
+    this.writtenSettings = settingsJson;
     this.writtenMeta = metaJson;
   }
 
@@ -568,6 +588,8 @@ export class NewsDB extends DurableObject {
         return r;
       }],
       ["GET", /^\/api\/status$/, async () => ({
+        version: core.APP_VERSION,
+        saveError: this.saveError || null,
         nextWake: (await this.ctx.storage.getAlarm()) || null,
         ai: { ...this.ai.status, configured: this.ai.isConfigured(), pending: core.pendingForAi(db), oldestPending: core.oldestPending(db), enabled: db.settings.aiEnabled !== false, limit: core.aiLimitStatus(db) },
         briefsRunning: core.briefsRunning(),

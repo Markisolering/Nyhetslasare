@@ -67,8 +67,12 @@ export const DEFAULT_SETTINGS = {
   quietTo: 6,
   timeZone: "",
   alerts: null, // larmregler, se alertSettings()
-  settingsVersion: 5,
+  settingsVersion: 6,
 };
+
+// Appens version (samma som service workerns cache). Molnet rapporterar den,
+// så att appen kan se om Cloudflare kör en äldre version.
+export const APP_VERSION = 87;
 
 // Uppgraderar sparade inställningar från äldre versioner.
 // Version 2: Haiku blev standardmodell i stället för Opus.
@@ -95,6 +99,11 @@ export function migrateSettings(saved = {}) {
   if (s.settingsVersion < 5) {
     if (!Array.isArray(saved.hideTypes) || !saved.hideTypes.length) s.hideTypes = [...DEFAULT_SETTINGS.hideTypes];
     s.settingsVersion = 5;
+  }
+  // Version 6: samma sak en gång till, efter att rutorna tömts av ett fel.
+  if (s.settingsVersion < 6) {
+    if (!Array.isArray(s.hideTypes) || !s.hideTypes.length) s.hideTypes = [...DEFAULT_SETTINGS.hideTypes];
+    s.settingsVersion = 6;
   }
   s.aiEnabled = true;
   delete s.profile;

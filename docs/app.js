@@ -1871,7 +1871,8 @@ async function loadSettings() {
   loadUsage();
   const st = await api("/api/status");
   $("#stats").textContent = `${st.sources} källor · ${st.items} artiklar · ${st.ai.pending} väntar på AI` +
-    (st.ai.lastError ? ` · Senaste AI-fel: ${st.ai.lastError}` : "");
+    (st.ai.lastError ? ` · Senaste AI-fel: ${st.ai.lastError}` : "") +
+    (cloudHealth(st) ? ` · ${cloudHealth(st)}` : "");
   if (cloud) {
     $("#cloud-status").textContent = `Ansluten till ${cloud.url}. Källorna hämtas och sorteras där ${freqText(s.refreshMinutes)}, även när appen är stängd.` +
       (st.lastRefresh ? ` Senaste hämtning: ${ago(st.lastRefresh) === "nyss" ? "nyss" : ago(st.lastRefresh) + " sedan"}.` : "");
@@ -2155,6 +2156,16 @@ function progressText(p) {
 
 let pollTimer;
 let lastDone = null;
+// Appens version (samma som service workerns cache och core.APP_VERSION).
+const APP_VERSION = 87;
+// Varnar en gång om molnet kör en äldre version eller inte kan spara.
+let cloudWarned = "";
+function cloudHealth(st) {
+  if (!cloud || !st) return "";
+  if (st.saveError) return `Molnet kunde inte spara (${st.saveError.message}). Ändringar kan försvinna när molntjänsten startar om.`;
+  if (st.version !== APP_VERSION) return `Molntjänsten kör en äldre version (${st.version ? "v" + st.version : "okänd"}, appen är v${APP_VERSION}). Inställningar kan då försvinna. Kontrollera att Cloudflare har byggt om tjänsten.`;
+  return "";
+}
 async function pollStatus() {
   clearTimeout(pollTimer);
   let st;
@@ -2163,6 +2174,9 @@ async function pollStatus() {
   } catch {
     return;
   }
+  const health = cloudHealth(st);
+  if (health && health !== cloudWarned) toast(health, 9000);
+  cloudWarned = health;
   const busy = st.refreshing;
   $("#refresh-btn").classList.toggle("spin", busy && !st.paused);
   $("#refresh-all-btn").disabled = busy;
