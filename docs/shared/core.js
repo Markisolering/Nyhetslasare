@@ -84,7 +84,7 @@ function logHideTypes(s, from, to, client, ua) {
 
 // Appens version (samma som service workerns cache). Molnet rapporterar den,
 // så att appen kan se om Cloudflare kör en äldre version.
-export const APP_VERSION = 91;
+export const APP_VERSION = 92;
 
 // Uppgraderar sparade inställningar från äldre versioner.
 // Version 2: Haiku blev standardmodell i stället för Opus.
@@ -925,6 +925,8 @@ export function publicSettings(db, extra = {}) {
     alerts: alertSettings(db.settings),
     profile: profileFor(db.settings),
     profileIsDefault: !profiles?.[db.settings.focus],
+    // Profilen för varje ämne (Inställningar → Profil för AI:n väljer ämne själv).
+    focusProfiles: Object.fromEntries(Object.keys(FOCUSES).map((id) => [id, { text: profileFor({ ...db.settings, focus: id }), isDefault: !profiles?.[id] }])),
     focuses,
     hasApiKey: Boolean(apiKey),
     models: MODELS,
@@ -939,10 +941,12 @@ export function updateSettings(db, b = {}, meta = {}) {
   if (Array.isArray(b.extraFocuses)) s.extraFocuses = b.extraFocuses.filter((f) => FOCUSES[f]);
   s.extraFocuses = activeFocusList(s).slice(1);
   if (typeof b.profile === "string") {
+    // profileFocus: vilket ämnes profil texten gäller (annars första kolumnens ämne).
+    const pf = FOCUSES[b.profileFocus] ? b.profileFocus : s.focus;
     const text = b.profile.trim();
     s.profiles = { ...(s.profiles || {}) };
-    if (!text || text === focusOf(s.focus).profile.trim()) delete s.profiles[s.focus];
-    else s.profiles[s.focus] = b.profile;
+    if (!text || text === focusOf(pf).profile.trim()) delete s.profiles[pf];
+    else s.profiles[pf] = b.profile;
   }
   if (typeof b.apiKey === "string") s.apiKey = b.apiKey.trim();
   if (MODELS.some((m) => m.id === b.model)) s.model = b.model;

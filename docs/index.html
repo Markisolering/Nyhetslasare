@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
-  <link rel="stylesheet" href="style.css?v=91">
+  <link rel="stylesheet" href="style.css?v=92">
   <script>
     // Designprofil (sparas per enhet). Sätts före första ritningen så att färgerna inte blinkar.
     window.NL_THEMES = {ljus:["light","#f4f4f6"],mork:["dark","#14161a"],ljusbla:["light","#e9f3fc"],midnatt:["dark","#0c1525"],salvia:["light","#edf3ee"],sand:["light","#f6f0e6"],lavendel:["light","#f2f0fa"]};
@@ -276,13 +276,6 @@
           <details class="alert-log-wrap"><summary>Senaste larm</summary><div id="alert-log"></div></details>
           </div>
         </details>
-        <details class="card set-group" data-group="focus">
-          <summary><h2>Bevakning</h2></summary>
-          <div class="form set-body">
-          <div class="segmented wrap" id="focus-choice" role="radiogroup" aria-label="Bevakning"></div>
-          <p class="muted small">Varje område har egna källor, en egen profil för AI:n och egna typer (t.ex. Film eller Fotboll). Området kan också bytas med menyn Ämne i Flöde. Bara källorna i valt område hämtas och sorteras, de andra vilar. Första gången du väljer ett område läggs några standardkällor in, och fler finns under Källor → Förslag på källor.</p>
-          </div>
-        </details>
         <details class="card set-group" data-group="ai">
           <summary><h2>AI-sortering</h2></summary>
           <div class="set-body sub-list">
@@ -310,6 +303,8 @@
           <details class="set-group sub-group" data-group="ai-profile">
             <summary><h3>Profil för AI:n</h3></summary>
             <div class="form set-body">
+          <p class="muted small">Vilka ämnen appen bevakar styrs av menyerna Ämne i kolumnerna i Flöde och Stort nu: ämnena som syns där hämtas och sorteras, de andra vilar. Varje ämne har en egen profil.</p>
+          <div class="segmented wrap" id="profile-focus-choice" role="radiogroup" aria-label="Ämne för profilen"></div>
           <label><span>Din profil för <span id="s-profile-focus"></span> – vad är intressant och vad är ointressant?</span>
             <textarea id="s-profile" rows="14"></textarea>
           </label>
@@ -541,6 +536,6 @@
       };
     })();
   </script>
-  <script src="app.js?v=91" type="module"></script>
+  <script src="app.js?v=92" type="module"></script>
 </body>
 </html>

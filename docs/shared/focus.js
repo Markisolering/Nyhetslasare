@@ -135,7 +135,7 @@ export function focusOf(id) {
 export function activeFocusList(settings) {
   const main = FOCUSES[settings.focus] ? settings.focus : DEFAULT_FOCUS;
   const extra = (Array.isArray(settings.extraFocuses) ? settings.extraFocuses : []).filter((f) => FOCUSES[f] && f !== main);
-  return [main, ...new Set(extra)].slice(0, 4);
+  return [main, ...new Set(extra)].slice(0, 5);
 }
 
 // Bevakningsområdet för en källa eller artikel. Äldre data saknar fältet och

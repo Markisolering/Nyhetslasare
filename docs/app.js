@@ -517,6 +517,7 @@ function render() {
   document.body.classList.toggle("story-wide", state.tab === "stories" && activeStoryCols().length >= 2);
   updateQuickRow();
   updateSeToggle();
+  updateFocusLabel();
   updateAlertToggle();
   updatePowerToggle();
   if (state.tab === "settings") loadAlerts();
@@ -531,7 +532,7 @@ function render() {
 // ---------- Flöde ----------
 // Rullgardinsknappar: Ämne (bevakningsområde), Visa, Region, Typ
 const FILTERS = {
-  // Ämne byter bevakningsområde (samma val som under Inställningar → Bevakning).
+  // Ämne byter bevakningsområde för första kolumnen.
   focus: { label: "Ämne", options: [] },
   view: {
     label: "Visa",
@@ -610,7 +611,8 @@ function saveCol(k) {
 // så att de också hämtas och AI-sorteras. Bara i datorvyn.
 let serverExtraFocuses = [];
 async function syncExtraFocuses() {
-  const want = [...new Set([...activeCols().map(colFocus), ...activeStoryCols().map(storyFocus)])].filter((f) => f && f !== state.focus).slice(0, 3);
+  updateFocusLabel();
+  const want = [...new Set([...activeCols().map(colFocus), ...activeStoryCols().map(storyFocus)])].filter((f) => f && f !== state.focus).slice(0, 4);
   if (want.join() === serverExtraFocuses.join()) return;
   const prev = serverExtraFocuses;
   serverExtraFocuses = want;
@@ -1793,16 +1795,46 @@ function showFocus(s) {
   }
   if (isDesktop()) syncExtraFocuses();
   if (state.tab === "agenda") renderAgendaForm();
-  $("#focus-label").textContent = f ? f.label : "";
-  $("#focus-choice").innerHTML = s.focuses.map((x) =>
-    `<label><input type="radio" name="focus" value="${x.id}" ${x.id === s.focus ? "checked" : ""}><span>${esc(x.label)}</span></label>`).join("");
-  $("#s-profile-focus").textContent = f ? f.label.toLowerCase() : "";
+  updateFocusLabel();
 }
 
-$("#focus-choice").addEventListener("change", (e) => {
-  if (e.target.name !== "focus") return;
-  $$("[name=focus]").forEach((r) => (r.disabled = true));
-  setFocus(e.target.value);
+// Uppe till vänster: ämnena som visas just nu, t.ex. "Kultur och nöje + Sport"
+// (i Flöde ämnena i flödeskolumnerna, i Stort nu i Stort nu-kolumnerna).
+function updateFocusLabel() {
+  const label = (id) => FILTERS.focus.options.find((o) => o.value === id)?.label || "";
+  const feed = [colFocus(1), ...activeCols().map(colFocus)];
+  const stories = [state.focus, ...activeStoryCols().map(storyFocus)];
+  const ids = state.tab === "feed" ? feed : state.tab === "stories" ? stories : [...feed, ...stories];
+  $("#focus-label").textContent = [...new Set(ids.filter(Boolean))].map(label).filter(Boolean).join(" + ");
+}
+
+// Profil för AI:n: vilket ämnes profil som visas och redigeras.
+let profileFocus = "";
+let focusProfiles = {};
+function showProfile() {
+  const opts = FILTERS.focus.options;
+  if (!opts.some((o) => o.value === profileFocus)) profileFocus = state.focus;
+  $("#profile-focus-choice").innerHTML = opts.map((o) =>
+    `<label><input type="radio" name="profile-focus" value="${o.value}" ${o.value === profileFocus ? "checked" : ""}><span>${esc(o.label)}</span></label>`).join("");
+  $("#s-profile-focus").textContent = (opts.find((o) => o.value === profileFocus)?.label || "").toLowerCase();
+  $("#s-profile").value = focusProfiles[profileFocus]?.text || "";
+}
+$("#profile-focus-choice").addEventListener("change", (e) => {
+  if (e.target.name !== "profile-focus") return;
+  profileFocus = e.target.value;
+  showProfile();
+});
+// Profiltexten sparas för sig, på det ämne som är valt ovanför rutan.
+$("#s-profile").addEventListener("change", async () => {
+  const f = profileFocus || state.focus;
+  const text = $("#s-profile").value;
+  try {
+    await api("/api/settings", { method: "PUT", body: { profile: text, profileFocus: f } });
+    focusProfiles[f] = { ...(focusProfiles[f] || {}), text };
+    flashSaved();
+  } catch (err) {
+    toast(`Kunde inte spara profilen: ${err.message}`, 4500);
+  }
 });
 
 // Byter bevakningsområde, från menyn Ämne i Flöde eller från Inställningar.
@@ -1848,7 +1880,8 @@ async function loadSettings() {
   $("#s-corsProxy").value = s.corsProxy || "";
   $("#s-model").innerHTML = s.models.map((m) => `<option value="${m.id}" ${m.id === s.model ? "selected" : ""}>${esc(m.label)}</option>`).join("");
   $("#s-effort").value = s.effort;
-  $("#s-profile").value = s.profile;
+  focusProfiles = s.focusProfiles || {};
+  showProfile();
   const freq = [[1, "Varje minut"], [2, "Varannan minut"], [3, "Var 3:e minut"], [4, "Var 4:e minut"], [5, "Var 5:e minut"], [10, "Var 10:e minut"], [15, "Var 15:e minut"], [30, "Var 30:e minut"], [60, "Varje timme"],
     [120, "Varannan timme"], [240, "Var 4:e timme"], [480, "Var 8:e timme"], [720, "Två gånger per dygn"], [1440, "En gång per dygn"]];
   if (!freq.some(([m]) => m === s.refreshMinutes)) freq.push([s.refreshMinutes, `Var ${s.refreshMinutes}:e minut`]);
@@ -1882,7 +1915,7 @@ async function loadSettings() {
 }
 
 // Inställningarna sparas direkt när något ändras (ingen spara-knapp).
-const AUTO_SAVE_IDS = ["s-briefWebSearch", "s-apiKey", "s-model", "s-effort", "s-profile", "s-refreshMinutes",
+const AUTO_SAVE_IDS = ["s-briefWebSearch", "s-apiKey", "s-model", "s-effort", "s-refreshMinutes",
   "s-priorityMinutes", "s-quietEnabled", "s-quietFrom", "s-quietTo", "s-dailyBudgetSek", "s-dailyMaxItems", "s-aiMaxAgeHours",
   "s-hotThreshold", "s-keepDays", "s-corsProxy", "s-undoSeconds"];
 let saveTimer = null;
@@ -1912,7 +1945,6 @@ function settingsForm() {
     hideTypes: $$("[name=hideTypes]:checked").map((c) => c.value),
     model: $("#s-model").value,
     effort: $("#s-effort").value,
-    profile: $("#s-profile").value,
     refreshMinutes: $("#s-refreshMinutes").value,
     priorityMinutes: $("#s-priorityMinutes").value,
     quietEnabled: $("#s-quietEnabled").checked,
@@ -2173,7 +2205,7 @@ function progressText(p) {
 let pollTimer;
 let lastDone = null;
 // Appens version (samma som service workerns cache och core.APP_VERSION).
-const APP_VERSION = 91;
+const APP_VERSION = 92;
 // Senaste ändringarna av texttyperna, för att se vad som tömmer rutorna.
 const TYPE_NAMES = { opinion: "åsikt", analysis: "analys", review: "recension", feature: "reportage" };
 function showHideTypesLog(log = []) {
