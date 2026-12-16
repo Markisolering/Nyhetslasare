@@ -114,10 +114,17 @@ function textGroups(group) {
   const parent = group.map((_, k) => k);
   const find = (k) => (parent[k] === k ? k : (parent[k] = find(parent[k])));
   const wire = group.map(looksLikeWire);
+  // Samma rubrik ord för ord (minst tre ord): samma text, även om ingressen
+  // saknas eller skiljer sig (t.ex. en byråtext som en sajt kortat ingressen på).
+  const titles = group.map((i) => {
+    const w = [...words(i.title)];
+    return w.length >= 3 ? w.join(" ") : "";
+  });
   for (let a = 0; a < group.length; a++) {
     for (let b = a + 1; b < group.length; b++) {
       const bothWire = wire[a] && wire[b];
-      const sameText = !bothWire && sets[a].size >= 6 && sets[b].size >= 6 && jaccard(sets[a], sets[b]) >= 0.7;
+      const sameText = !bothWire && ((titles[a] && titles[a] === titles[b]) ||
+        (sets[a].size >= 6 && sets[b].size >= 6 && jaccard(sets[a], sets[b]) >= 0.7));
       if (sameText || bothWire) parent[find(a)] = find(b);
     }
   }
