@@ -1832,6 +1832,7 @@ async function loadSettings() {
   $$("[name=hideTypes]").forEach((c) => (c.checked = (s.hideTypes || []).includes(c.value)));
   showHideTypesLog(s.hideTypesLog);
   $("#s-apiKey").value = "";
+  apiKeyTyped = false;
   // Används nyckeln i molnet/på servern är den lokala nyckeln bortkopplad: fäll ihop rutan.
   const keyBox = $("#apikey-box");
   keyBox.classList.toggle("detached", Boolean(s.apiKeyFromEnv));
@@ -1928,11 +1929,23 @@ function settingsForm() {
   };
 }
 
+// Nyckeln sparas bara när den skrivits eller klistrats in för hand, aldrig
+// när webbläsaren fyllt i något automatiskt.
+let apiKeyTyped = false;
+for (const ev of ["keydown", "paste", "drop"]) $("#s-apiKey").addEventListener(ev, () => (apiKeyTyped = true));
+
 async function saveSettings() {
+  // Inställningarna är inte inlästa i det här fönstret än: spara ingenting,
+  // annars skulle ett tomt formulär skriva över det som är sparat.
+  if (!formSnap) return;
   const form = settingsForm();
   const body = {};
   for (const [k, v] of Object.entries(form)) if (!formSnap || JSON.stringify(v) !== JSON.stringify(formSnap[k])) body[k] = v;
-  const newKey = $("#s-apiKey").value.trim();
+  let newKey = $("#s-apiKey").value.trim();
+  if (newKey && !apiKeyTyped) {
+    $("#s-apiKey").value = "";
+    newKey = "";
+  }
   if (newKey) body.apiKey = newKey;
   if (!Object.keys(body).length) return;
   if (body.hideTypes) body.client = `app v${APP_VERSION}`;
@@ -2160,7 +2173,7 @@ function progressText(p) {
 let pollTimer;
 let lastDone = null;
 // Appens version (samma som service workerns cache och core.APP_VERSION).
-const APP_VERSION = 88;
+const APP_VERSION = 89;
 // Senaste ändringarna av texttyperna, för att se vad som tömmer rutorna.
 const TYPE_NAMES = { opinion: "åsikt", analysis: "analys", review: "recension", feature: "reportage" };
 function showHideTypesLog(log = []) {

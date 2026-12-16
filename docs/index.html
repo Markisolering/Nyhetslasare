@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
-  <link rel="stylesheet" href="style.css?v=88">
+  <link rel="stylesheet" href="style.css?v=89">
   <script>
     // Designprofil (sparas per enhet). Sätts före första ritningen så att färgerna inte blinkar.
     window.NL_THEMES = {ljus:["light","#f4f4f6"],mork:["dark","#14161a"],ljusbla:["light","#e9f3fc"],midnatt:["dark","#0c1525"],salvia:["light","#edf3ee"],sand:["light","#f6f0e6"],lavendel:["light","#f2f0fa"]};
@@ -293,7 +293,7 @@
           <details class="key-box" id="apikey-box" open>
             <summary id="apikey-summary">Anthropic API-nyckel</summary>
             <label><span class="key-label">Anthropic API-nyckel</span>
-              <input type="password" id="s-apiKey" placeholder="sk-ant-…" autocomplete="off">
+              <input type="text" id="s-apiKey" class="secret-field" placeholder="sk-ant-…" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore>
               <span class="muted small" id="s-apiKey-hint"></span>
             </label>
           </details>
@@ -541,6 +541,6 @@
       };
     })();
   </script>
-  <script src="app.js?v=88" type="module"></script>
+  <script src="app.js?v=89" type="module"></script>
 </body>
 </html>
