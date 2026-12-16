@@ -1844,6 +1844,8 @@ async function loadSettings() {
   $("#s-keepDays").value = s.keepDays;
   $("#s-undoSeconds").value = String(s.undoSeconds || 30);
   $("#s-sekPerUsd").value = String(s.sekPerUsd ?? 9.5).replace(".", ",");
+  // Så här såg formuläret ut när det lästes in: bara ändrade fält skickas sedan.
+  formSnap = settingsForm();
   loadUsage();
   const st = await api("/api/status");
   $("#stats").textContent = `${st.sources} källor · ${st.items} artiklar · ${st.ai.pending} väntar på AI` +
@@ -1864,16 +1866,23 @@ function flashSaved(text = "Sparat ✓") {
 }
 function queueSave() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => saveSettings().catch((err) => {
-    toast(`Kunde inte spara: ${err.message}. Ändringen ångrades.`, 4500);
-    loadSettings();
-  }), 300);
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    saveSettings().catch((err) => {
+      toast(`Kunde inte spara: ${err.message}. Ändringen ångrades.`, 4500);
+      loadSettings();
+    });
+  }, 300);
 }
 for (const id of AUTO_SAVE_IDS) $("#" + id).addEventListener("change", queueSave);
 $$("[name=hideTypes]").forEach((c) => c.addEventListener("change", queueSave));
 
-async function saveSettings() {
-  const body = {
+// Formulärets värden. Bara fält som ändrats sedan inläsningen skickas, så att
+// ett gammalt formulär (en annan flik, en annan enhet eller en sida som
+// webbläsaren visar från minnet) aldrig skriver över andra inställningar.
+let formSnap = null;
+function settingsForm() {
+  return {
     briefWebSearch: $("#s-briefWebSearch").checked,
     hideTypes: $$("[name=hideTypes]:checked").map((c) => c.value),
     model: $("#s-model").value,
@@ -1893,9 +1902,18 @@ async function saveSettings() {
     undoSeconds: $("#s-undoSeconds").value,
     corsProxy: $("#s-corsProxy").value,
   };
+}
+
+async function saveSettings() {
+  const form = settingsForm();
+  const body = {};
+  for (const [k, v] of Object.entries(form)) if (!formSnap || JSON.stringify(v) !== JSON.stringify(formSnap[k])) body[k] = v;
   const newKey = $("#s-apiKey").value.trim();
   if (newKey) body.apiKey = newKey;
+  if (!Object.keys(body).length) return;
   await api("/api/settings", { method: "PUT", body });
+  formSnap = { ...(formSnap || form), ...body };
+  delete formSnap.apiKey;
   flashSaved();
   pollStatus();
   // Ladda bara om allt när en ny nyckel sparats (texterna om nyckeln ändras),
@@ -1904,8 +1922,21 @@ async function saveSettings() {
   else {
     const [s, st] = await Promise.all([api("/api/settings"), api("/api/status")]);
     showControl(s, st.ai.limit, st);
+    // Kontrollera att servern verkligen sparade texttyperna.
+    if (body.hideTypes && [...(s.hideTypes || [])].sort().join() !== [...body.hideTypes].sort().join()) {
+      toast("Texttyperna sparades inte av servern. Försök igen om en stund.", 5000);
+      loadSettings();
+    }
   }
 }
+
+// Tillbaka till appen (ny flik, hemskärm eller webbläsarens bakåt): läs in
+// inställningarna på nytt så att formuläret inte visar gamla värden.
+function reloadSettingsView() {
+  if (state.tab === "settings" && !saveTimer) loadSettings().catch(() => {});
+}
+window.addEventListener("pageshow", (e) => e.persisted && reloadSettingsView());
+document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && reloadSettingsView());
 
 // Kategorierna i Inställningar: kom ihåg vilka som är utfällda på enheten.
 const OPEN_KEY = "nyhetslasare-settings-open";
