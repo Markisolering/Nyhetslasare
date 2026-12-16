@@ -11,7 +11,6 @@ const KULTUR_GROUPS = [
       { name: "Expressen Kultur", url: "https://feeds.expressen.se/kultur/" },
       { name: "Aftonbladet Kultur", url: "https://rss.aftonbladet.se/rss2/small/pages/sections/kultur/" },
       { name: "SvD Kultur", url: "https://www.svd.se/feed/section/kultur.rss" },
-      { name: "GP Kultur", url: "https://www.gp.se/rss/kultur" },
       { name: "Sydsvenskan Kultur & Nöje", url: "https://www.sydsvenskan.se/rss/kultur-noje" },
     ],
   },
@@ -112,7 +111,6 @@ const SPORT_GROUPS = [
       { name: "Expressen Sport", url: "https://feeds.expressen.se/sport/", seed: true },
       { name: "DN Sport", url: "https://www.dn.se/rss/sport/", seed: true },
       { name: "SvD Sport", url: "https://www.svd.se/feed/section/sport.rss" },
-      { name: "GP Sport", url: "https://www.gp.se/rss/sport" },
       { name: "Fotbollskanalen", url: "https://www.fotbollskanalen.se/rss/" },
       { name: "Sydsvenskan Sport", url: "https://www.sydsvenskan.se/rss/sport" },
       { name: "Hockeysverige", url: "https://hockeysverige.se/feed/" },
@@ -204,7 +202,6 @@ const EKONOMI_GROUPS = [
       { name: "Affärsvärlden", url: "https://www.affarsvarlden.se/rss.xml" },
       { name: "Realtid", url: "https://www.realtid.se/rss" },
       { name: "Privata Affärer", url: "https://www.privataaffarer.se/rss" },
-      { name: "GP Ekonomi", url: "https://www.gp.se/rss/ekonomi" },
     ],
   },
   {
@@ -308,7 +305,8 @@ const INRIKES_GROUPS = [
   {
     name: "Lokaltidningar – Götaland",
     sources: [
-      { name: "GP Nyheter", url: "https://www.gp.se/rss/nyheter" },
+      // GP har bara ett flöde kvar: de senaste artiklarna från hela tidningen.
+      { name: "GP", url: "https://www.gp.se/rss" },
       { name: "Expressen GT", url: "https://feeds.expressen.se/gt/" },
       { name: "Sydsvenskan", url: "https://www.sydsvenskan.se/rss" },
       { name: "Expressen Kvällsposten", url: "https://feeds.expressen.se/kvallsposten/" },

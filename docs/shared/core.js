@@ -84,7 +84,7 @@ function logHideTypes(s, from, to, client, ua) {
 
 // Appens version (samma som service workerns cache). Molnet rapporterar den,
 // så att appen kan se om Cloudflare kör en äldre version.
-export const APP_VERSION = 89;
+export const APP_VERSION = 90;
 
 // Uppgraderar sparade inställningar från äldre versioner.
 // Version 2: Haiku blev standardmodell i stället för Opus.
@@ -885,6 +885,25 @@ export function upgradeDb(db) {
     }
     for (const i of db.items) if (fixed.has(i.sourceId)) i.region = "se";
     db.regionFixV1 = true;
+    changed = true;
+  }
+  // GP:s avdelningsflöden (/rss/nyheter, /rss/kultur …) är nedlagda; bara
+  // https://www.gp.se/rss finns kvar. Byt adress (en gång), och ta bort
+  // dubbletter inom samma ämne.
+  if (!db.gpFixV1) {
+    const GP = "https://www.gp.se/rss";
+    for (const src of [...db.sources]) {
+      if (!/^https?:\/\/(www\.)?gp\.se\/rss\/[a-z]+\/?$/i.test(src.url || "")) continue;
+      const dup = db.sources.find((x) => x !== src && x.url === GP && (x.focus || "") === (src.focus || ""));
+      if (dup) deleteSource(db, src.id);
+      else {
+        src.previousUrl = src.url;
+        src.url = GP;
+        src.name = "GP";
+        src.lastError = null;
+      }
+    }
+    db.gpFixV1 = true;
     changed = true;
   }
   // Förr försvann lästa artiklar ur flödet efter fem minuter. Nu ligger de
