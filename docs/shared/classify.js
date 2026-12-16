@@ -183,6 +183,9 @@ const CHECK_SYSTEM = `Du är en noggrann nyhetsredaktör. Du får artiklar från
 Dela upp artiklarna i de faktiska händelserna:
 - Samma händelse = samma konkreta händelse: samma plats, ungefär samma tid och samma inblandade personer, företag eller verk. Uppföljningar (nya uppgifter, gripanden, åtal, reaktioner) av samma händelse hör till samma grupp.
 - Liknande händelser på olika platser eller vid olika tillfällen är OLIKA händelser, t.ex. två trafikolyckor på olika orter, eller två olika skjutningar.
+- Titta på orter och detaljer i rubrik, ingress och länkens adress (adressen innehåller ofta ort eller tidning). Lokaltidningar skriver oftast om sin egen ort.
+- En dom, rättegång eller ett åtal gäller nästan alltid en händelse som inträffade veckor eller månader tidigare. Räkna den inte som samma händelse som en olycka eller ett brott från de senaste dagarna, om det inte tydligt framgår att det är samma.
+- Polisens händelsenotiser (rubriker som "14 december 15.05, Brand, Malmö") hör bara till en grupp om tid, ort och typ av händelse stämmer.
 - Om alla artiklarna gäller samma händelse: returnera en enda grupp med alla.
 - Gissa inte: om en artikel inte går att knyta till en viss händelse, lägg den i en egen grupp.
 
@@ -198,14 +201,16 @@ async function checkGroup(client, settings, group, onUsage) {
     källa: i.sourceName,
     publicerad: i.published,
     rubrik: i.title,
-    ingress: (i.summary || "").slice(0, 240),
+    ingress: (i.summary || "").slice(0, 300),
+    länk: i.link,
   }));
   const response = await client.messages.create({
     model: settings.model,
     max_tokens: 4000,
     system: CHECK_SYSTEM,
     messages: [{ role: "user", content: `<artiklar>\n${JSON.stringify(list, null, 1)}\n</artiklar>` }],
-    output_config: { effort: "low", format: { type: "json_schema", schema: CHECK_SCHEMA } },
+    // Granskningen gäller få artiklar: lite mer eftertanke kostar lite men träffar bättre.
+    output_config: { effort: "medium", format: { type: "json_schema", schema: CHECK_SCHEMA } },
   });
   onUsage(response, "storycheck", settings.model);
   if (response.stop_reason === "refusal" || response.stop_reason === "max_tokens") return null;

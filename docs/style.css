@@ -605,3 +605,6 @@ body.desktop #tab-agenda .agenda-form { max-width: 760px; }
 /* API-nyckeln: dold som ett lösenord, men inget lösenordsfält, så att
    webbläsaren inte fyller i sparade lösenord där. */
 .secret-field { -webkit-text-security: disc; text-security: disc; }
+
+/* Händelse i Stort nu som AI:n har granskat. */
+.badge.checked { color: var(--good); }

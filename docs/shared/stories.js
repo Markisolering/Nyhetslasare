@@ -96,6 +96,16 @@ function weightedSimilarity(a, b, idf) {
   return min ? common / min : 0;
 }
 
+// Myndigheter (t.ex. Polisens händelsenotiser) är källor, inte medier: de
+// räknas inte som en oberoende rapportering.
+const OFFICIAL_RE = /(^|\.)(polisen|krisinformation|smhi|regeringen|riksdagen|trafikverket|domstol|aklagare|sakerhetspolisen|msb)\.se$/;
+export const isOfficialOutlet = (outlet) => OFFICIAL_RE.test(String(outlet || ""));
+
+// Händelsenyheter (brott, olyckor, bränder): många liknande händelser varje
+// dag, så rubriklikhet räcker inte när AI:n gett dem olika händelseetiketter.
+const EVENT_RE = /brott|rätt|polis|olyck|brand|kris|våld|katastrof|terror/i;
+const isEventNews = (item) => EVENT_RE.test(item.ai?.category || "");
+
 function textWords(item) {
   return words(`${item.title} ${item.summary || ""}`);
 }
@@ -193,6 +203,10 @@ export function buildStories(items, { windowHours = 72, exclude = () => false } 
     }
     for (const b of shared.keys()) {
       if (outlets[a] === outlets[b]) continue;
+      // Händelsenyheter med olika etiketter från AI:n: inte samma händelse bara
+      // för att rubrikerna liknar varandra.
+      const la = recent[a].ai?.story, lb = recent[b].ai?.story;
+      if (la && lb && la.toLowerCase() !== lb.toLowerCase() && (isEventNews(recent[a]) || isEventNews(recent[b]))) continue;
       // Granskade som olika händelser: slås inte ihop igen för att rubrikerna liknar varandra.
       const ca = recent[a].storyCheck?.label, cb = recent[b].storyCheck?.label;
       if (ca && cb && ca.toLowerCase() !== cb.toLowerCase()) continue;
@@ -230,11 +244,13 @@ export function buildStories(items, { windowHours = 72, exclude = () => false } 
       if (srcs.length > 1) for (const i of g) copied.add(i.id);
     }
     const independentSources = new Set();
-    let independentCount = 0;
+    let textCount = 0; // olika texter (för "samma text"-räkningen)
+    let independentCount = 0; // olika texter från medier (inte myndigheter)
     for (const g of tg) {
       const srcs = g.map(outletOf).filter((n) => !independentSources.has(n));
       if (!srcs.length) continue;
-      independentCount++;
+      textCount++;
+      if (srcs.some((n) => !isOfficialOutlet(n))) independentCount++;
       srcs.forEach((n) => independentSources.add(n));
     }
     const story = {
@@ -242,7 +258,9 @@ export function buildStories(items, { windowHours = 72, exclude = () => false } 
       label,
       sourceCount: outlets.size,
       independentCount,
-      copiedCount: outlets.size - independentCount,
+      copiedCount: outlets.size - textCount,
+      // Alla artiklar har gåtts igenom av AI:ns extragranskning.
+      checked: group.every((i) => i.storyCheck),
       sources,
       regions: [...new Set(group.map((i) => i.region))],
       latest: group[0].published,
