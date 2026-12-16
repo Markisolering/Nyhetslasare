@@ -2,6 +2,7 @@
 // SDK-klassen, lagringen och nyckeln skickas in utifrån.
 import { activeFocusList, focusOf, itemFocus, profileFor } from "./focus.js";
 import { aiBlock, ageCutoff, itemsLeftToday } from "./limits.js";
+import { buildStories, storyKey } from "./stories.js";
 // Varje artikel får ett omdöme (relevant / kanske / ointressant), en poäng,
 // en kategori, en kort motivering och en "story"-etikett som används för att
 // se när flera medier rapporterar om samma sak.
@@ -65,6 +66,7 @@ För varje artikel, returnera:
 - score: 0–100, hur intressant och nyhetsviktig den är för journalisten.
 - category: en kort kategori på svenska. Använd helst någon av: ${focus.categories}.
 - story: en kort etikett på svenska (3–7 ord) som beskriver den konkreta nyhetshändelsen, så att artiklar från olika medier om SAMMA händelse får EXAKT samma etikett. Återanvänd ordagrant en etikett från listan över befintliga etiketter om artikeln handlar om samma händelse. Hitta annars på en ny, saklig etikett (t.ex. "Avicii-museet stänger", "Oscarsnomineringarna 2027"). Etiketten ska gälla en konkret händelse, aldrig ett allmänt tema: olika mediers årslistor, topplistor, recensioner eller krönikor får INTE samma etikett bara för att de handlar om samma ämne eller år – ge då varje artikel en egen etikett.
+  Vardagliga händelser som liknar varandra (olyckor, dödsfall, bränder, skjutningar, knivdåd, misshandel, gripanden, rån) inträffar ofta på flera platser samma dag. Ta då med ort och det som skiljer händelsen från andra (t.ex. "Man påkörd av tvärbanan i Stockholm", "Dödsolycka på E4 vid Gävle"). Återanvänd en befintlig etikett bara om det är samma händelse: samma plats, samma tid och samma inblandade. Liknande händelser på olika platser är OLIKA händelser och får olika etiketter.
 - reason: en kort motivering på svenska, max 15 ord.
 - wire: true om artikeln ser ut att vara en nyhetsbyråtext (TT, AP, Reuters, AFP, NTB, Ritzau m.fl.) som publicerats i stort sett oförändrad, t.ex. med byrånamnet i ingressen eller med samma formuleringar som en artikel från en annan källa i listan. Annars false.
 
@@ -146,12 +148,152 @@ async function classifyBatch(client, settings, batch, existingStories, feedback,
   return JSON.parse(text).items;
 }
 
+// ---------- Extragranskning av Stort nu ----------
+// Grupperingen (samma etikett eller liknande rubriker) kan klumpa ihop olika
+// händelser som liknar varandra, t.ex. flera olyckor på olika orter. Grupper
+// med minst CHECK_MIN_OUTLETS medier och nya, ogranskade artiklar skickas till
+// AI:n, som delar upp dem i de verkliga händelserna. Resultatet sparas på
+// artiklarna (storyCheck) och går före den första etiketten.
+const CHECK_MIN_OUTLETS = 3;
+const CHECK_MAX_STORIES = 6; // per körning
+const CHECK_MAX_ITEMS = 60; // per grupp
+
+const CHECK_SCHEMA = {
+  type: "object",
+  properties: {
+    groups: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          label: { type: "string" },
+          ids: { type: "array", items: { type: "string" } },
+        },
+        required: ["label", "ids"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["groups"],
+  additionalProperties: false,
+};
+
+const CHECK_SYSTEM = `Du är en noggrann nyhetsredaktör. Du får artiklar från olika medier som en automatisk gruppering har bedömt handlar om samma nyhetshändelse. Grupperingen gör ibland fel och klumpar ihop händelser som bara liknar varandra.
+
+Dela upp artiklarna i de faktiska händelserna:
+- Samma händelse = samma konkreta händelse: samma plats, ungefär samma tid och samma inblandade personer, företag eller verk. Uppföljningar (nya uppgifter, gripanden, åtal, reaktioner) av samma händelse hör till samma grupp.
+- Liknande händelser på olika platser eller vid olika tillfällen är OLIKA händelser, t.ex. två trafikolyckor på olika orter, eller två olika skjutningar.
+- Om alla artiklarna gäller samma händelse: returnera en enda grupp med alla.
+- Gissa inte: om en artikel inte går att knyta till en viss händelse, lägg den i en egen grupp.
+
+Ge varje grupp en kort, saklig etikett på svenska (3–8 ord) med ort när det finns, t.ex. "Man påkörd av tvärbanan i Stockholm". Varje id ska förekomma i exakt en grupp.`;
+
+function storySig(story) {
+  return story.items.map((i) => i.id).sort().join(",");
+}
+
+async function checkGroup(client, settings, group, onUsage) {
+  const list = group.map((i, n) => ({
+    id: String(n + 1),
+    källa: i.sourceName,
+    publicerad: i.published,
+    rubrik: i.title,
+    ingress: (i.summary || "").slice(0, 240),
+  }));
+  const response = await client.messages.create({
+    model: settings.model,
+    max_tokens: 4000,
+    system: CHECK_SYSTEM,
+    messages: [{ role: "user", content: `<artiklar>\n${JSON.stringify(list, null, 1)}\n</artiklar>` }],
+    output_config: { effort: "low", format: { type: "json_schema", schema: CHECK_SCHEMA } },
+  });
+  onUsage(response, "storycheck", settings.model);
+  if (response.stop_reason === "refusal" || response.stop_reason === "max_tokens") return null;
+  const text = response.content.find((b) => b.type === "text")?.text;
+  return text ? JSON.parse(text).groups : null;
+}
+
+export function createStoryChecker({ Anthropic, getDb, save, getApiKey, clientOptions = {}, onUsage = () => {} }) {
+  const checked = new Set(); // grupper (artikel-id:n) som redan granskats i den här körningen av appen
+  const status = { lastRun: null, checked: 0, split: 0, lastError: null };
+  let running = false;
+
+  async function checkStories() {
+    const db = getDb();
+    const { settings } = db;
+    if (running || !settings.aiEnabled || !getApiKey() || aiBlock(db)) return 0;
+    running = true;
+    let count = 0;
+    try {
+      const client = new Anthropic({ apiKey: getApiKey(), timeout: CALL_TIMEOUT_MS, maxRetries: 1, ...clientOptions });
+      const todo = [];
+      for (const f of activeFocusList(settings)) {
+        const items = db.items.filter((i) => itemFocus(i) === f && i.ai?.verdict !== "irrelevant");
+        const byId = new Map(items.map((i) => [i.id, i]));
+        for (const s of buildStories(items).stories) {
+          if (s.sourceCount < CHECK_MIN_OUTLETS) continue;
+          const sig = storySig(s);
+          if (checked.has(sig)) continue;
+          const members = s.items.map((x) => byId.get(x.id)).filter(Boolean);
+          // Bara grupper med nya, ogranskade artiklar.
+          if (members.every((i) => i.storyCheck)) {
+            checked.add(sig);
+            continue;
+          }
+          todo.push({ sig, members, size: s.sourceCount });
+        }
+      }
+      todo.sort((a, b) => b.size - a.size);
+      for (const { sig, members } of todo.slice(0, CHECK_MAX_STORIES)) {
+        if (aiBlock(db)) break;
+        const group = members.slice(0, CHECK_MAX_ITEMS);
+        let groups;
+        try {
+          groups = await checkGroup(client, settings, group, onUsage);
+        } catch (err) {
+          status.lastError = String(err?.message || err);
+          if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.RateLimitError) break;
+          continue;
+        }
+        checked.add(sig);
+        if (!Array.isArray(groups) || !groups.length) continue;
+        const at = new Date().toISOString();
+        const seen = new Set();
+        for (const g of groups) {
+          const label = String(g.label || "").trim();
+          if (!label) continue;
+          for (const id of g.ids || []) {
+            const item = group[Number(id) - 1];
+            if (!item || seen.has(item)) continue;
+            seen.add(item);
+            item.storyCheck = { label, at };
+          }
+        }
+        // Artiklar som AI:n inte placerade: egen händelse.
+        for (const item of group) if (!seen.has(item)) item.storyCheck = { label: item.title, at };
+        count++;
+        if (groups.length > 1) status.split++;
+        save();
+      }
+      status.lastError = count ? null : status.lastError;
+    } finally {
+      running = false;
+      status.lastRun = new Date().toISOString();
+      status.checked += count;
+    }
+    return count;
+  }
+
+  return { status, checkStories };
+}
+
 function recentStories(db) {
   const cutoff = Date.now() - 3 * 864e5;
   const counts = new Map();
   for (const i of db.items) {
-    if (i.ai?.story && new Date(i.fetchedAt).getTime() > cutoff) {
-      counts.set(i.ai.story, (counts.get(i.ai.story) || 0) + 1);
+    const k = storyKey(i);
+    if (k && new Date(i.fetchedAt).getTime() > cutoff) {
+      counts.set(k, (counts.get(k) || 0) + 1);
     }
   }
   return [...counts.entries()]
@@ -161,6 +303,7 @@ function recentStories(db) {
 }
 
 export function createClassifier({ Anthropic, getDb, save, getApiKey, clientOptions = {}, onUsage = () => {} }) {
+  const checker = createStoryChecker({ Anthropic, getDb, save, getApiKey, clientOptions, onUsage });
   let running = false;
   let runningSince = 0;
   // runTotal/runDone: förloppet i pågående körning (för förloppsmätaren i appen).
@@ -305,9 +448,13 @@ export function createClassifier({ Anthropic, getDb, save, getApiKey, clientOpti
     if (!status.lastError && !status.blocked && done > 0 && itemsLeftToday(db) > 0 &&
         db.items.some((i) => !i.ai && activeFocusList(settings).includes(itemFocus(i)) && (!cutoff || new Date(i.published) >= cutoff))) {
       setTimeout(classifyPending, 1000);
+    } else if (!status.lastError && !status.blocked &&
+        (done > 0 || !checker.status.lastRun || Date.now() - new Date(checker.status.lastRun).getTime() > 10 * 60e3)) {
+      // Kön är tom: granska de grupper i Stort nu som fått nya artiklar.
+      await checker.checkStories().catch((err) => console.error("[granskning]", err?.message || err));
     }
     return done;
   }
 
-  return { status, classifyPending, isConfigured };
+  return { status, classifyPending, isConfigured, checkStories: checker.checkStories, storyCheckStatus: checker.status };
 }

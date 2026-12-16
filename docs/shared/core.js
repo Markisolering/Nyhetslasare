@@ -539,7 +539,7 @@ function storiesOf(db, key, items) {
   mix(JSON.stringify(db.settings.hideTypes || []));
   for (const i of items) {
     mix(i.id);
-    mix(i.ai ? `${i.ai.verdict || ""}|${i.ai.story || ""}|${i.ai.type || ""}|${i.ai.wire ? 1 : 0}` : "-");
+    mix(i.ai ? `${i.ai.verdict || ""}|${i.ai.story || ""}|${i.storyCheck?.label || ""}|${i.ai.type || ""}|${i.ai.wire ? 1 : 0}` : "-");
   }
   const sig = `${items.length}:${h >>> 0}`;
   const hit = storyCache.get(key);

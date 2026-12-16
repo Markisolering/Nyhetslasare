@@ -86,6 +86,10 @@ function textGroups(group) {
   return [...out.values()];
 }
 
+// Händelseetiketten: den granskade (efter extragranskningen av Stort nu) går
+// före AI:ns första etikett.
+export const storyKey = (i) => i.storyCheck?.label || i.ai?.story || "";
+
 export function buildStories(items, { windowHours = 72, exclude = () => false } = {}) {
   const cutoff = Date.now() - windowHours * 3600e3;
   const recent = items.filter(
@@ -99,7 +103,7 @@ export function buildStories(items, { windowHours = 72, exclude = () => false } 
 
   const byStory = new Map();
   recent.forEach((item, k) => {
-    const s = item.ai?.story?.toLowerCase();
+    const s = storyKey(item).toLowerCase();
     if (!s) return;
     if (byStory.has(s)) union(k, byStory.get(s));
     else byStory.set(s, k);
@@ -132,6 +136,9 @@ export function buildStories(items, { windowHours = 72, exclude = () => false } 
     }
     for (const b of shared.keys()) {
       if (outlets[a] === outlets[b]) continue;
+      // Granskade som olika händelser: slås inte ihop igen för att rubrikerna liknar varandra.
+      const ca = recent[a].storyCheck?.label, cb = recent[b].storyCheck?.label;
+      if (ca && cb && ca.toLowerCase() !== cb.toLowerCase()) continue;
       if (similarity(wordSets[a], wordSets[b]) >= 0.6) union(a, b);
     }
   }
@@ -151,7 +158,10 @@ export function buildStories(items, { windowHours = 72, exclude = () => false } 
     if (outlets.size < 2) continue;
     group.sort((a, b) => new Date(b.published) - new Date(a.published));
     const labelCounts = new Map();
-    for (const i of group) if (i.ai?.story) labelCounts.set(i.ai.story, (labelCounts.get(i.ai.story) || 0) + 1);
+    for (const i of group) {
+      const k = storyKey(i);
+      if (k) labelCounts.set(k, (labelCounts.get(k) || 0) + 1);
+    }
     const label = [...labelCounts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || group[0].title;
     // Oberoende rapportering: varje grupp av samma text räknas en gång, och en
     // källa räknas bara en gång.

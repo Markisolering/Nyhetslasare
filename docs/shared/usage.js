@@ -13,7 +13,7 @@ export const PRICES = {
 export const WEB_SEARCH_USD = 0.01;
 export const DEFAULT_SEK_PER_USD = 9.5;
 
-const KINDS = { classify: "Sortering", brief: "Sammanfattningar", origin: "Tidpunkter", agenda: "Agenda" };
+const KINDS = { classify: "Sortering", brief: "Sammanfattningar", origin: "Tidpunkter", agenda: "Agenda", storycheck: "Granskning av Stort nu" };
 const KEEP_DAYS = 400;
 
 function priceFor(model, promptTokens) {
