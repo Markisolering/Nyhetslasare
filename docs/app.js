@@ -1830,6 +1830,7 @@ async function loadSettings() {
   showFocus(s);
   $("#s-briefWebSearch").checked = s.briefWebSearch !== false;
   $$("[name=hideTypes]").forEach((c) => (c.checked = (s.hideTypes || []).includes(c.value)));
+  showHideTypesLog(s.hideTypesLog);
   $("#s-apiKey").value = "";
   // Används nyckeln i molnet/på servern är den lokala nyckeln bortkopplad: fäll ihop rutan.
   const keyBox = $("#apikey-box");
@@ -1934,7 +1935,9 @@ async function saveSettings() {
   const newKey = $("#s-apiKey").value.trim();
   if (newKey) body.apiKey = newKey;
   if (!Object.keys(body).length) return;
+  if (body.hideTypes) body.client = `app v${APP_VERSION}`;
   await api("/api/settings", { method: "PUT", body });
+  delete body.client;
   formSnap = { ...(formSnap || form), ...body };
   delete formSnap.apiKey;
   flashSaved();
@@ -2157,7 +2160,17 @@ function progressText(p) {
 let pollTimer;
 let lastDone = null;
 // Appens version (samma som service workerns cache och core.APP_VERSION).
-const APP_VERSION = 87;
+const APP_VERSION = 88;
+// Senaste ändringarna av texttyperna, för att se vad som tömmer rutorna.
+const TYPE_NAMES = { opinion: "åsikt", analysis: "analys", review: "recension", feature: "reportage" };
+function showHideTypesLog(log = []) {
+  const name = (list) => (list.length ? list.map((t) => TYPE_NAMES[t] || t).join(", ") : "inga");
+  $("#hide-types-log").innerHTML = log.length
+    ? "<strong>Senaste ändringar:</strong><br>" + log.slice(-5).reverse().map((e) =>
+        `${esc(new Date(e.at).toLocaleString("sv-SE", { dateStyle: "short", timeStyle: "medium" }))}: ${esc(name(e.from))} → ${esc(name(e.to))}` +
+        ` · ${esc(e.client || "okänd app (äldre version?)")}${e.device ? " · " + esc(e.device) : ""}`).join("<br>")
+    : "";
+}
 // Varnar en gång om molnet kör en äldre version eller inte kan spara.
 let cloudWarned = "";
 function cloudHealth(st) {

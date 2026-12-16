@@ -496,6 +496,7 @@ export class NewsDB extends DurableObject {
     const url = new URL(request.url);
     const body = ["POST", "PUT"].includes(request.method) ? await request.json().catch(() => ({})) : undefined;
     await this.ensureAlarm();
+    this.reqUA = request.headers.get("User-Agent") || "";
     try {
       const result = await this.route(request.method, url.pathname, Object.fromEntries(url.searchParams), body);
       return json(result);
@@ -607,7 +608,7 @@ export class NewsDB extends DurableObject {
       ["PUT", /^\/api\/settings$/, async () => {
         const before = core.activeFocuses(db).join();
         const wasPaused = db.settings.feedPaused;
-        core.updateSettings(db, b);
+        core.updateSettings(db, b, { ua: this.reqUA });
         const focusChanged = core.activeFocuses(db).join() !== before;
         if (focusChanged) core.ensureFocusSources(db);
         await this.flush();

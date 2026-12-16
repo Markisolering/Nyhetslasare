@@ -557,7 +557,7 @@ const routes = [
   ["PUT", /^\/api\/settings$/, (m, q, b) => {
     const before = core.activeFocuses(db).join();
     const wasPaused = db.settings.feedPaused;
-    core.updateSettings(db, b);
+    core.updateSettings(db, b, { ua: navigator.userAgent });
     const focusChanged = core.activeFocuses(db).join() !== before;
     if (focusChanged) core.ensureFocusSources(db);
     save();

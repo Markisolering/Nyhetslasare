@@ -70,9 +70,21 @@ export const DEFAULT_SETTINGS = {
   settingsVersion: 6,
 };
 
+// Logg över ändringar av bortsorterade texttyper: när, från vad till vad och
+// från vilken enhet/appversion. Visas under Inställningar för felsökning.
+function logHideTypes(s, from, to, client, ua) {
+  const device = String(ua || "").match(/iPhone|iPad|Android|Windows|Macintosh|Linux/)?.[0] || "";
+  const browser = String(ua || "").match(/Edg|Firefox|Chrome|Safari/)?.[0] || "";
+  s.hideTypesLog = [...(s.hideTypesLog || []).slice(-9), {
+    at: new Date().toISOString(), from, to,
+    client: client ? String(client).slice(0, 40) : "",
+    device: [device, browser === "Edg" ? "Edge" : browser].filter(Boolean).join(" "),
+  }];
+}
+
 // Appens version (samma som service workerns cache). Molnet rapporterar den,
 // så att appen kan se om Cloudflare kör en äldre version.
-export const APP_VERSION = 87;
+export const APP_VERSION = 88;
 
 // Uppgraderar sparade inställningar från äldre versioner.
 // Version 2: Haiku blev standardmodell i stället för Opus.
@@ -102,7 +114,10 @@ export function migrateSettings(saved = {}) {
   }
   // Version 6: samma sak en gång till, efter att rutorna tömts av ett fel.
   if (s.settingsVersion < 6) {
-    if (!Array.isArray(s.hideTypes) || !s.hideTypes.length) s.hideTypes = [...DEFAULT_SETTINGS.hideTypes];
+    if (!Array.isArray(s.hideTypes) || !s.hideTypes.length) {
+      logHideTypes(s, [], [...DEFAULT_SETTINGS.hideTypes], "uppgradering (standard)", "");
+      s.hideTypes = [...DEFAULT_SETTINGS.hideTypes];
+    }
     s.settingsVersion = 6;
   }
   s.aiEnabled = true;
@@ -789,7 +804,9 @@ const itemsById = (db) => new Map(db.items.map((i) => [i.id, i]));
 
 export function queryStories(db, focus) {
   const byId = itemsById(db);
-  const stories = storiesOf(db, "f:" + pickFocus(db, focus), focusItems(db, focus)).stories.map(({ copiedIds, ...rest }) => ({
+  // Händelser där alla artiklar är samma text (t.ex. en byråtext hos två
+  // medier) är bara en rapportering och visas inte i Stort nu.
+  const stories = storiesOf(db, "f:" + pickFocus(db, focus), focusItems(db, focus)).stories.filter((s) => s.independentCount >= 2).map(({ copiedIds, ...rest }) => ({
     ...rest,
     countries: storyCountries(db, rest, byId),
     brief: byId.get(rest.items[0].id)?.brief || null,
@@ -896,7 +913,7 @@ export function publicSettings(db, extra = {}) {
   };
 }
 
-export function updateSettings(db, b = {}) {
+export function updateSettings(db, b = {}, meta = {}) {
   const s = db.settings;
   // Byt område först, så att en profiltext i samma anrop sparas på rätt område.
   if (b.focus && FOCUSES[b.focus]) s.focus = b.focus;
@@ -954,7 +971,12 @@ export function updateSettings(db, b = {}) {
     const r = Number(String(b.sekPerUsd).replace(",", "."));
     if (r > 0 && r < 100) s.sekPerUsd = r;
   }
-  if (Array.isArray(b.hideTypes)) s.hideTypes = b.hideTypes.filter((t) => t in TEXT_TYPES && t !== "news");
+  if (Array.isArray(b.hideTypes)) {
+    const next = b.hideTypes.filter((t) => t in TEXT_TYPES && t !== "news");
+    const before = s.hideTypes || [];
+    if ([...next].sort().join() !== [...before].sort().join()) logHideTypes(s, before, next, b.client, meta.ua);
+    s.hideTypes = next;
+  }
   if (b.alerts && typeof b.alerts === "object") updateAlerts(s, b.alerts);
 }
 

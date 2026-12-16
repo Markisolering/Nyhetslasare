@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
-  <link rel="stylesheet" href="style.css?v=87">
+  <link rel="stylesheet" href="style.css?v=88">
   <script>
     // Designprofil (sparas per enhet). Sätts före första ritningen så att färgerna inte blinkar.
     window.NL_THEMES = {ljus:["light","#f4f4f6"],mork:["dark","#14161a"],ljusbla:["light","#e9f3fc"],midnatt:["dark","#0c1525"],salvia:["light","#edf3ee"],sand:["light","#f6f0e6"],lavendel:["light","#f2f0fa"]};
@@ -324,6 +324,7 @@
           <label class="switch-row"><input type="checkbox" name="hideTypes" value="analysis"> Analyser</label>
           <label class="switch-row"><input type="checkbox" name="hideTypes" value="review"> Recensioner</label>
           <label class="switch-row"><input type="checkbox" name="hideTypes" value="feature"> Reportage och intervjuer utan nyhet</label>
+          <p id="hide-types-log" class="muted small"></p>
           <p class="muted small">AI:n avgör texttypen. Utan AI används enklare regler (t.ex. "Krönika:" i rubriken eller /debatt/ i adressen). Artiklar som AI:n bedömde innan den här inställningen fanns får texttyp om du trycker Sortera om allt längre ned.</p>
           
             </div>
@@ -540,6 +541,6 @@
       };
     })();
   </script>
-  <script src="app.js?v=87" type="module"></script>
+  <script src="app.js?v=88" type="module"></script>
 </body>
 </html>

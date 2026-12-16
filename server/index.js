@@ -237,7 +237,7 @@ app.get("/api/settings", handle(() =>
 app.put("/api/settings", handle((req) => {
   const before = core.activeFocuses(db).join();
   const wasPaused = db.settings.feedPaused;
-  core.updateSettings(db, req.body);
+  core.updateSettings(db, req.body, { ua: req.get("User-Agent") });
   const focusChanged = core.activeFocuses(db).join() !== before;
   if (focusChanged || (wasPaused && !db.settings.feedPaused)) {
     core.ensureFocusSources(db);
