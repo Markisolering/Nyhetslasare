@@ -154,7 +154,7 @@ async function classifyBatch(client, settings, batch, existingStories, feedback,
 // med minst CHECK_MIN_OUTLETS medier och nya, ogranskade artiklar skickas till
 // AI:n, som delar upp dem i de verkliga händelserna. Resultatet sparas på
 // artiklarna (storyCheck) och går före den första etiketten.
-const CHECK_MIN_OUTLETS = 3;
+const CHECK_MIN_OUTLETS = 2;
 const CHECK_MAX_STORIES = 6; // per körning
 const CHECK_MAX_ITEMS = 60; // per grupp
 
@@ -444,14 +444,17 @@ export function createClassifier({ Anthropic, getDb, save, getApiKey, clientOpti
       status.lastRun = new Date().toISOString();
       status.lastClassified = done;
     }
+    // Granska grupperna i Stort nu: efter varje körning som sorterat något,
+    // högst varannan minut, och annars var tionde minut. Inte bara när kön är
+    // tom (i molnet kommer det nästan alltid in nya artiklar).
+    const sinceCheck = checker.status.lastRun ? Date.now() - new Date(checker.status.lastRun).getTime() : Infinity;
+    if (!status.lastError && !status.blocked && ((done > 0 && sinceCheck > 2 * 60e3) || sinceCheck > 10 * 60e3)) {
+      await checker.checkStories().catch((err) => console.error("[granskning]", err?.message || err));
+    }
     // Artiklar som kom in medan vi körde tas i en ny omgång.
     if (!status.lastError && !status.blocked && done > 0 && itemsLeftToday(db) > 0 &&
         db.items.some((i) => !i.ai && activeFocusList(settings).includes(itemFocus(i)) && (!cutoff || new Date(i.published) >= cutoff))) {
       setTimeout(classifyPending, 1000);
-    } else if (!status.lastError && !status.blocked &&
-        (done > 0 || !checker.status.lastRun || Date.now() - new Date(checker.status.lastRun).getTime() > 10 * 60e3)) {
-      // Kön är tom: granska de grupper i Stort nu som fått nya artiklar.
-      await checker.checkStories().catch((err) => console.error("[granskning]", err?.message || err));
     }
     return done;
   }

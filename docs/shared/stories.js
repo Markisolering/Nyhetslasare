@@ -52,6 +52,50 @@ export function outletOf(item) {
   }
 }
 
+// Egennamn i en rubrik: ord med stor begynnelsebokstav som inte står först i
+// en mening (efter början, kolon, tankstreck eller citattecken), t.ex. orter,
+// personer och företag. "Brand i villa i Järbo" -> {järbo}.
+export function properNouns(title) {
+  const out = new Set();
+  let start = true;
+  for (const tok of String(title || "").split(/(\s+|[:–—|?!.]|\s-\s|["”“«»'’])/u)) {
+    if (!tok || /^\s+$/.test(tok)) continue;
+    if (/^([:–—|?!.]|\s-\s|["”“«»'’])$/u.test(tok)) {
+      start = true;
+      continue;
+    }
+    const w = tok.replace(/[^\p{L}\p{N}-]/gu, "");
+    if (w.length > 2 && !start && /^\p{Lu}/u.test(w)) {
+      out.add(w.toLowerCase());
+      // "SSAB-bygget" räknas också som "SSAB".
+      for (const part of w.split("-")) if (part.length > 2 && /^\p{Lu}/u.test(part)) out.add(part.toLowerCase());
+    }
+    start = false;
+  }
+  return out;
+}
+
+// Båda rubrikerna nämner egennamn men inga gemensamma: olika händelser
+// (t.ex. samma sorts olycka på två orter).
+function namesConflict(a, b) {
+  if (!a.size || !b.size) return false;
+  for (const w of a) if (b.has(w)) return false;
+  return true;
+}
+
+// Som similarity, men varje ord väger efter hur ovanligt det är.
+function weightedSimilarity(a, b, idf) {
+  let common = 0, sa = 0, sb = 0;
+  for (const w of a) {
+    const v = idf(w);
+    sa += v;
+    if (b.has(w)) common += v;
+  }
+  for (const w of b) sb += idf(w);
+  const min = Math.min(sa, sb);
+  return min ? common / min : 0;
+}
+
 function textWords(item) {
   return words(`${item.title} ${item.summary || ""}`);
 }
@@ -114,6 +158,7 @@ export function buildStories(items, { windowHours = 72, exclude = () => false } 
   // artikel. Samma regel som förut: minst 60 % gemensamma ord, olika medier.
   const outlets = recent.map(outletOf);
   const wordSets = recent.map((i) => words(i.title));
+  const names = recent.map((i) => properNouns(i.title));
   const index = new Map();
   wordSets.forEach((set, k) => {
     if (set.size < 3) return;
@@ -125,6 +170,11 @@ export function buildStories(items, { windowHours = 72, exclude = () => false } 
   // Ord som står i väldigt många rubriker säger lite om vilken händelse det
   // gäller; de räknas fortfarande i likheten men används inte för att hitta par.
   const MAX_POSTINGS = 2000;
+  // Ordens vikt: ovanliga ord (namn, orter, företag) väger tungt, vanliga
+  // (brand, villa, man, död, olycka) lätt. Två rubriker som bara delar vanliga
+  // ord är inte samma händelse ("Brand i villa i Järbo" / "Brand i Finspång").
+  const n = recent.length;
+  const idf = (w) => Math.log((n + 1) / ((index.get(w)?.length || 0) + 1)) + 0.1;
   const shared = new Map();
   for (let a = 0; a < recent.length; a++) {
     if (wordSets[a].size < 3) continue;
@@ -139,7 +189,8 @@ export function buildStories(items, { windowHours = 72, exclude = () => false } 
       // Granskade som olika händelser: slås inte ihop igen för att rubrikerna liknar varandra.
       const ca = recent[a].storyCheck?.label, cb = recent[b].storyCheck?.label;
       if (ca && cb && ca.toLowerCase() !== cb.toLowerCase()) continue;
-      if (similarity(wordSets[a], wordSets[b]) >= 0.6) union(a, b);
+      if (namesConflict(names[a], names[b])) continue;
+      if (similarity(wordSets[a], wordSets[b]) >= 0.6 && weightedSimilarity(wordSets[a], wordSets[b], idf) >= 0.6) union(a, b);
     }
   }
 
