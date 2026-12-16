@@ -599,3 +599,5 @@ body.desktop #tab-agenda .agenda-form { max-width: 760px; }
 .agenda-item { grid-template-columns: 92px minmax(0, 1fr); }
 .agenda-local .agenda-tz { margin: 0 0 1px; }
 .agenda-local { margin-top: 8px; }
+/* Ämnet på en artikel i Sparat och Läst (alla ämnen visas där). */
+.focus-tag { font-size: 0.85em; padding: 0 6px; border-radius: 8px; background: var(--chip, rgba(127,127,127,.15)); white-space: nowrap; }

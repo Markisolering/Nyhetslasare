@@ -277,20 +277,39 @@ function updateSeToggle() {
   try { split = splitOn(); } catch {} // vid start, innan visningsläget är inläst
   const b = $("#se-toggle");
   b.classList.toggle("hidden", split || state.tab !== "feed" || !state.focus);
-  b.classList.toggle("on", state.view === "swedish");
+  b.classList.toggle("on", seOn(1));
   b.title = state.focus === "inrikes" ? "Visa bara händelser i Sverige" : "Visa bara nyheter med svenskkoppling";
-  b.setAttribute("aria-pressed", String(state.view === "swedish"));
+  b.setAttribute("aria-pressed", String(seOn(1)));
   for (const cb of $$(".col-se")) {
     const k = Number(cb.dataset.col);
     const f = k === 1 ? state.focus : state["focus" + k] || state.focus;
-    const on = state[viewKey(k)] === "swedish";
+    const on = seOn(k);
     cb.classList.toggle("hidden", !split || !f);
     cb.title = f === "inrikes" ? "Visa bara händelser i Sverige i det här flödet" : "Visa bara nyheter med svenskkoppling i det här flödet";
     cb.classList.toggle("on", on);
     cb.setAttribute("aria-pressed", String(on));
   }
 }
+// I Inrikes är Sverige ett eget filter ovanpå valet i Visa (state.se, se2 …).
+const seKey = (k) => (k === 1 ? "se" : "se" + k);
+const seOverlay = (k) => colFocus(k) === "inrikes";
+const seOn = (k) => (seOverlay(k) ? Boolean(state[seKey(k)]) : state[viewKey(k)] === "swedish");
+// Visa: 🇸🇪-koppling finns inte i Inrikes: blir Sorterat med Sverigefiltret på.
+function fixSeView(k) {
+  if (!seOverlay(k) || state[viewKey(k)] !== "swedish") return false;
+  state[viewKey(k)] = "sorted";
+  state[seKey(k)] = true;
+  return true;
+}
 function toggleSe(k) {
+  if (seOverlay(k)) {
+    state[seKey(k)] = !state[seKey(k)];
+    if (k !== 1) saveCol(k);
+    resetShown(k);
+    updateSeToggle();
+    loadFeed();
+    return;
+  }
   const key = viewKey(k);
   if (state[key] === "swedish") state[key] = !viewBeforeSe[k] || viewBeforeSe[k] === "swedish" ? "sorted" : viewBeforeSe[k];
   else {
@@ -521,7 +540,7 @@ const FILTERS = {
       { value: "relevant", label: "Viktigt" },
       { value: "hot", label: "Många medier" },
       // Mjukt bindestreck: "Svensk-/koppling" på två rader när ordet inte får plats.
-      { value: "swedish", label: "🇸🇪-koppling", wrap: true },
+      { value: "swedish", label: "🇸🇪-koppling", wrap: true, notFor: "inrikes" },
       { value: "all", label: "Allt" },
       { value: "hidden", label: "Bortsorterat" },
     ],
@@ -582,7 +601,7 @@ function renderDropdown(key) {
 const colOf = (key) => Number(String(key).match(/[234]$/)?.[0] || 1);
 // Ämnet som en kolumn visar. Tomt = samma som appens ämne.
 const colFocus = (k) => (k === 1 ? state.focus : state["focus" + k] || state.focus);
-const COL_FIELDS = ["focus", "view", "region", "category"];
+const COL_FIELDS = ["focus", "view", "region", "category", "se"];
 function saveCol(k) {
   localStorage.setItem("nyhetslasare-feed" + k, JSON.stringify(Object.fromEntries(COL_FIELDS.map((f) => [f + k, state[f + k]]))));
 }
@@ -634,14 +653,16 @@ $$(".dd").forEach((el) => {
         syncExtraFocuses();
         return;
       }
+      state[key] = opt.dataset.value;
       if (key.startsWith("focus")) {
         // Nytt ämne i en extra kolumn: Typ gäller inte längre.
         const k = colOf(key);
         state["category" + k] = "";
+        fixSeView(k);
         renderDropdown("category" + k);
         renderDropdown("view" + k);
+        updateSeToggle();
       }
-      state[key] = opt.dataset.value;
       setOpen(el, false);
       renderDropdown(key);
       if (key === "time") {
@@ -925,7 +946,7 @@ function compactHtml(i, ctx, view) {
   const leaving = i.leaving && view !== "hidden" ? i.leaving : null;
   return `<article class="card item compact ${leaving ? "leaving" : ""} ${i.read ? "read" : i.starred ? "saved" : ""}" data-id="${i.id}">
     ${flagsHtml(i.countries)}
-    <div class="item-meta head"><strong>${esc(i.sourceName)}</strong> · ${ago(i.published)}${arrivedNote(i, ctx)}${i.read ? ` · <span class="read-note">Läst</span>` : ""}</div>
+    <div class="item-meta head"><strong>${esc(i.sourceName)}</strong>${i.focusLabel ? ` · <span class="focus-tag">${esc(i.focusLabel)}</span>` : ""} · ${ago(i.published)}${arrivedNote(i, ctx)}${i.read ? ` · <span class="read-note">Läst</span>` : ""}</div>
     <div class="compact-row">
       <button type="button" class="item-title compact-title" data-act="expand" title="Visa hela inlägget">${esc(i.title)}</button>
       <div class="compact-btns item-actions">
@@ -959,7 +980,7 @@ function itemHtml(i, ctx = "feed", view = state.view) {
     : "";
   return `<article class="card item ${dim ? "dim" : ""} ${leaving ? "leaving" : ""} ${i.read ? "read" : i.starred ? "saved" : ""}" data-id="${i.id}">
     ${flagsHtml(i.countries)}
-    <div class="item-meta head"><strong>${esc(i.sourceName)}</strong> · ${ago(i.published)}${arrivedNote(i, ctx)}${i.read && ctx === "feed" ? ` · <span class="read-note">Läst</span>` : ""}${compact ? ` · <button type="button" class="link" data-act="collapse">Fäll ihop</button>` : ""}</div>
+    <div class="item-meta head"><strong>${esc(i.sourceName)}</strong>${i.focusLabel ? ` · <span class="focus-tag">${esc(i.focusLabel)}</span>` : ""} · ${ago(i.published)}${arrivedNote(i, ctx)}${i.read && ctx === "feed" ? ` · <span class="read-note">Läst</span>` : ""}${compact ? ` · <button type="button" class="link" data-act="collapse">Fäll ihop</button>` : ""}</div>
     <a class="item-title" href="${esc(i.link)}" target="_blank" rel="noopener">${esc(i.title)}</a>
     ${i.summary ? `<p class="item-summary">${esc(i.summary)}</p>` : ""}
     <div class="item-meta">${badges}</div>
@@ -1038,9 +1059,9 @@ function renderSort() {
 }
 
 async function loadFeed() {
-  const params = new URLSearchParams({ view: state.view, region: state.region, category: state.category, q: state.q, sort: state.sort, limit: shownFor(1) });
+  const params = new URLSearchParams({ view: state.view, region: state.region, category: state.category, q: state.q, sort: state.sort, limit: shownFor(1), se: seOverlay(1) && state.se ? "1" : "" });
   const cols = activeCols();
-  const colParams = (k) => new URLSearchParams({ focus: colFocus(k), view: state["view" + k], region: state["region" + k], category: state["category" + k], sort: state.sort, limit: shownFor(k) });
+  const colParams = (k) => new URLSearchParams({ focus: colFocus(k), view: state["view" + k], region: state["region" + k], category: state["category" + k], sort: state.sort, limit: shownFor(k), se: seOverlay(k) && state["se" + k] ? "1" : "" });
   const [data, ...extra] = await Promise.all([api("/api/items?" + params), ...cols.map((k) => api("/api/items?" + colParams(k)))]);
   lastFeedData = data;
   for (const k of EXTRA_COLS) delete lastColData[k];
@@ -1200,7 +1221,7 @@ function rerenderSaved() {
   if (lastSavedData) $("#saved-list").innerHTML = lastSavedData.items.map((i) => itemHtml(i, "saved")).join("");
 }
 async function loadSaved() {
-  const data = await api("/api/items?" + new URLSearchParams({ view: state.savedView, limit: 500 }));
+  const data = await api("/api/items?" + new URLSearchParams({ view: state.savedView, focus: "all", limit: 500 }));
   lastSavedData = data;
   $$("#saved-choice span").forEach((sp, k) => {
     const n = k === 0 ? data.counts.starred : data.counts.read;
@@ -1754,6 +1775,7 @@ function showFocus(s) {
   const valid = new Set(s.focuses.map((x) => x.id));
   for (const c of EXTRA_COLS) if (state["focus" + c] && !valid.has(state["focus" + c])) state["focus" + c] = "";
   for (const k of ["view", ...EXTRA_COLS.map((c) => "view" + c)]) {
+    if (fixSeView(colOf(k)) && k !== "view") saveCol(colOf(k));
     if (!$(`.dd[data-key="${k}"]`).classList.contains("open")) renderDropdown(k);
   }
   updateSeToggle();

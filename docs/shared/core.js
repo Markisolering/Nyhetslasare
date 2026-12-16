@@ -552,9 +552,14 @@ function storiesOf(db, key, items) {
 export function queryItems(db, query = {}) {
   const { view = "sorted", region = "", q = "", source = "", category = "", sort = "" } = query;
   leaveMs = undoMs(db);
-  const all = focusItems(db, query.focus);
-  const seFocus = pickFocus(db, query.focus);
-  const { itemToStory } = storiesOf(db, "f:" + seFocus, all);
+  // focus=all: alla ämnen (Sparat och Läst).
+  const allFocus = query.focus === "all";
+  const all = allFocus ? db.items : focusItems(db, query.focus);
+  const seFocus = allFocus ? "" : pickFocus(db, query.focus);
+  const storyMaps = (allFocus ? activeFocusList(db.settings) : [seFocus]).map((f) => storiesOf(db, "f:" + f, f === seFocus ? all : focusItems(db, f)).itemToStory);
+  const itemToStory = { get: (id) => { for (const m of storyMaps) { const s = m.get(id); if (s) return s; } } };
+  // Sverigefilter ovanpå valet i Visa (Inrikes): bara händelser i Sverige.
+  const seOnly = query.se === "1" || query.se === true;
   const hot = db.settings.hotThreshold;
   const needle = String(q).toLowerCase();
 
@@ -572,6 +577,7 @@ export function queryItems(db, query = {}) {
     // Svenskkoppling: som Sorterat, men bara det AI:n bedömt ha svenskkoppling.
     // I Inrikes: bara händelser i Sverige.
     if (view === "swedish" && ((verdict === "irrelevant" && !downPending(i)) || !(seFocus === "inrikes" ? inSweden(i) : swedishOf(i)))) return false;
+    if (seOnly && !(itemFocus(i) === "inrikes" ? inSweden(i) : swedishOf(i))) return false;
     if (view === "hot") {
       const s = itemToStory.get(i.id);
       if (!s || s.independentCount < hot) return false;
@@ -613,6 +619,7 @@ export function queryItems(db, query = {}) {
       dismissed: Boolean(i.dismissedAt),
       leaving: leavingOf(i),
       countries: countriesOf(i),
+      focusLabel: allFocus ? FOCUSES[itemFocus(i)]?.label || null : undefined,
     };
   });
   const categories = [...new Set(all.map((i) => i.ai?.category).filter(Boolean))].sort();
