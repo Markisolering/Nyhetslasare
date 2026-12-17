@@ -213,7 +213,7 @@ app.post("/api/agenda", handle((req) => {
   return r;
 }));
 app.get("/api/status", handle(() => ({
-  ai: { ...ai.status, configured: ai.isConfigured(), pending: core.pendingForAi(db), oldestPending: core.oldestPending(db), enabled: db.settings.aiEnabled !== false, limit: core.aiLimitStatus(db) },
+  ai: { ...ai.status, configured: ai.isConfigured(), pending: core.pendingForAi(db), oldestPending: core.oldestPending(db), enabled: db.settings.aiEnabled !== false, limit: core.aiLimitStatus(db), storyCheck: ai.storyCheckStatus },
   briefsRunning: core.briefsRunning(),
   refreshing: lanes.normal,
   prio: { running: lanes.prio },

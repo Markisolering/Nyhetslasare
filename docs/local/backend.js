@@ -544,7 +544,7 @@ const routes = [
     return r;
   }],
   ["GET", /^\/api\/status$/, () => ({
-    ai: { ...ai.status, configured: ai.isConfigured(), pending: core.pendingForAi(db), oldestPending: core.oldestPending(db), enabled: db.settings.aiEnabled !== false, limit: core.aiLimitStatus(db) },
+    ai: { ...ai.status, configured: ai.isConfigured(), pending: core.pendingForAi(db), oldestPending: core.oldestPending(db), enabled: db.settings.aiEnabled !== false, limit: core.aiLimitStatus(db), storyCheck: ai.storyCheckStatus },
     briefsRunning: core.briefsRunning(),
     refreshing,
     paused,

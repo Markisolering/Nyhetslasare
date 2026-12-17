@@ -229,7 +229,9 @@ async function checkGroup(client, settings, group, onUsage, topic) {
 
 export function createStoryChecker({ Anthropic, getDb, save, getApiKey, clientOptions = {}, onUsage = () => {} }) {
   const checked = new Set(); // grupper (artikel-id:n) som redan granskats i den här körningen av appen
-  const status = { lastRun: null, checked: 0, split: 0, lastError: null };
+  // running/waiting: pågår och hur många händelser som återstår i körningen.
+  // lastCount/lastSplit: granskade och uppdelade i senaste körningen.
+  const status = { running: false, runningSince: null, waiting: 0, lastRun: null, lastCount: 0, lastSplit: 0, checked: 0, split: 0, lastError: null };
   let running = false;
 
   async function checkStories() {
@@ -237,7 +239,10 @@ export function createStoryChecker({ Anthropic, getDb, save, getApiKey, clientOp
     const { settings } = db;
     if (running || !settings.aiEnabled || !getApiKey() || aiBlock(db)) return 0;
     running = true;
+    status.running = true;
+    status.runningSince ||= new Date().toISOString();
     let count = 0;
+    let split = 0;
     try {
       const client = new Anthropic({ apiKey: getApiKey(), timeout: CALL_TIMEOUT_MS, maxRetries: 1, ...clientOptions });
       const todo = [];
@@ -262,6 +267,7 @@ export function createStoryChecker({ Anthropic, getDb, save, getApiKey, clientOp
         }
       }
       todo.sort((a, b) => b.size - a.size);
+      status.waiting = todo.length;
       for (const { sig, members, topic } of todo.slice(0, CHECK_MAX_STORIES)) {
         if (aiBlock(db)) break;
         const group = members.slice(0, CHECK_MAX_ITEMS);
@@ -274,6 +280,7 @@ export function createStoryChecker({ Anthropic, getDb, save, getApiKey, clientOp
           continue;
         }
         checked.add(sig);
+        status.waiting = Math.max(0, status.waiting - 1);
         if (!Array.isArray(groups) || !groups.length) continue;
         const at = new Date().toISOString();
         const seen = new Set();
@@ -291,27 +298,48 @@ export function createStoryChecker({ Anthropic, getDb, save, getApiKey, clientOp
         // Artiklar som AI:n inte placerade: egen händelse.
         for (const item of group) if (!seen.has(item)) item.storyCheck = { label: item.title, value: "låg", at };
         count++;
-        if (groups.length > 1) status.split++;
+        if (groups.length > 1) split++;
         save();
       }
       status.lastError = count ? null : status.lastError;
     } finally {
       running = false;
+      if (!inAll) {
+        status.running = false;
+        status.runningSince = null;
+        status.lastCount = count;
+        status.lastSplit = split;
+      } else {
+        allCount += count;
+        allSplit += split;
+      }
       status.lastRun = new Date().toISOString();
       status.checked += count;
+      status.split += split;
     }
     return count;
   }
 
   // När flödet är genomgånget: granska allt som väntar, i några omgångar.
+  let inAll = false, allCount = 0, allSplit = 0;
   async function checkAll() {
-    let total = 0;
-    for (let r = 0; r < CHECK_MAX_ROUNDS; r++) {
-      const n = await checkStories();
-      total += n;
-      if (n < CHECK_MAX_STORIES || status.lastError) break;
+    if (running || inAll) return 0;
+    inAll = true;
+    allCount = 0;
+    allSplit = 0;
+    try {
+      for (let r = 0; r < CHECK_MAX_ROUNDS; r++) {
+        const n = await checkStories();
+        if (n < CHECK_MAX_STORIES || status.lastError) break;
+      }
+    } finally {
+      inAll = false;
+      status.running = false;
+      status.runningSince = null;
+      status.lastCount = allCount;
+      status.lastSplit = allSplit;
     }
-    return total;
+    return allCount;
   }
 
   return { status, checkStories, checkAll };

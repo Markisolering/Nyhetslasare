@@ -592,7 +592,7 @@ export class NewsDB extends DurableObject {
         version: core.APP_VERSION,
         saveError: this.saveError || null,
         nextWake: (await this.ctx.storage.getAlarm()) || null,
-        ai: { ...this.ai.status, configured: this.ai.isConfigured(), pending: core.pendingForAi(db), oldestPending: core.oldestPending(db), enabled: db.settings.aiEnabled !== false, limit: core.aiLimitStatus(db) },
+        ai: { ...this.ai.status, configured: this.ai.isConfigured(), pending: core.pendingForAi(db), oldestPending: core.oldestPending(db), enabled: db.settings.aiEnabled !== false, limit: core.aiLimitStatus(db), storyCheck: this.ai.storyCheckStatus },
         briefsRunning: core.briefsRunning(),
         refreshing: this.refreshing,
         prio: { running: this.prioRunning, current: this.prioCurrent },

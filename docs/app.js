@@ -2226,7 +2226,7 @@ function progressText(p) {
 let pollTimer;
 let lastDone = null;
 // Appens version (samma som service workerns cache och core.APP_VERSION).
-const APP_VERSION = 97;
+const APP_VERSION = 98;
 // Senaste ändringarna av texttyperna, för att se vad som tömmer rutorna.
 const TYPE_NAMES = { opinion: "åsikt", analysis: "analys", review: "recension", feature: "reportage" };
 function showHideTypesLog(log = []) {
@@ -2289,6 +2289,7 @@ async function pollStatus() {
   else if (busy) el.textContent = "Hämtar…";
   else if (!st.ai.configured) el.textContent = "AI av – lägg in nyckel";
   else if (st.ai.running) el.textContent = `Sorterar… (${st.ai.pending} kvar)`;
+  else if (st.ai.storyCheck?.running) el.textContent = "Granskar Stort nu…";
   else if (st.ai.lastError) el.textContent = "AI-fel";
   else el.textContent = st.ai.pending ? `${st.ai.pending} väntar på AI` : "AI klar";
   el.title = (feedOff ? "Flödet är avstängt. " : "") + (limit?.text || st.ai.lastError || "");
@@ -2308,7 +2309,7 @@ async function pollStatus() {
   if (state.tab === "settings") loadUsage();
   // Tätare koll medan något pågår eller väntar på AI, så att nysorterade
   // artiklar dyker upp i flödet av sig själva.
-  if (busy || st.ai.running || st.briefsRunning) pollTimer = setTimeout(pollStatus, 2000);
+  if (busy || st.ai.running || st.ai.storyCheck?.running || st.briefsRunning) pollTimer = setTimeout(pollStatus, 2000);
   else if (st.ai.pending && st.ai.configured && !st.ai.limit) pollTimer = setTimeout(pollStatus, 10000);
 }
 
@@ -2327,6 +2328,9 @@ function showAiProgress(st) {
   let pct, cls;
   if (a.running && a.runTotal) {
     pct = (a.runDone / a.runTotal) * 100;
+    cls = "running";
+  } else if (a.storyCheck?.running) {
+    pct = 100;
     cls = "running";
   } else if (a.limit || !a.configured || a.lastError || st.control?.aiPaused) {
     pct = 100;
@@ -2369,6 +2373,16 @@ function aiDetailHtml(st) {
   if (a.pending && a.configured && !st.control?.aiPaused && !a.limit) lines.push(`<button type="button" class="btn-small" data-ai-run ${aiRunBusy ? "disabled" : ""}>${aiRunBusy ? "Sorterar…" : "Sortera nu"}</button>${aiRunResult ? ` <span class="small">${esc(aiRunResult)}</span>` : ""}`);
   else if (aiRunResult) lines.push(`<span class="small">${esc(aiRunResult)}</span>`);
   if (a.lastRun) lines.push(`<span class="muted">Senaste sortering: ${minutesAgo(a.lastRun)}${a.lastClassified ? `, ${a.lastClassified} artiklar` : ""}.</span>`);
+  const sc = a.storyCheck;
+  if (sc && a.configured) {
+    let t;
+    if (sc.running) t = `<b>Granskar Stort nu:</b> ${sc.waiting ? `${sc.waiting} händelser kvar` : "pågår"}${sc.runningSince ? `, startade ${minutesAgo(sc.runningSince)}` : ""}.`;
+    else if (sc.lastRun) t = `<b>Stort nu</b> granskades senast ${minutesAgo(sc.lastRun)}: ${sc.lastCount ? `${sc.lastCount} händelser${sc.lastSplit ? `, varav ${sc.lastSplit} delades upp i flera` : ""}` : "inget nytt att granska"}.${sc.waiting ? ` ${sc.waiting} väntar på nästa omgång.` : ""}`;
+    else t = "<b>Stort nu</b> har inte granskats än sedan start.";
+    lines.push(t);
+    if (sc.lastError && !sc.running) lines.push("Senaste granskningsfelet: " + esc(sc.lastError));
+    lines.push('<span class="muted">När flödet är sorterat granskar AI:n händelserna i Stort nu från det senaste dygnet: att artiklarna gäller samma händelse, och hur högt nyhetsvärdet är. Händelser med lågt nyhetsvärde visas bara om minst fyra medier har egna texter.</span>');
+  }
   if (a.limit || st.control?.aiPaused || !a.configured) lines.push('<button type="button" class="link-btn" data-open-settings>Öppna Inställningar</button>');
   lines.push('<span class="muted">Flödet uppdateras av sig självt när artiklar blir sorterade.</span>');
   let html = lines.map((l) => `<p>${l}</p>`).join("");
