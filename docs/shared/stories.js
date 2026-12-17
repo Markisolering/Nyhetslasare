@@ -151,6 +151,12 @@ function textGroups(group) {
 // före AI:ns första etikett.
 export const storyKey = (i) => i.storyCheck?.label || i.ai?.story || "";
 
+// Automatiska bostadsnotiser ("Radhus i Arvika får ny ägare", "Villa såld för
+// 3 miljoner"): varje notis gäller ett eget hus. De slås aldrig ihop med andra
+// artiklar, varken via AI:ns etikett eller rubriklikhet.
+const PROPERTY_RE = /\b(hus|villa|villan|radhus|radhuset|stuga|stugan|fritidshus|bostadsrätt|lägenhet|parhus|kedjehus|tomt|gård|gården|fastighet|kvadratmeter|kvm)\b.*\b(ny(a)? ägare|bytt ägare|såld|sålts|sålt|köpt)/i;
+export const isPropertyNotice = (item) => PROPERTY_RE.test(item.title || "");
+
 export function buildStories(items, { windowHours = 72, exclude = () => false } = {}) {
   const cutoff = Date.now() - windowHours * 3600e3;
   const recent = items.filter(
@@ -162,10 +168,11 @@ export function buildStories(items, { windowHours = 72, exclude = () => false } 
   const find = (k) => (parent[k] === k ? k : (parent[k] = find(parent[k])));
   const union = (a, b) => (parent[find(a)] = find(b));
 
+  const property = recent.map(isPropertyNotice);
   const byStory = new Map();
   recent.forEach((item, k) => {
     const s = storyKey(item).toLowerCase();
-    if (!s) return;
+    if (!s || property[k]) return;
     if (byStory.has(s)) union(k, byStory.get(s));
     else byStory.set(s, k);
   });
@@ -194,7 +201,7 @@ export function buildStories(items, { windowHours = 72, exclude = () => false } 
   const idf = (w) => Math.log((n + 1) / ((index.get(w)?.length || 0) + 1)) + 0.1;
   const shared = new Map();
   for (let a = 0; a < recent.length; a++) {
-    if (wordSets[a].size < 3) continue;
+    if (wordSets[a].size < 3 || property[a]) continue;
     shared.clear();
     for (const w of wordSets[a]) {
       const list = index.get(w);
@@ -202,7 +209,7 @@ export function buildStories(items, { windowHours = 72, exclude = () => false } 
       for (const b of list) if (b > a) shared.set(b, (shared.get(b) || 0) + 1);
     }
     for (const b of shared.keys()) {
-      if (outlets[a] === outlets[b]) continue;
+      if (outlets[a] === outlets[b] || property[b]) continue;
       // Händelsenyheter med olika etiketter från AI:n: inte samma händelse bara
       // för att rubrikerna liknar varandra.
       const la = recent[a].ai?.story, lb = recent[b].ai?.story;

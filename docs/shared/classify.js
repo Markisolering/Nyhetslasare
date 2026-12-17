@@ -67,6 +67,7 @@ För varje artikel, returnera:
 - category: en kort kategori på svenska. Använd helst någon av: ${focus.categories}.
 - story: en kort etikett på svenska (3–7 ord) som beskriver den konkreta nyhetshändelsen, så att artiklar från olika medier om SAMMA händelse får EXAKT samma etikett. Återanvänd ordagrant en etikett från listan över befintliga etiketter om artikeln handlar om samma händelse. Hitta annars på en ny, saklig etikett (t.ex. "Avicii-museet stänger", "Oscarsnomineringarna 2027"). Etiketten ska gälla en konkret händelse, aldrig ett allmänt tema: olika mediers årslistor, topplistor, recensioner eller krönikor får INTE samma etikett bara för att de handlar om samma ämne eller år – ge då varje artikel en egen etikett.
   Vardagliga händelser som liknar varandra (olyckor, dödsfall, bränder, skjutningar, knivdåd, misshandel, gripanden, rån) inträffar ofta på flera platser samma dag. Ta då med ort och det som skiljer händelsen från andra (t.ex. "Man påkörd av tvärbanan i Stockholm", "Dödsolycka på E4 vid Gävle"). Återanvänd en befintlig etikett bara om det är samma händelse: samma plats, samma tid och samma inblandade. Liknande händelser på olika platser är OLIKA händelser och får olika etiketter.
+  Automatiskt skrivna lokalnotiser (t.ex. "Radhus i Arvika får ny ägare", "Villa i Kalix såld för 3 miljoner", bolagsregistreringar, väder- och trafiknotiser) gäller var och en sin egen sak: ge varje sådan artikel en egen etikett med ort och adress, aldrig en gemensam som "Bostäder byter ägare". De har lågt nyhetsvärde (score under 20) om inte affären i sig är anmärkningsvärd.
 - reason: en kort motivering på svenska, max 15 ord.
 - wire: true om artikeln ser ut att vara en nyhetsbyråtext (TT, AP, Reuters, AFP, NTB, Ritzau m.fl.) som publicerats i stort sett oförändrad, t.ex. med byrånamnet i ingressen eller med samma formuleringar som en artikel från en annan källa i listan. Annars false.
 
@@ -156,7 +157,8 @@ async function classifyBatch(client, settings, batch, existingStories, feedback,
 // artiklarna (storyCheck) och går före den första etiketten.
 const CHECK_MIN_OUTLETS = 2;
 const CHECK_MAX_STORIES = 6; // per körning
-const CHECK_MAX_ITEMS = 60; // per grupp
+const CHECK_MAX_ITEMS = 120; // per grupp
+const CHECK_CHUNK = 40; // artiklar per anrop
 const CHECK_MAX_AGE_MS = 24 * 3600e3; // bara händelser med en artikel från det senaste dygnet
 const CHECK_MAX_ROUNDS = 5; // omgångar à CHECK_MAX_STORIES när flödet är genomgånget
 
@@ -204,7 +206,7 @@ function storySig(story) {
   return story.items.map((i) => i.id).sort().join(",");
 }
 
-async function checkGroup(client, settings, group, onUsage, topic) {
+async function checkGroup(client, settings, group, onUsage, topic, known = new Map()) {
   const list = group.map((i, n) => ({
     id: String(n + 1),
     källa: i.sourceName,
@@ -215,20 +217,28 @@ async function checkGroup(client, settings, group, onUsage, topic) {
   }));
   const response = await client.messages.create({
     model: settings.model,
-    max_tokens: 4000,
+    // Gott om utrymme: svaret (och AI:ns eftertanke) för en stor grupp med många
+    // olika händelser blir långt.
+    max_tokens: 16000,
     system: CHECK_SYSTEM,
-    messages: [{ role: "user", content: `<ämne>${topic}</ämne>\n<artiklar>\n${JSON.stringify(list, null, 1)}\n</artiklar>` }],
+    messages: [{ role: "user", content: `<ämne>${topic}</ämne>\n` +
+      (known.size ? `<etiketter_hittills>\nArtiklarna är en fortsättning på en större grupp. Gäller en artikel en händelse som redan har en etikett här, använd exakt den etiketten:\n${[...known.keys()].map((l) => `- ${l}`).join("\n")}\n</etiketter_hittills>\n` : "") +
+      `<artiklar>\n${JSON.stringify(list, null, 1)}\n</artiklar>` }],
     // Granskningen gäller få artiklar: lite mer eftertanke kostar lite men träffar bättre.
     output_config: { effort: "medium", format: { type: "json_schema", schema: CHECK_SCHEMA } },
   });
   onUsage(response, "storycheck", settings.model);
-  if (response.stop_reason === "refusal" || response.stop_reason === "max_tokens") return null;
+  if (response.stop_reason === "refusal") throw new Error("AI:n avböjde att granska gruppen");
+  if (response.stop_reason === "max_tokens") throw new Error("Granskningens svar blev för långt");
   const text = response.content.find((b) => b.type === "text")?.text;
-  return text ? JSON.parse(text).groups : null;
+  const groups = text ? JSON.parse(text).groups : null;
+  if (!Array.isArray(groups) || !groups.length) throw new Error("Granskningen gav inget svar");
+  return groups;
 }
 
 export function createStoryChecker({ Anthropic, getDb, save, getApiKey, clientOptions = {}, onUsage = () => {} }) {
   const checked = new Set(); // grupper (artikel-id:n) som redan granskats i den här körningen av appen
+  const failed = new Map(); // grupp -> antal misslyckade försök
   // running/waiting: pågår och hur många händelser som återstår i körningen.
   // lastCount/lastSplit: granskade och uppdelade i senaste körningen.
   const status = { running: false, runningSince: null, waiting: 0, lastRun: null, lastCount: 0, lastSplit: 0, checked: 0, split: 0, lastError: null };
@@ -270,38 +280,60 @@ export function createStoryChecker({ Anthropic, getDb, save, getApiKey, clientOp
       status.waiting = todo.length;
       for (const { sig, members, topic } of todo.slice(0, CHECK_MAX_STORIES)) {
         if (aiBlock(db)) break;
-        const group = members.slice(0, CHECK_MAX_ITEMS);
-        let groups;
-        try {
-          groups = await checkGroup(client, settings, group, onUsage, topic);
-        } catch (err) {
-          status.lastError = String(err?.message || err);
-          if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.RateLimitError) break;
+        // Stora grupper granskas i delar. Etiketterna från tidigare delar
+        // skickas med, så att samma händelse får samma etikett i alla delar.
+        const known = new Map(); // etikett -> nyhetsvärde
+        const at = new Date().toISOString();
+        let ok = true;
+        let parts = 0;
+        for (let k = 0; k < members.length && k < CHECK_MAX_ITEMS; k += CHECK_CHUNK) {
+          const group = members.slice(k, Math.min(k + CHECK_CHUNK, CHECK_MAX_ITEMS));
+          let groups;
+          try {
+            groups = await checkGroup(client, settings, group, onUsage, topic, known);
+          } catch (err) {
+            status.lastError = String(err?.message || err);
+            ok = false;
+            if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.RateLimitError) throw err;
+            break;
+          }
+          const seen = new Set();
+          for (const g of groups) {
+            const label = String(g.label || "").trim();
+            if (!label) continue;
+            const value = ["hög", "medel", "låg"].includes(g.value) ? g.value : "medel";
+            if (!known.has(label)) known.set(label, value);
+            for (const id of g.ids || []) {
+              const item = group[Number(id) - 1];
+              if (!item || seen.has(item)) continue;
+              seen.add(item);
+              item.storyCheck = { label, value, at };
+            }
+          }
+          // Artiklar som AI:n inte placerade: egen händelse.
+          for (const item of group) if (!seen.has(item)) item.storyCheck = { label: item.title, value: "låg", at };
+          parts++;
+          save();
+        }
+        if (!ok) {
+          // Misslyckad granskning försöks igen vid nästa körning, högst tre gånger.
+          const n = (failed.get(sig) || 0) + 1;
+          failed.set(sig, n);
+          if (n >= 3) checked.add(sig);
           continue;
         }
+        // Artiklar utöver gränsen: granskas inte, men räknas som egna händelser
+        // så att gruppen inte väntar på granskning för alltid.
+        for (const item of members.slice(CHECK_MAX_ITEMS)) if (!item.storyCheck) item.storyCheck = { label: item.title, value: "låg", at };
         checked.add(sig);
         status.waiting = Math.max(0, status.waiting - 1);
-        if (!Array.isArray(groups) || !groups.length) continue;
-        const at = new Date().toISOString();
-        const seen = new Set();
-        for (const g of groups) {
-          const label = String(g.label || "").trim();
-          if (!label) continue;
-          const value = ["hög", "medel", "låg"].includes(g.value) ? g.value : "medel";
-          for (const id of g.ids || []) {
-            const item = group[Number(id) - 1];
-            if (!item || seen.has(item)) continue;
-            seen.add(item);
-            item.storyCheck = { label, value, at };
-          }
-        }
-        // Artiklar som AI:n inte placerade: egen händelse.
-        for (const item of group) if (!seen.has(item)) item.storyCheck = { label: item.title, value: "låg", at };
         count++;
-        if (groups.length > 1) split++;
-        save();
+        if (known.size > 1) split++;
+        if (parts) save();
       }
       status.lastError = count ? null : status.lastError;
+    } catch (err) {
+      status.lastError = String(err?.message || err);
     } finally {
       running = false;
       if (!inAll) {
