@@ -159,7 +159,10 @@ const CHECK_MIN_OUTLETS = 2;
 const CHECK_MAX_STORIES = 6; // per körning
 const CHECK_MAX_ITEMS = 120; // per grupp
 const CHECK_CHUNK = 40; // artiklar per anrop
-const CHECK_MAX_AGE_MS = 24 * 3600e3; // bara händelser med en artikel från det senaste dygnet
+const CHECK_MAX_AGE_MS = 12 * 3600e3; // bara händelser med en artikel från de senaste tolv timmarna
+// Tidsavsnitten i Stort nu (timmar): granskningen går uppifrån och ned, avsnitt
+// för avsnitt, och tar händelserna i samma ordning som de visas.
+const CHECK_STEPS = [1, 3, 6, 12];
 const CHECK_MAX_ROUNDS = 5; // omgångar à CHECK_MAX_STORIES när flödet är genomgånget
 
 const CHECK_SCHEMA = {
@@ -259,11 +262,16 @@ export function createStoryChecker({ Anthropic, getDb, save, getApiKey, clientOp
       for (const f of activeFocusList(settings)) {
         const items = db.items.filter((i) => itemFocus(i) === f && i.ai?.verdict !== "irrelevant");
         const byId = new Map(items.map((i) => [i.id, i]));
+        const posInStep = new Map();
         for (const s of buildStories(items).stories) {
           // Bara det som kan visas i Stort nu (minst två egna texter) och har
           // något nytt från det senaste dygnet.
           if (s.sourceCount < CHECK_MIN_OUTLETS || s.independentCount < 2) continue;
-          if (Date.now() - new Date(s.latest).getTime() > CHECK_MAX_AGE_MS) continue;
+          const ageMs = Date.now() - new Date(s.latest).getTime();
+          if (ageMs > CHECK_MAX_AGE_MS) continue;
+          const step = CHECK_STEPS.findIndex((h) => ageMs < h * 3600e3);
+          const pos = posInStep.get(step) || 0;
+          posInStep.set(step, pos + 1);
           const sig = storySig(s);
           if (checked.has(sig)) continue;
           const members = s.items.map((x) => byId.get(x.id)).filter(Boolean);
@@ -273,10 +281,12 @@ export function createStoryChecker({ Anthropic, getDb, save, getApiKey, clientOp
             checked.add(sig);
             continue;
           }
-          todo.push({ sig, members, size: s.sourceCount, topic: focusOf(f).label });
+          todo.push({ sig, members, step, pos, topic: focusOf(f).label });
         }
       }
-      todo.sort((a, b) => b.size - a.size);
+      // Uppifrån och ned i Stort nu: senaste avsnittet först, och inom avsnittet
+      // i visningsordning, varvat mellan ämnena (kolumnerna).
+      todo.sort((a, b) => a.step - b.step || a.pos - b.pos);
       status.waiting = todo.length;
       for (const { sig, members, topic } of todo.slice(0, CHECK_MAX_STORIES)) {
         if (aiBlock(db)) break;

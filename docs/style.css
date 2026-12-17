@@ -614,3 +614,7 @@ body.desktop #tab-agenda .agenda-form { max-width: 760px; }
 .story .dup-count { color: var(--accent2); white-space: nowrap; }
 .story details.dups[open] .dup-count { text-decoration: underline; }
 .story details.dups ul { margin: 2px 0 4px; padding-left: 16px; }
+
+/* Stort nu: första kolumnens ämnesval syns i datorvyn även med en kolumn. */
+body.desktop .story-cols[data-n="1"] .main-head { display: flex; align-items: center; margin-bottom: 10px; max-width: 320px; }
+body.desktop .story-cols[data-n="1"] .main-head .dd { flex: 1 1 auto; min-width: 0; }

@@ -568,8 +568,10 @@ const FILTERS = {
   },
 };
 // Stort nu: extra kolumner med andra ämnen (datorvyn).
-for (const k of EXTRA_COLS) FILTERS["sfocus" + k] = { label: "Ämne", options: [] };
-for (const k of EXTRA_COLS) state["sfocus" + k] = localStorage.getItem("nyhetslasare-story-focus" + k) || "";
+// Stort nu: ämne per kolumn, även den första (datorvyn).
+const STORY_COLS = [1, ...EXTRA_COLS];
+for (const k of STORY_COLS) FILTERS["sfocus" + k] = { label: "Ämne", options: [] };
+for (const k of STORY_COLS) state["sfocus" + k] = localStorage.getItem("nyhetslasare-story-focus" + k) || "";
 for (const k of EXTRA_COLS) {
   // Ämne per kolumn: varje extra flöde kan visa ett annat bevakningsområde.
   FILTERS["focus" + k] = { label: "Ämne", options: [] };
@@ -612,7 +614,7 @@ function saveCol(k) {
 let serverExtraFocuses = [];
 async function syncExtraFocuses() {
   updateFocusLabel();
-  const want = [...new Set([...activeCols().map(colFocus), ...activeStoryCols().map(storyFocus)])].filter((f) => f && f !== state.focus).slice(0, 4);
+  const want = [...new Set([...activeCols().map(colFocus), storyFocus(1), ...activeStoryCols().map(storyFocus)])].filter((f) => f && f !== state.focus).slice(0, 4);
   if (want.join() === serverExtraFocuses.join()) return;
   const prev = serverExtraFocuses;
   serverExtraFocuses = want;
@@ -1395,6 +1397,8 @@ const savedStoryExtra = () => Math.max(0, Math.min(3, Number(localStorage.getIte
 const activeStoryCols = () => (isDesktop() ? EXTRA_COLS.slice(0, savedStoryExtra()) : []);
 const focusIds = () => FILTERS.focus.options.map((o) => o.value);
 function storyFocus(k) {
+  // Första kolumnen: eget val i datorvyn, annars appens ämne.
+  if (k === 1 && !isDesktop()) return state.focus;
   const f = state["sfocus" + k];
   return f && focusIds().includes(f) ? f : state.focus;
 }
@@ -1408,14 +1412,13 @@ function applyStoryCols() {
   const b = $("#story-col-add");
   b.disabled = savedStoryExtra() >= 3;
   $("#story-col-text").textContent = savedStoryExtra() >= 3 ? "4 av 4 ämnen visas" : `Lägg till ämne bredvid · ${n + 1} av 4 visas`;
-  $("#story1-label").textContent = FILTERS.focus.options.find((o) => o.value === state.focus)?.label || "";
 }
 $("#story-col-add").addEventListener("click", () => {
   const n = savedStoryExtra();
   if (n >= 3) return;
   const k = n + 2;
   // Nästa ämne som inte redan visas.
-  const used = new Set([state.focus, ...activeStoryCols().map(storyFocus)]);
+  const used = new Set([storyFocus(1), ...activeStoryCols().map(storyFocus)]);
   state["sfocus" + k] = focusIds().find((f) => !used.has(f)) || state.focus;
   localStorage.setItem("nyhetslasare-story-focus" + k, state["sfocus" + k]);
   localStorage.setItem("nyhetslasare-story-cols", String(n + 1));
@@ -1441,7 +1444,7 @@ async function loadStories() {
   renderDropdown("time");
   applyStoryCols();
   const cols = activeStoryCols();
-  const [main, ...extra] = await Promise.all([api("/api/stories"),
+  const [main, ...extra] = await Promise.all([api("/api/stories?focus=" + encodeURIComponent(storyFocus(1))),
     ...cols.map((k) => api("/api/stories?focus=" + encodeURIComponent(storyFocus(k))))]);
   lastStoriesData = main;
   for (const k of EXTRA_COLS) delete lastStoryCols[k];
@@ -1804,7 +1807,7 @@ function showFocus(s) {
   updateSeToggle();
   FILTERS.focus.options = s.focuses.map((x) => ({ value: x.id, label: x.label, short: x.label.split(" ")[0] }));
   if (!$('.dd[data-key="focus"]').classList.contains("open")) renderDropdown("focus");
-  for (const c of EXTRA_COLS) {
+  for (const c of STORY_COLS) {
     FILTERS["sfocus" + c].options = FILTERS.focus.options;
     if (!$(`.dd[data-key="sfocus${c}"]`).classList.contains("open")) renderDropdown("sfocus" + c);
   }
@@ -1824,7 +1827,7 @@ function showFocus(s) {
 function updateFocusLabel() {
   const label = (id) => FILTERS.focus.options.find((o) => o.value === id)?.label || "";
   const feed = [colFocus(1), ...activeCols().map(colFocus)];
-  const stories = [state.focus, ...activeStoryCols().map(storyFocus)];
+  const stories = [storyFocus(1), ...activeStoryCols().map(storyFocus)];
   const ids = state.tab === "feed" ? feed : state.tab === "stories" ? stories : [...feed, ...stories];
   $("#focus-label").textContent = [...new Set(ids.filter(Boolean))].map(label).filter(Boolean).join(" + ");
 }
@@ -2226,7 +2229,7 @@ function progressText(p) {
 let pollTimer;
 let lastDone = null;
 // Appens version (samma som service workerns cache och core.APP_VERSION).
-const APP_VERSION = 99;
+const APP_VERSION = 100;
 // Senaste ändringarna av texttyperna, för att se vad som tömmer rutorna.
 const TYPE_NAMES = { opinion: "åsikt", analysis: "analys", review: "recension", feature: "reportage" };
 function showHideTypesLog(log = []) {
@@ -2381,7 +2384,7 @@ function aiDetailHtml(st) {
     else t = "<b>Stort nu</b> har inte granskats än sedan start.";
     lines.push(t);
     if (sc.lastError && !sc.running) lines.push("Senaste granskningsfelet: " + esc(sc.lastError));
-    lines.push('<span class="muted">När flödet är sorterat granskar AI:n händelserna i Stort nu från det senaste dygnet: att artiklarna gäller samma händelse, och hur högt nyhetsvärdet är. Händelser med lågt nyhetsvärde visas bara om minst fyra medier har egna texter.</span>');
+    lines.push('<span class="muted">När flödet är sorterat granskar AI:n händelserna i Stort nu från de senaste tolv timmarna, uppifrån och ned: att artiklarna gäller samma händelse, och hur högt nyhetsvärdet är. Händelser med lågt nyhetsvärde visas bara om minst fyra medier har egna texter.</span>');
   }
   if (a.limit || st.control?.aiPaused || !a.configured) lines.push('<button type="button" class="link-btn" data-open-settings>Öppna Inställningar</button>');
   lines.push('<span class="muted">Flödet uppdateras av sig självt när artiklar blir sorterade.</span>');
