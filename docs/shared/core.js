@@ -84,7 +84,7 @@ function logHideTypes(s, from, to, client, ua) {
 
 // Appens version (samma som service workerns cache). Molnet rapporterar den,
 // så att appen kan se om Cloudflare kör en äldre version.
-export const APP_VERSION = 95;
+export const APP_VERSION = 96;
 
 // Uppgraderar sparade inställningar från äldre versioner.
 // Version 2: Haiku blev standardmodell i stället för Opus.
@@ -563,7 +563,7 @@ function storiesOf(db, key, items) {
   mix(JSON.stringify(db.settings.hideTypes || []));
   for (const i of items) {
     mix(i.id);
-    mix(i.ai ? `${i.ai.verdict || ""}|${i.ai.story || ""}|${i.storyCheck?.label || ""}|${i.ai.type || ""}|${i.ai.wire ? 1 : 0}` : "-");
+    mix(i.ai ? `${i.ai.verdict || ""}|${i.ai.story || ""}|${i.storyCheck?.label || ""}|${i.storyCheck?.value || ""}|${i.ai.type || ""}|${i.ai.wire ? 1 : 0}` : "-");
   }
   const sig = `${items.length}:${h >>> 0}`;
   const hit = storyCache.get(key);
@@ -802,11 +802,15 @@ export function briefInBackground(db, id, generateBrief, save) {
 // Uppslag id -> artikel (en gång per anrop i stället för en sökning per artikel).
 const itemsById = (db) => new Map(db.items.map((i) => [i.id, i]));
 
+const LOW_VALUE_MIN = 4; // egna texter som krävs för en händelse med lågt nyhetsvärde
+
 export function queryStories(db, focus) {
   const byId = itemsById(db);
   // Händelser där alla artiklar är samma text (t.ex. en byråtext hos två
-  // medier) är bara en rapportering och visas inte i Stort nu.
-  const stories = storiesOf(db, "f:" + pickFocus(db, focus), focusItems(db, focus)).stories.filter((s) => s.independentCount >= 2).map(({ copiedIds, ...rest }) => ({
+  // medier) är bara en rapportering och visas inte i Stort nu. Inte heller
+  // händelser som extragranskningen bedömt ha lågt nyhetsvärde, om inte många
+  // medier skriver egna texter om dem.
+  const stories = storiesOf(db, "f:" + pickFocus(db, focus), focusItems(db, focus)).stories.filter((s) => s.independentCount >= 2 && (s.value !== "låg" || s.independentCount >= LOW_VALUE_MIN)).map(({ copiedIds, ...rest }) => ({
     ...rest,
     countries: storyCountries(db, rest, byId),
     brief: byId.get(rest.items[0].id)?.brief || null,

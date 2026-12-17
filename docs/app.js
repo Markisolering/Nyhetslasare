@@ -713,7 +713,10 @@ function mediaText(s) {
   return s.copiedCount > 0 ? `${base} · ${s.copiedCount + 1} samma text` : base;
 }
 // "✓ AI-granskad" när extragranskningen har gått igenom alla artiklar i händelsen.
-const checkedBadge = (s) => (s.checked ? `<span class="badge checked" title="AI:n har granskat att artiklarna gäller samma händelse">✓ granskad</span>` : "");
+const VALUE_WORD = { hög: "högt", medel: "medelhögt", låg: "lågt" };
+const checkedBadge = (s) => (s.checked
+  ? `<span class="badge checked" title="AI:n har granskat att artiklarna gäller samma händelse och bedömt nyhetsvärdet">✓ granskad${VALUE_WORD[s.value] ? ` · ${VALUE_WORD[s.value]} nyhetsvärde` : ""}</span>`
+  : "");
 
 // ---------- Sammanfatta ----------
 const briefs = new Map(); // id -> sammanfattning
@@ -2223,7 +2226,7 @@ function progressText(p) {
 let pollTimer;
 let lastDone = null;
 // Appens version (samma som service workerns cache och core.APP_VERSION).
-const APP_VERSION = 95;
+const APP_VERSION = 96;
 // Senaste ändringarna av texttyperna, för att se vad som tömmer rutorna.
 const TYPE_NAMES = { opinion: "åsikt", analysis: "analys", review: "recension", feature: "reportage" };
 function showHideTypesLog(log = []) {

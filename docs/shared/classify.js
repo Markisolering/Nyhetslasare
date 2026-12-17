@@ -168,8 +168,9 @@ const CHECK_SCHEMA = {
         properties: {
           label: { type: "string" },
           ids: { type: "array", items: { type: "string" } },
+          value: { type: "string", enum: ["hög", "medel", "låg"] },
         },
-        required: ["label", "ids"],
+        required: ["label", "ids", "value"],
         additionalProperties: false,
       },
     },
@@ -189,13 +190,19 @@ Dela upp artiklarna i de faktiska händelserna:
 - Om alla artiklarna gäller samma händelse: returnera en enda grupp med alla.
 - Gissa inte: om en artikel inte går att knyta till en viss händelse, lägg den i en egen grupp.
 
-Ge varje grupp en kort, saklig etikett på svenska (3–8 ord) med ort när det finns, t.ex. "Man påkörd av tvärbanan i Stockholm". Varje id ska förekomma i exakt en grupp.`;
+Ge varje grupp en kort, saklig etikett på svenska (3–8 ord) med ort när det finns, t.ex. "Man påkörd av tvärbanan i Stockholm". Varje id ska förekomma i exakt en grupp.
+
+Bedöm också varje grupps nyhetsvärde (value) för en rikstäckande redaktion som bevakar ämnet i <ämne>:
+- "hög": stor nyhet med brett intresse i hela landet eller internationellt, t.ex. dödsfall, grova våldsbrott, stora beslut, kända personer eller verk, stora händelser inom ämnet.
+- "medel": tydligt intresse utanför orten eller regionen, eller en viktig nyhet inom ämnet.
+- "låg": i första hand lokalt intresse eller litet nyhetsvärde, t.ex. en mindre trafikolycka eller brand utan allvarligt skadade, en lokal förening, evenemang, vägarbete, ett lokalt politiskt ärende eller en rutinnotis.
+Antalet medier säger inte i sig något om nyhetsvärdet: två lokaltidningar på samma ort kan skriva om en liten händelse.`;
 
 function storySig(story) {
   return story.items.map((i) => i.id).sort().join(",");
 }
 
-async function checkGroup(client, settings, group, onUsage) {
+async function checkGroup(client, settings, group, onUsage, topic) {
   const list = group.map((i, n) => ({
     id: String(n + 1),
     källa: i.sourceName,
@@ -208,7 +215,7 @@ async function checkGroup(client, settings, group, onUsage) {
     model: settings.model,
     max_tokens: 4000,
     system: CHECK_SYSTEM,
-    messages: [{ role: "user", content: `<artiklar>\n${JSON.stringify(list, null, 1)}\n</artiklar>` }],
+    messages: [{ role: "user", content: `<ämne>${topic}</ämne>\n<artiklar>\n${JSON.stringify(list, null, 1)}\n</artiklar>` }],
     // Granskningen gäller få artiklar: lite mer eftertanke kostar lite men träffar bättre.
     output_config: { effort: "medium", format: { type: "json_schema", schema: CHECK_SCHEMA } },
   });
@@ -240,21 +247,22 @@ export function createStoryChecker({ Anthropic, getDb, save, getApiKey, clientOp
           const sig = storySig(s);
           if (checked.has(sig)) continue;
           const members = s.items.map((x) => byId.get(x.id)).filter(Boolean);
-          // Bara grupper med nya, ogranskade artiklar.
-          if (members.every((i) => i.storyCheck)) {
+          // Bara grupper med nya, ogranskade artiklar (eller granskade innan
+          // nyhetsvärdet fanns med).
+          if (members.every((i) => i.storyCheck?.value)) {
             checked.add(sig);
             continue;
           }
-          todo.push({ sig, members, size: s.sourceCount });
+          todo.push({ sig, members, size: s.sourceCount, topic: focusOf(f).label });
         }
       }
       todo.sort((a, b) => b.size - a.size);
-      for (const { sig, members } of todo.slice(0, CHECK_MAX_STORIES)) {
+      for (const { sig, members, topic } of todo.slice(0, CHECK_MAX_STORIES)) {
         if (aiBlock(db)) break;
         const group = members.slice(0, CHECK_MAX_ITEMS);
         let groups;
         try {
-          groups = await checkGroup(client, settings, group, onUsage);
+          groups = await checkGroup(client, settings, group, onUsage, topic);
         } catch (err) {
           status.lastError = String(err?.message || err);
           if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.RateLimitError) break;
@@ -267,15 +275,16 @@ export function createStoryChecker({ Anthropic, getDb, save, getApiKey, clientOp
         for (const g of groups) {
           const label = String(g.label || "").trim();
           if (!label) continue;
+          const value = ["hög", "medel", "låg"].includes(g.value) ? g.value : "medel";
           for (const id of g.ids || []) {
             const item = group[Number(id) - 1];
             if (!item || seen.has(item)) continue;
             seen.add(item);
-            item.storyCheck = { label, at };
+            item.storyCheck = { label, value, at };
           }
         }
         // Artiklar som AI:n inte placerade: egen händelse.
-        for (const item of group) if (!seen.has(item)) item.storyCheck = { label: item.title, at };
+        for (const item of group) if (!seen.has(item)) item.storyCheck = { label: item.title, value: "låg", at };
         count++;
         if (groups.length > 1) status.split++;
         save();

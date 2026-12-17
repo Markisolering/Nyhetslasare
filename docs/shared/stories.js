@@ -263,6 +263,8 @@ export function buildStories(items, { windowHours = 72, exclude = () => false } 
       copiedCount: outlets.size - textCount,
       // Alla artiklar har gåtts igenom av AI:ns extragranskning.
       checked: group.every((i) => i.storyCheck),
+      // Nyhetsvärde från extragranskningen: det högsta bland artiklarna.
+      value: ["hög", "medel", "låg"].find((v) => group.some((i) => i.storyCheck?.value === v)) || null,
       sources,
       regions: [...new Set(group.map((i) => i.region))],
       latest: group[0].published,
