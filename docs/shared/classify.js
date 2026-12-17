@@ -157,6 +157,8 @@ async function classifyBatch(client, settings, batch, existingStories, feedback,
 const CHECK_MIN_OUTLETS = 2;
 const CHECK_MAX_STORIES = 6; // per körning
 const CHECK_MAX_ITEMS = 60; // per grupp
+const CHECK_MAX_AGE_MS = 24 * 3600e3; // bara händelser med en artikel från det senaste dygnet
+const CHECK_MAX_ROUNDS = 5; // omgångar à CHECK_MAX_STORIES när flödet är genomgånget
 
 const CHECK_SCHEMA = {
   type: "object",
@@ -243,7 +245,10 @@ export function createStoryChecker({ Anthropic, getDb, save, getApiKey, clientOp
         const items = db.items.filter((i) => itemFocus(i) === f && i.ai?.verdict !== "irrelevant");
         const byId = new Map(items.map((i) => [i.id, i]));
         for (const s of buildStories(items).stories) {
-          if (s.sourceCount < CHECK_MIN_OUTLETS) continue;
+          // Bara det som kan visas i Stort nu (minst två egna texter) och har
+          // något nytt från det senaste dygnet.
+          if (s.sourceCount < CHECK_MIN_OUTLETS || s.independentCount < 2) continue;
+          if (Date.now() - new Date(s.latest).getTime() > CHECK_MAX_AGE_MS) continue;
           const sig = storySig(s);
           if (checked.has(sig)) continue;
           const members = s.items.map((x) => byId.get(x.id)).filter(Boolean);
@@ -298,7 +303,18 @@ export function createStoryChecker({ Anthropic, getDb, save, getApiKey, clientOp
     return count;
   }
 
-  return { status, checkStories };
+  // När flödet är genomgånget: granska allt som väntar, i några omgångar.
+  async function checkAll() {
+    let total = 0;
+    for (let r = 0; r < CHECK_MAX_ROUNDS; r++) {
+      const n = await checkStories();
+      total += n;
+      if (n < CHECK_MAX_STORIES || status.lastError) break;
+    }
+    return total;
+  }
+
+  return { status, checkStories, checkAll };
 }
 
 function recentStories(db) {
@@ -458,20 +474,23 @@ export function createClassifier({ Anthropic, getDb, save, getApiKey, clientOpti
       status.lastRun = new Date().toISOString();
       status.lastClassified = done;
     }
-    // Granska grupperna i Stort nu: efter varje körning som sorterat något,
-    // högst varannan minut, och annars var tionde minut. Inte bara när kön är
-    // tom (i molnet kommer det nästan alltid in nya artiklar).
+    const more = !status.lastError && !status.blocked && done > 0 && itemsLeftToday(db) > 0 &&
+      db.items.some((i) => !i.ai && activeFocusList(settings).includes(itemFocus(i)) && (!cutoff || new Date(i.published) >= cutoff));
+    // Granska Stort nu: när AI:n har gått igenom flödet (inget kvar att sortera)
+    // granskas allt som väntar. Kommer det hela tiden in nya artiklar granskas
+    // en omgång högst varannan minut, och annars var tionde minut.
     const sinceCheck = checker.status.lastRun ? Date.now() - new Date(checker.status.lastRun).getTime() : Infinity;
-    if (!status.lastError && !status.blocked && ((done > 0 && sinceCheck > 2 * 60e3) || sinceCheck > 10 * 60e3)) {
-      await checker.checkStories().catch((err) => console.error("[granskning]", err?.message || err));
+    if (!status.lastError && !status.blocked) {
+      if (done > 0 && !more) {
+        await checker.checkAll().catch((err) => console.error("[granskning]", err?.message || err));
+      } else if ((done > 0 && sinceCheck > 2 * 60e3) || sinceCheck > 10 * 60e3) {
+        await checker.checkStories().catch((err) => console.error("[granskning]", err?.message || err));
+      }
     }
     // Artiklar som kom in medan vi körde tas i en ny omgång.
-    if (!status.lastError && !status.blocked && done > 0 && itemsLeftToday(db) > 0 &&
-        db.items.some((i) => !i.ai && activeFocusList(settings).includes(itemFocus(i)) && (!cutoff || new Date(i.published) >= cutoff))) {
-      setTimeout(classifyPending, 1000);
-    }
+    if (more) setTimeout(classifyPending, 1000);
     return done;
   }
 
-  return { status, classifyPending, isConfigured, checkStories: checker.checkStories, storyCheckStatus: checker.status };
+  return { status, classifyPending, isConfigured, checkStories: checker.checkStories, checkAllStories: checker.checkAll, storyCheckStatus: checker.status };
 }

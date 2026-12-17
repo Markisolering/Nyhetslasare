@@ -2226,7 +2226,7 @@ function progressText(p) {
 let pollTimer;
 let lastDone = null;
 // Appens version (samma som service workerns cache och core.APP_VERSION).
-const APP_VERSION = 96;
+const APP_VERSION = 97;
 // Senaste ändringarna av texttyperna, för att se vad som tömmer rutorna.
 const TYPE_NAMES = { opinion: "åsikt", analysis: "analys", review: "recension", feature: "reportage" };
 function showHideTypesLog(log = []) {
