@@ -608,3 +608,9 @@ body.desktop #tab-agenda .agenda-form { max-width: 760px; }
 
 /* Händelse i Stort nu som AI:n har granskat. */
 .badge.checked { color: var(--good); }
+
+.story details.dups summary { list-style: none; cursor: pointer; }
+.story details.dups summary::-webkit-details-marker { display: none; }
+.story .dup-count { color: var(--accent2); white-space: nowrap; }
+.story details.dups[open] .dup-count { text-decoration: underline; }
+.story details.dups ul { margin: 2px 0 4px; padding-left: 16px; }

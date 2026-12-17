@@ -201,7 +201,7 @@ async function checkGroup(client, settings, group, onUsage) {
     källa: i.sourceName,
     publicerad: i.published,
     rubrik: i.title,
-    ingress: (i.summary || "").slice(0, 300),
+    ingress: i.summary || "",
     länk: i.link,
   }));
   const response = await client.messages.create({

@@ -1265,8 +1265,23 @@ function stepHeading(from, to, first) {
 
 function storyHtml(s, hotThreshold) {
   const MAX = 8;
-  const li = (i) => `<li><a href="${esc(i.link)}" target="_blank" rel="noopener">${esc(i.title)}</a>
-    <span class="muted">– ${esc(i.sourceName)} · ${ago(i.published)}${i.copied ? " · samma text" : ""}</span></li>`;
+  const line = (i) => `<a href="${esc(i.link)}" target="_blank" rel="noopener">${esc(i.title)}</a>
+    <span class="muted">– ${esc(i.sourceName)} · ${ago(i.published)}</span>`;
+  // Dubbletter (samma text hos flera medier) fälls ihop till en rad med antal i
+  // parentes; resten syns när raden fälls ut.
+  const dups = new Map();
+  for (const i of s.items) if (i.dup) dups.set(i.dup, [...(dups.get(i.dup) || []), i]);
+  const rows = [];
+  const seen = new Set();
+  for (const i of s.items) {
+    if (!i.dup) { rows.push([i]); continue; }
+    if (seen.has(i.dup)) continue;
+    seen.add(i.dup);
+    rows.push(dups.get(i.dup));
+  }
+  const li = ([i, ...rest]) => !rest.length ? `<li>${line(i)}</li>`
+    : `<li><details class="dups"><summary>${line(i)} <span class="dup-count">(${rest.length + 1} samma text)</span></summary>
+      <ul>${rest.map((r) => `<li>${line(r)}</li>`).join("")}</ul></details></li>`;
   const hot = s.independentCount >= hotThreshold;
   const bid = s.items[0].id;
   if (s.brief && !briefs.has(bid)) briefs.set(bid, s.brief);
@@ -1282,8 +1297,8 @@ function storyHtml(s, hotThreshold) {
     </div>
     <h3>${esc(s.label)}</h3>
     <div class="muted small">${s.sources.map(esc).join(", ")}</div>
-    <ul>${s.items.slice(0, MAX).map(li).join("")}</ul>
-    ${s.items.length > MAX ? `<details class="more"><summary>Visa alla ${s.items.length} artiklar</summary><ul>${s.items.slice(MAX).map(li).join("")}</ul></details>` : ""}
+    <ul>${rows.slice(0, MAX).map(li).join("")}</ul>
+    ${rows.length > MAX ? `<details class="more"><summary>Visa alla ${s.items.length} artiklar</summary><ul>${rows.slice(MAX).map(li).join("")}</ul></details>` : ""}
     <div class="item-actions">${briefButton(bid, "story")}${originButton(bid)}</div>
     ${originHtml(s)}
     ${briefHtml(bid, "story")}
@@ -2208,7 +2223,7 @@ function progressText(p) {
 let pollTimer;
 let lastDone = null;
 // Appens version (samma som service workerns cache och core.APP_VERSION).
-const APP_VERSION = 94;
+const APP_VERSION = 95;
 // Senaste ändringarna av texttyperna, för att se vad som tömmer rutorna.
 const TYPE_NAMES = { opinion: "åsikt", analysis: "analys", review: "recension", feature: "reportage" };
 function showHideTypesLog(log = []) {

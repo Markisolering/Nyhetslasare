@@ -239,9 +239,11 @@ export function buildStories(items, { windowHours = 72, exclude = () => false } 
     // källa räknas bara en gång.
     const tg = textGroups(group);
     const copied = new Set();
+    const dupOf = new Map(); // artikel-id -> id för första artikeln med samma text
     for (const g of tg) {
       const srcs = [...new Set(g.map(outletOf))];
       if (srcs.length > 1) for (const i of g) copied.add(i.id);
+      if (g.length > 1) for (const i of g) dupOf.set(i.id, g[0].id);
     }
     const independentSources = new Set();
     let textCount = 0; // olika texter (för "samma text"-räkningen)
@@ -272,6 +274,7 @@ export function buildStories(items, { windowHours = 72, exclude = () => false } 
         sourceName: i.sourceName,
         published: i.published,
         copied: copied.has(i.id),
+        dup: dupOf.get(i.id),
       })),
     };
     stories.push(story);
