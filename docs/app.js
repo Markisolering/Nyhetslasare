@@ -1261,8 +1261,8 @@ async function loadSaved() {
     sp.textContent = (k === 0 ? "Sparat" : "Läst") + (n ? ` (${n})` : "");
   });
   $("#saved-hint").textContent = state.savedView === "read"
-    ? "Artiklar du markerat som lästa. Tryck Återställ för att lägga tillbaka en i flödet."
-    : "Artiklar du sparat för att granska senare. De rensas inte bort automatiskt.";
+    ? "Artiklar du markerat som lästa. Tryck Återställ för att lägga tillbaka en i flödet. Listan töms efter fem dagar."
+    : "Artiklar du sparat för att granska senare. De ligger kvar i fem dagar (sparat i måndags försvinner på lördagen).";
   $("#saved-list").innerHTML = data.items.length
     ? data.items.map((i) => itemHtml(i, "saved")).join("")
     : `<div class="empty">${state.savedView === "read"
@@ -2254,7 +2254,7 @@ function progressText(p) {
 let pollTimer;
 let lastDone = null;
 // Appens version (samma som service workerns cache och core.APP_VERSION).
-const APP_VERSION = 102;
+const APP_VERSION = 103;
 // Senaste ändringarna av texttyperna, för att se vad som tömmer rutorna.
 const TYPE_NAMES = { opinion: "åsikt", analysis: "analys", review: "recension", feature: "reportage" };
 function showHideTypesLog(log = []) {

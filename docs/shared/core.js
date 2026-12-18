@@ -84,7 +84,7 @@ function logHideTypes(s, from, to, client, ua) {
 
 // Appens version (samma som service workerns cache). Molnet rapporterar den,
 // så att appen kan se om Cloudflare kör en äldre version.
-export const APP_VERSION = 102;
+export const APP_VERSION = 103;
 
 // Uppgraderar sparade inställningar från äldre versioner.
 // Version 2: Haiku blev standardmodell i stället för Opus.
@@ -309,7 +309,23 @@ function normTitle(t = "") {
   return t.toLowerCase().replace(/\s+/g, " ").trim();
 }
 
+// Sparat och Läst töms efter fem kalenderdagar (svensk tid): sparat i måndags
+// försvinner på lördagen.
+export const LIST_KEEP_DAYS = 5;
+function swedishDay(t) {
+  const [y, m, d] = new Date(t).toLocaleDateString("en-CA", { timeZone: "Europe/Stockholm" }).split("-").map(Number);
+  return Date.UTC(y, m - 1, d) / 864e5;
+}
+const listExpired = (t) => Boolean(t) && swedishDay(Date.now()) - swedishDay(t) >= LIST_KEEP_DAYS;
+export const inSaved = (i) => Boolean(i.starred) && !listExpired(i.starredAt);
+export const inRead = (i) => Boolean(i.readAt) && !listExpired(i.readAt);
+
 export function prune(db) {
+  // Sparat som gått ut: inte längre sparat, och rensas sedan som andra artiklar.
+  for (const i of db.items) if (i.starred && !inSaved(i)) {
+    i.starred = false;
+    i.starredAt = null;
+  }
   const cutoff = Date.now() - db.settings.keepDays * 864e5;
   const sourceIds = new Set(db.sources.map((s) => s.id));
   db.items = db.items.filter(
@@ -590,9 +606,9 @@ export function queryItems(db, query = {}) {
   let items = all.filter((i) => {
     const { verdict } = effectiveVerdict(i, db.settings);
     if (view === "read") {
-      if (!i.readAt) return false;
+      if (!inRead(i)) return false;
     } else if (view === "starred") {
-      if (!i.starred) return false;
+      if (!inSaved(i)) return false;
     } else if (dismissGone(i)) return false;
     // Nyss tummad ned: ligger kvar en minut i flödet så att det går att ångra.
     if (view === "sorted" && verdict === "irrelevant" && !downPending(i)) return false;
@@ -648,8 +664,8 @@ export function queryItems(db, query = {}) {
   });
   const categories = [...new Set(all.map((i) => i.ai?.category).filter(Boolean))].sort();
   const counts = {
-    starred: all.filter((i) => i.starred).length,
-    read: all.filter((i) => i.readAt).length,
+    starred: all.filter(inSaved).length,
+    read: all.filter(inRead).length,
   };
   return { total, items, categories, counts };
 }
@@ -837,6 +853,7 @@ export function toggleStar(db, id) {
   const item = db.items.find((i) => i.id === id);
   if (!item) throw new Error("Hittades inte");
   item.starred = !item.starred;
+  item.starredAt = item.starred ? new Date().toISOString() : null;
   return { ok: true, starred: item.starred };
 }
 
@@ -915,6 +932,13 @@ export function upgradeDb(db) {
   if (!db.readKeptV1) {
     for (const i of db.items) if (i.readAt && !i.dismissedAt && since(i.readAt) > 5 * 60e3) i.dismissedAt = i.readAt;
     db.readKeptV1 = true;
+    changed = true;
+  }
+  // Sparat före rensningen fanns: räknas som sparat nu (fem dagar från i dag).
+  if (!db.starredAtV1) {
+    const now = new Date().toISOString();
+    for (const i of db.items) if (i.starred && !i.starredAt) i.starredAt = now;
+    db.starredAtV1 = true;
     changed = true;
   }
   return changed;
