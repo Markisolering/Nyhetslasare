@@ -157,7 +157,7 @@ export const storyKey = (i) => i.storyCheck?.label || i.ai?.story || "";
 const PROPERTY_RE = /\b(hus|villa|villan|radhus|radhuset|stuga|stugan|fritidshus|bostadsrätt|lägenhet|parhus|kedjehus|tomt|gård|gården|fastighet|kvadratmeter|kvm)\b.*\b(ny(a)? ägare|bytt ägare|såld|sålts|sålt|köpt)/i;
 export const isPropertyNotice = (item) => PROPERTY_RE.test(item.title || "");
 
-export function buildStories(items, { windowHours = 72, exclude = () => false } = {}) {
+export function buildStories(items, { windowHours = 72, exclude = () => false, keepSingle = () => false } = {}) {
   const cutoff = Date.now() - windowHours * 3600e3;
   const recent = items.filter(
     (i) => new Date(i.published).getTime() > cutoff && i.ai?.verdict !== "irrelevant" && !exclude(i),
@@ -234,7 +234,8 @@ export function buildStories(items, { windowHours = 72, exclude = () => false } 
   for (const [root, group] of groups) {
     const sources = [...new Set(group.map((i) => i.sourceName))];
     const outlets = new Set(group.map(outletOf));
-    if (outlets.size < 2) continue;
+    // Med en enda källa: bara när keepSingle släpper igenom (just nu-händelser).
+    if (outlets.size < 2 && !group.some(keepSingle)) continue;
     group.sort((a, b) => new Date(b.published) - new Date(a.published));
     const labelCounts = new Map();
     for (const i of group) {
@@ -272,6 +273,8 @@ export function buildStories(items, { windowHours = 72, exclude = () => false } 
       checked: group.every((i) => i.storyCheck),
       // Nyhetsvärde från extragranskningen: det högsta bland artiklarna.
       value: ["hög", "medel", "låg"].find((v) => group.some((i) => i.storyCheck?.value === v)) || null,
+      // Just nu-händelse (Inrikes): skjutning, mord, mordförsök, dödsolycka.
+      acute: group.find((i) => i.ai?.acute)?.ai.acute || null,
       sources,
       regions: [...new Set(group.map((i) => i.region))],
       latest: group[0].published,

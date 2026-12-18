@@ -712,11 +712,13 @@ $("#search").addEventListener("input", (e) => {
 
 // "5 medier" eller "5 medier · 3 samma text" när flera har publicerat samma byråtext.
 function mediaText(s) {
-  const base = `${s.sourceCount} medier`;
+  const base = s.sourceCount === 1 ? "1 källa" : `${s.sourceCount} medier`;
   return s.copiedCount > 0 ? `${base} · ${s.copiedCount + 1} samma text` : base;
 }
 // "✓ AI-granskad" när extragranskningen har gått igenom alla artiklar i händelsen.
 const VALUE_WORD = { hög: "högt", medel: "medelhögt", låg: "lågt" };
+const ACUTE_WORD = { skjutning: "Skjutning", mord: "Mord", mordförsök: "Mordförsök", dödsolycka: "Dödsolycka" };
+const acuteBadge = (s) => (s.acute ? `<span class="badge acute" title="Pågående eller nyss inträffad händelse – visas i Stort nu även med en källa">Just nu · ${ACUTE_WORD[s.acute] || esc(s.acute)}</span>` : "");
 const checkedBadge = (s) => (s.checked
   ? `<span class="badge checked" title="AI:n har granskat att artiklarna gäller samma händelse och bedömt nyhetsvärdet">✓ granskad${VALUE_WORD[s.value] ? ` · ${VALUE_WORD[s.value]} nyhetsvärde` : ""}</span>`
   : "");
@@ -1320,6 +1322,7 @@ function storyHtml(s, hotThreshold) {
     ${flagsHtml(s.countries)}
     <div class="item-meta head">
       <span class="badge ${hot ? "hot" : ""}">${hot ? "🔥 " : ""}${mediaText(s)}</span>
+      ${acuteBadge(s)}
       ${checkedBadge(s)}
       ${s.regions.map((r) => `<span class="badge region">${r === "se" ? "SE" : "INT"}</span>`).join("")}
       <span>senast ${ago(s.latest)}</span>
@@ -2254,7 +2257,7 @@ function progressText(p) {
 let pollTimer;
 let lastDone = null;
 // Appens version (samma som service workerns cache och core.APP_VERSION).
-const APP_VERSION = 103;
+const APP_VERSION = 104;
 // Senaste ändringarna av texttyperna, för att se vad som tömmer rutorna.
 const TYPE_NAMES = { opinion: "åsikt", analysis: "analys", review: "recension", feature: "reportage" };
 function showHideTypesLog(log = []) {

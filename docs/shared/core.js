@@ -84,7 +84,7 @@ function logHideTypes(s, from, to, client, ua) {
 
 // Appens version (samma som service workerns cache). Molnet rapporterar den,
 // så att appen kan se om Cloudflare kör en äldre version.
-export const APP_VERSION = 103;
+export const APP_VERSION = 104;
 
 // Uppgraderar sparade inställningar från äldre versioner.
 // Version 2: Haiku blev standardmodell i stället för Opus.
@@ -570,7 +570,7 @@ function leavingOf(i) {
 // finns, AI:ns bedömning av dem, dolda texttyper, eller (var tionde minut)
 // tidsfönstret. Resultatet får inte ändras av den som använder det.
 const storyCache = new Map(); // nyckel -> { sig, result }
-function storiesOf(db, key, items) {
+function storiesOf(db, key, items, extra = {}) {
   let h = 0x811c9dc5;
   const mix = (s) => {
     for (let k = 0; k < s.length; k++) h = Math.imul(h ^ s.charCodeAt(k), 16777619);
@@ -579,12 +579,12 @@ function storiesOf(db, key, items) {
   mix(JSON.stringify(db.settings.hideTypes || []));
   for (const i of items) {
     mix(i.id);
-    mix(i.ai ? `${i.ai.verdict || ""}|${i.ai.story || ""}|${i.storyCheck?.label || ""}|${i.storyCheck?.value || ""}|${i.ai.type || ""}|${i.ai.wire ? 1 : 0}` : "-");
+    mix(i.ai ? `${i.ai.verdict || ""}|${i.ai.story || ""}|${i.storyCheck?.label || ""}|${i.storyCheck?.value || ""}|${i.ai.type || ""}|${i.ai.wire ? 1 : 0}|${i.ai.acute || ""}` : "-");
   }
   const sig = `${items.length}:${h >>> 0}`;
   const hit = storyCache.get(key);
   if (hit && hit.sig === sig) return hit.result;
-  const result = buildStories(items, storyOptions(db));
+  const result = buildStories(items, { ...storyOptions(db), ...extra });
   storyCache.set(key, { sig, result });
   return result;
 }
@@ -819,6 +819,10 @@ export function briefInBackground(db, id, generateBrief, save) {
 const itemsById = (db) => new Map(db.items.map((i) => [i.id, i]));
 
 const LOW_VALUE_MIN = 4; // egna texter som krävs för en händelse med lågt nyhetsvärde
+// Just nu-händelser i Inrikes (skjutning, mord, mordförsök, dödsolycka) visas
+// även med en enda källa, så länge den första artikeln är färsk.
+const ACUTE_MAX_AGE_MS = 12 * 3600e3;
+const acuteFresh = (i) => Boolean(i.ai?.acute) && Date.now() - new Date(i.published).getTime() < ACUTE_MAX_AGE_MS;
 
 export function queryStories(db, focus) {
   const byId = itemsById(db);
@@ -826,13 +830,19 @@ export function queryStories(db, focus) {
   // medier) är bara en rapportering och visas inte i Stort nu. Inte heller
   // händelser som extragranskningen bedömt ha lågt nyhetsvärde, om inte många
   // medier skriver egna texter om dem.
-  const stories = storiesOf(db, "f:" + pickFocus(db, focus), focusItems(db, focus)).stories.filter((s) => s.independentCount >= 2 && (s.value !== "låg" || s.independentCount >= LOW_VALUE_MIN)).map(({ copiedIds, ...rest }) => ({
+  const f = pickFocus(db, focus);
+  const acute = f === "inrikes";
+  const result = acute
+    ? storiesOf(db, "acute:" + f, focusItems(db, focus), { keepSingle: acuteFresh })
+    : storiesOf(db, "f:" + f, focusItems(db, focus));
+  const isAcute = (s) => acute && s.acute && Date.now() - new Date(s.earliest).getTime() < ACUTE_MAX_AGE_MS;
+  const stories = result.stories.filter((s) => isAcute(s) || (s.independentCount >= 2 && (s.value !== "låg" || s.independentCount >= LOW_VALUE_MIN))).map(({ copiedIds, ...rest }) => ({
     ...rest,
     countries: storyCountries(db, rest, byId),
     brief: byId.get(rest.items[0].id)?.brief || null,
     origin: byId.get(rest.items[0].id)?.origin || null,
   }));
-  return { hotThreshold: db.settings.hotThreshold, focus: pickFocus(db, focus), stories };
+  return { hotThreshold: db.settings.hotThreshold, focus: f, stories };
 }
 
 export function setFeedback(db, id, rawVote) {

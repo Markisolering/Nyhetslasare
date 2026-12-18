@@ -638,3 +638,5 @@ body.desktop.cols-scroll #tab-feed .feed-col > .list, body.desktop.cols-scroll .
 body.desktop.cols-scroll #tab-feed .feed-col:hover > .list, body.desktop.cols-scroll .story-col:hover > .list {
   scrollbar-color: color-mix(in srgb, var(--text) 28%, transparent) transparent;
 }
+
+.badge.acute { background: color-mix(in srgb, #d33 16%, transparent); border-color: #d33; color: #c22; font-weight: 600; }
