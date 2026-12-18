@@ -618,3 +618,23 @@ body.desktop #tab-agenda .agenda-form { max-width: 760px; }
 /* Stort nu: första kolumnens ämnesval syns i datorvyn även med en kolumn. */
 body.desktop .story-cols[data-n="1"] .main-head { display: flex; align-items: center; margin-bottom: 10px; max-width: 320px; }
 body.desktop .story-cols[data-n="1"] .main-head .dd { flex: 1 1 auto; min-width: 0; }
+
+/* Datorvyn med flera kolumner: varje kolumns lista rullar för sig. Menyerna
+   överst i kolumnen står kvar. Rullningslisten syns bara när musen är över
+   kolumnen; mushjulet fungerar alltid. */
+body.desktop.cols-scroll main { padding-bottom: 0; }
+body.desktop.cols-scroll.split-feed #tab-feed .feed-col:not(.hidden),
+body.desktop.cols-scroll .story-cols .story-col:not(.hidden) {
+  display: flex !important; flex-direction: column; gap: 10px;
+  max-height: calc(100vh - var(--cols-top, 200px) - 12px);
+}
+body.desktop.cols-scroll .story-cols .story-col .story-col-head { margin-bottom: 0; flex: none; }
+body.desktop.cols-scroll #tab-feed .feed-col > *:not(.list), body.desktop.cols-scroll .story-col > *:not(.list) { flex: none; }
+body.desktop.cols-scroll #tab-feed .feed-col > .list, body.desktop.cols-scroll .story-col > .list {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain;
+  padding: 2px 4px 12px 2px; margin: -2px -4px 0 -2px;
+  scrollbar-width: thin; scrollbar-color: transparent transparent;
+}
+body.desktop.cols-scroll #tab-feed .feed-col:hover > .list, body.desktop.cols-scroll .story-col:hover > .list {
+  scrollbar-color: color-mix(in srgb, var(--text) 28%, transparent) transparent;
+}

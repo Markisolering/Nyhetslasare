@@ -263,6 +263,7 @@ $$(".tabbar button").forEach((b) =>
     renderPanel();
     window.scrollTo(0, 0);
     render();
+    queueColScroll();
   }),
 );
 
@@ -1098,10 +1099,33 @@ function scheduleLeave(items) {
 }
 setInterval(() => $$(".leave-count").forEach((el) => (el.textContent = leaveText(Number(el.dataset.until)))), 1000);
 
+// Flera kolumner bredvid varandra (datorvyn): varje kolumns lista rullar för
+// sig och fyller höjden ned till fönstrets underkant. --cols-top är var
+// kolumnerna börjar på sidan.
+function updateColScroll() {
+  const feed = state.tab === "feed" && document.body.classList.contains("split-feed");
+  const stories = state.tab === "stories" && $("#story-cols").dataset.n !== "1";
+  const on = isDesktop() && (feed || stories);
+  document.body.classList.toggle("cols-scroll", on);
+  if (!on) return;
+  const el = feed ? $("#tab-feed .feed-cols") : $("#story-cols");
+  const top = Math.round(el.getBoundingClientRect().top + window.scrollY);
+  document.body.style.setProperty("--cols-top", top + "px");
+}
+let colScrollFrame = 0;
+const queueColScroll = () => {
+  cancelAnimationFrame(colScrollFrame);
+  colScrollFrame = requestAnimationFrame(updateColScroll);
+};
+window.addEventListener("resize", queueColScroll);
+new ResizeObserver(queueColScroll).observe(document.querySelector("main"));
+new ResizeObserver(queueColScroll).observe(document.querySelector(".topbar"));
+
 // Extra flöden bredvid (datorvyn): upp till fyra flöden totalt.
 function applySplit() {
   const n = extraCount();
   document.body.classList.toggle("split-feed", n > 0);
+  queueColScroll();
   document.body.dataset.cols = String(n + 1);
   for (const k of EXTRA_COLS) $(`#feed${k}-col`).classList.toggle("hidden", k > n + 1);
   updateSeToggle();
@@ -1408,6 +1432,7 @@ function applyStoryCols() {
   const n = cols.length;
   $("#story-cols").dataset.n = String(n + 1);
   document.body.classList.toggle("story-wide", n >= 2 && state.tab === "stories");
+  queueColScroll();
   for (const k of EXTRA_COLS) $(`#story${k}-col`).classList.toggle("hidden", !cols.includes(k));
   const b = $("#story-col-add");
   b.disabled = savedStoryExtra() >= 3;
@@ -2229,7 +2254,7 @@ function progressText(p) {
 let pollTimer;
 let lastDone = null;
 // Appens version (samma som service workerns cache och core.APP_VERSION).
-const APP_VERSION = 100;
+const APP_VERSION = 101;
 // Senaste ändringarna av texttyperna, för att se vad som tömmer rutorna.
 const TYPE_NAMES = { opinion: "åsikt", analysis: "analys", review: "recension", feature: "reportage" };
 function showHideTypesLog(log = []) {
