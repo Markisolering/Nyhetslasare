@@ -84,7 +84,7 @@ function logHideTypes(s, from, to, client, ua) {
 
 // Appens version (samma som service workerns cache). Molnet rapporterar den,
 // så att appen kan se om Cloudflare kör en äldre version.
-export const APP_VERSION = 104;
+export const APP_VERSION = 105;
 
 // Uppgraderar sparade inställningar från äldre versioner.
 // Version 2: Haiku blev standardmodell i stället för Opus.
@@ -842,6 +842,9 @@ export function queryStories(db, focus) {
     brief: byId.get(rest.items[0].id)?.brief || null,
     origin: byId.get(rest.items[0].id)?.origin || null,
   }));
+  // Just nu-händelser först; tidsavsnitten i Stort nu behåller ordningen, så de
+  // hamnar överst i sitt avsnitt.
+  stories.sort((a, b) => Number(isAcute(b)) - Number(isAcute(a)));
   return { hotThreshold: db.settings.hotThreshold, focus: f, stories };
 }
 
