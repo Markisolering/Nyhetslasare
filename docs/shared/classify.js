@@ -86,7 +86,7 @@ För varje artikel, returnera:
 
 - countries: det eller de länder nyheten huvudsakligen gäller, som ISO 3166-1 alfa-2-koder med versaler (t.ex. ["SE"], ["US", "GB"]). Högst två, det viktigaste först. Ange två bara när nyheten tydligt gäller minst två länder. Tom lista om inget land går att avgöra.
 
-- acute: ${settings.focus === "inrikes" ? `"skjutning", "mord", "mordförsök" eller "dödsolycka" BARA när artikeln rapporterar om en sådan händelse i Sverige som just har inträffat eller pågår (samma dag eller natt, t.ex. polisen på plats, någon förd till sjukhus, avspärrningar, "i kväll", "under natten"). "mord" = någon har dödats med våld. "dödsolycka" = någon har omkommit i en olycka (trafik, arbetsplats, drunkning, brand). I alla andra fall "none": t.ex. rättegångar, åtal, domar, gripanden eller uppföljningar dagar senare, minnesstunder, statistik, utredningar, händelser utomlands, och skottlossning eller olyckor utan att de hör till dessa fyra typer.` : `alltid "none".`}
+- acute: ${settings.focus === "inrikes" ? `"skjutning", "mord", "mordförsök" eller "dödsolycka" BARA när artikeln rapporterar om en sådan händelse i Sverige som just har inträffat eller pågår (samma dag eller natt, t.ex. polisen på plats, någon förd till sjukhus, avspärrningar, "i kväll", "under natten"). "skjutning" = skottlossning eller skjutning, även när ingen har skadats (t.ex. "polisinsats efter larm om skottlossning", "skott avlossade mot bostad"). "mord" = någon har dödats med våld. "dödsolycka" = någon har omkommit i en olycka (trafik, arbetsplats, drunkning, brand). I alla andra fall "none": t.ex. rättegångar, åtal, domar, gripanden eller uppföljningar dagar senare, minnesstunder, statistik, utredningar, händelser utomlands, och andra brott eller olyckor utan dödsfall.` : `alltid "none".`}
 - swedish: true om nyheten har en tydlig svensk koppling: den handlar om Sverige eller om svenska personer, idrottare, artister, lag, företag, organisationer eller verk, även när det sker utomlands (t.ex. en svensk spelare i NHL eller en svensk film i Cannes). Annars false.
 
 Om nyhetsbyråer: samma byråtext publiceras ofta oförändrad hos många medier. Det betyder INTE att många redaktioner har bevakat händelsen självständigt. Höj alltså inte poängen för att samma text finns hos flera källor. Bedöm nyhetsvärdet i sig. Egna artiklar med egna uppgifter, intervjuer eller vinklar från flera medier är däremot en stark signal.
@@ -507,7 +507,7 @@ export function createClassifier({ Anthropic, getDb, save, getApiKey, clientOpti
             type: r.type,
             countries: (r.countries || []).map((c) => String(c).toUpperCase()).filter((c) => /^[A-Z]{2}$/.test(c)).slice(0, 2),
             swedish: Boolean(r.swedish),
-            acute: ["skjutning", "mord", "mordförsök", "dödsolycka"].includes(r.acute) ? r.acute : undefined,
+            acute: ["skjutning", "mord", "mordförsök", "dödsolycka"].includes(r.acute) ? r.acute : "none",
             model: settings.model,
             at: new Date().toISOString(),
           };

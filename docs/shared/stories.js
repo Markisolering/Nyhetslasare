@@ -157,6 +157,24 @@ export const storyKey = (i) => i.storyCheck?.label || i.ai?.story || "";
 const PROPERTY_RE = /\b(hus|villa|villan|radhus|radhuset|stuga|stugan|fritidshus|bostadsrätt|lägenhet|parhus|kedjehus|tomt|gård|gården|fastighet|kvadratmeter|kvm)\b.*\b(ny(a)? ägare|bytt ägare|såld|sålts|sålt|köpt)/i;
 export const isPropertyNotice = (item) => PROPERTY_RE.test(item.title || "");
 
+// Just nu-händelser (Inrikes): AI:ns märkning. Artiklar som sorterades innan
+// märkningen fanns (acute saknas) känns igen på ord i rubrik och ingress.
+const ACUTE_WORDS = [
+  ["mordförsök", /mordförsök/i],
+  ["skjutning", /skottlossning|skjuten|skjutning|sköts|skott avlo|skott mot/i],
+  ["mord", /\bmord(et)?\b|mördad|mördades|knivmord|dödad|dödades/i],
+  ["dödsolycka", /dödsolycka|omkom|död(e)? (efter|i) (en )?(olycka|trafikolycka|krock|kollision|singelolycka)|dog (efter|i) (en )?(olycka|trafikolycka|krock)/i],
+];
+const NOT_ACUTE = /\b(dom|domen|döms|dömd|dömdes|dömts|åtal|åtalet|åtalas|åtalad|åtalade|rättegång|rättegången|hovrätt|hovrätten|tingsrätt|tingsrätten|häktad|häktades|häktas|frias|friad|friades|minnesstund|år sedan|statistik)\b/i;
+export function acuteType(item) {
+  const a = item.ai?.acute;
+  if (a) return a === "none" ? null : a;
+  if (!item.ai) return null;
+  const text = `${item.title} ${item.summary || ""}`;
+  if (NOT_ACUTE.test(text)) return null;
+  return ACUTE_WORDS.find(([, re]) => re.test(text))?.[0] || null;
+}
+
 export function buildStories(items, { windowHours = 72, exclude = () => false, keepSingle = () => false } = {}) {
   const cutoff = Date.now() - windowHours * 3600e3;
   const recent = items.filter(
@@ -274,7 +292,7 @@ export function buildStories(items, { windowHours = 72, exclude = () => false, k
       // Nyhetsvärde från extragranskningen: det högsta bland artiklarna.
       value: ["hög", "medel", "låg"].find((v) => group.some((i) => i.storyCheck?.value === v)) || null,
       // Just nu-händelse (Inrikes): skjutning, mord, mordförsök, dödsolycka.
-      acute: group.find((i) => i.ai?.acute)?.ai.acute || null,
+      acute: group.map(acuteType).find(Boolean) || null,
       sources,
       regions: [...new Set(group.map((i) => i.region))],
       latest: group[0].published,

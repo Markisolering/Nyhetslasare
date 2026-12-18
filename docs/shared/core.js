@@ -1,6 +1,6 @@
 // Logik som delas av serverversionen (Node) och den fristående webbläsarversionen.
 // Ingen kod här får använda Node- eller webbläsarspecifika API:er.
-import { buildStories, outletOf } from "./stories.js";
+import { buildStories, outletOf, acuteType } from "./stories.js";
 import { FOCUSES, DEFAULT_FOCUS, focusOf, itemFocus, profileFor, activeFocusList } from "./focus.js";
 import { lateSeeds, seedSources, SUGGESTIONS } from "./suggestions.js";
 import { aiBlock } from "./limits.js";
@@ -84,7 +84,7 @@ function logHideTypes(s, from, to, client, ua) {
 
 // Appens version (samma som service workerns cache). Molnet rapporterar den,
 // så att appen kan se om Cloudflare kör en äldre version.
-export const APP_VERSION = 105;
+export const APP_VERSION = 106;
 
 // Uppgraderar sparade inställningar från äldre versioner.
 // Version 2: Haiku blev standardmodell i stället för Opus.
@@ -822,7 +822,7 @@ const LOW_VALUE_MIN = 4; // egna texter som krävs för en händelse med lågt n
 // Just nu-händelser i Inrikes (skjutning, mord, mordförsök, dödsolycka) visas
 // även med en enda källa, så länge den första artikeln är färsk.
 const ACUTE_MAX_AGE_MS = 12 * 3600e3;
-const acuteFresh = (i) => Boolean(i.ai?.acute) && Date.now() - new Date(i.published).getTime() < ACUTE_MAX_AGE_MS;
+const acuteFresh = (i) => Boolean(acuteType(i)) && Date.now() - new Date(i.published).getTime() < ACUTE_MAX_AGE_MS;
 
 export function queryStories(db, focus) {
   const byId = itemsById(db);
