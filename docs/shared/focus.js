@@ -99,6 +99,7 @@ Ointressant:
 - Sport, kultur, nöje och ekonomi utan bred samhällsvinkel.
 - Små lokala notiser utan nationellt intresse, trafikstörningar, rutinmässiga polisnotiser.`,
     guidance: `- Grövre brott i Sverige är alltid intressanta, även när de är lokala: mord, mordförsök, skjutningar, sprängningar, grov misshandel, knivattacker och händelser där personer skadats. Sådana är "relevant" eller minst "maybe", även när de kommer som polisnotiser.
+- Skottlossning i Sverige som just har hänt eller pågår (en färsk händelse, inte en rättegång, dom eller senare uppföljning) får alltid score minst 70, även om ingen har skadats. Samma gäller sprängningar.
 - Andra lokala händelser är "relevant" bara när de har nationellt intresse (stora olyckor, beslut som berör många).
 - Polisens och myndigheters rutinnotiser (stölder, trafik, mindre bränder utan skadade) är "irrelevant".`,
   },
