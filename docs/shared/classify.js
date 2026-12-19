@@ -165,7 +165,12 @@ const CHECK_MAX_AGE_MS = 12 * 3600e3; // bara händelser med en artikel från de
 // Tidsavsnitten i Stort nu (timmar): granskningen går uppifrån och ned, avsnitt
 // för avsnitt, och tar händelserna i samma ordning som de visas.
 const CHECK_STEPS = [1, 3, 6, 12];
-const CHECK_MAX_ROUNDS = 5; // omgångar à CHECK_MAX_STORIES när flödet är genomgånget
+const CHECK_MAX_ROUNDS = 10; // omgångar à CHECK_MAX_STORIES när flödet är genomgånget
+// Höjs när granskningens regler ändras: händelser granskade med äldre regler
+// granskas om (inom tidsgränsen ovan).
+const CHECK_VERSION = 2;
+// Personer skadade, till sjukhus eller döda: nyhetsvärdet är aldrig lågt.
+const HURT_RE = /sjukhus|ambulans|skadad|skadade|skadades|skadats|livshotande|omkom|omkommit|\bdöd(a|e)?\b|dödsolycka|dödad|dödades/i;
 
 const CHECK_SCHEMA = {
   type: "object",
@@ -204,7 +209,8 @@ Ge varje grupp en kort, saklig etikett på svenska (3–8 ord) med ort när det 
 Bedöm också varje grupps nyhetsvärde (value) för en rikstäckande redaktion som bevakar ämnet i <ämne>:
 - "hög": stor nyhet med brett intresse i hela landet eller internationellt, t.ex. dödsfall, grova våldsbrott, stora beslut, kända personer eller verk, stora händelser inom ämnet.
 - "medel": tydligt intresse utanför orten eller regionen, eller en viktig nyhet inom ämnet.
-- "låg": i första hand lokalt intresse eller litet nyhetsvärde, t.ex. en mindre trafikolycka eller brand utan allvarligt skadade, en lokal förening, evenemang, vägarbete, ett lokalt politiskt ärende eller en rutinnotis.
+- "låg": i första hand lokalt intresse eller litet nyhetsvärde, t.ex. en mindre trafikolycka eller brand där ingen skadats, en lokal förening, evenemang, vägarbete, ett lokalt politiskt ärende eller en rutinnotis.
+- Har personer skadats, förts till sjukhus eller omkommit vid en brand, olycka eller ett våldsbrott är nyhetsvärdet minst "medel", och "hög" vid dödsfall eller allvarligt skadade.
 Antalet medier säger inte i sig något om nyhetsvärdet: två lokaltidningar på samma ort kan skriva om en liten händelse.`;
 
 function storySig(story) {
@@ -279,7 +285,7 @@ export function createStoryChecker({ Anthropic, getDb, save, getApiKey, clientOp
           const members = s.items.map((x) => byId.get(x.id)).filter(Boolean);
           // Bara grupper med nya, ogranskade artiklar (eller granskade innan
           // nyhetsvärdet fanns med).
-          if (members.every((i) => i.storyCheck?.value)) {
+          if (members.every((i) => i.storyCheck?.value && (i.storyCheck.v || 1) >= CHECK_VERSION)) {
             checked.add(sig);
             continue;
           }
@@ -313,17 +319,22 @@ export function createStoryChecker({ Anthropic, getDb, save, getApiKey, clientOp
           for (const g of groups) {
             const label = String(g.label || "").trim();
             if (!label) continue;
-            const value = ["hög", "medel", "låg"].includes(g.value) ? g.value : "medel";
+            let value = ["hög", "medel", "låg"].includes(g.value) ? g.value : "medel";
+            // Skadade eller döda i någon av artiklarna: minst medel.
+            if (value === "låg" && (g.ids || []).some((id) => {
+              const it = group[Number(id) - 1];
+              return it && HURT_RE.test(`${it.title} ${it.summary || ""}`);
+            })) value = "medel";
             if (!known.has(label)) known.set(label, value);
             for (const id of g.ids || []) {
               const item = group[Number(id) - 1];
               if (!item || seen.has(item)) continue;
               seen.add(item);
-              item.storyCheck = { label, value, at };
+              item.storyCheck = { label, value, at, v: CHECK_VERSION };
             }
           }
           // Artiklar som AI:n inte placerade: egen händelse.
-          for (const item of group) if (!seen.has(item)) item.storyCheck = { label: item.title, value: "låg", at };
+          for (const item of group) if (!seen.has(item)) item.storyCheck = { label: item.title, value: "låg", at, v: CHECK_VERSION };
           parts++;
           save();
         }
@@ -336,7 +347,7 @@ export function createStoryChecker({ Anthropic, getDb, save, getApiKey, clientOp
         }
         // Artiklar utöver gränsen: granskas inte, men räknas som egna händelser
         // så att gruppen inte väntar på granskning för alltid.
-        for (const item of members.slice(CHECK_MAX_ITEMS)) if (!item.storyCheck) item.storyCheck = { label: item.title, value: "låg", at };
+        for (const item of members.slice(CHECK_MAX_ITEMS)) if (!item.storyCheck) item.storyCheck = { label: item.title, value: "låg", at, v: CHECK_VERSION };
         checked.add(sig);
         status.waiting = Math.max(0, status.waiting - 1);
         count++;
@@ -372,9 +383,11 @@ export function createStoryChecker({ Anthropic, getDb, save, getApiKey, clientOp
     allCount = 0;
     allSplit = 0;
     try {
+      // Omgång efter omgång tills inget väntar. Avbryts om en omgång inte kom
+      // någonstans (fel, budget nådd) eller efter CHECK_MAX_ROUNDS omgångar.
       for (let r = 0; r < CHECK_MAX_ROUNDS; r++) {
         const n = await checkStories();
-        if (n < CHECK_MAX_STORIES || status.lastError) break;
+        if (!n || !status.waiting) break;
       }
     } finally {
       inAll = false;
@@ -549,12 +562,12 @@ export function createClassifier({ Anthropic, getDb, save, getApiKey, clientOpti
     }
     const more = !status.lastError && !status.blocked && done > 0 && itemsLeftToday(db) > 0 &&
       db.items.some((i) => !i.ai && activeFocusList(settings).includes(itemFocus(i)) && (!cutoff || new Date(i.published) >= cutoff));
-    // Granska Stort nu: när AI:n har gått igenom flödet (inget kvar att sortera)
-    // granskas allt som väntar. Kommer det hela tiden in nya artiklar granskas
-    // en omgång högst varannan minut, och annars var tionde minut.
+    // Granska Stort nu: när det inte finns något kvar att sortera granskas allt
+    // som väntar, varje gång (även när den här körningen inte sorterade något).
+    // Kommer det hela tiden in nya artiklar granskas en omgång högst varannan minut.
     const sinceCheck = checker.status.lastRun ? Date.now() - new Date(checker.status.lastRun).getTime() : Infinity;
     if (!status.lastError && !status.blocked) {
-      if (done > 0 && !more) {
+      if (!more) {
         await checker.checkAll().catch((err) => console.error("[granskning]", err?.message || err));
       } else if ((done > 0 && sinceCheck > 2 * 60e3) || sinceCheck > 10 * 60e3) {
         await checker.checkStories().catch((err) => console.error("[granskning]", err?.message || err));

@@ -2257,7 +2257,7 @@ function progressText(p) {
 let pollTimer;
 let lastDone = null;
 // Appens version (samma som service workerns cache och core.APP_VERSION).
-const APP_VERSION = 106;
+const APP_VERSION = 107;
 // Senaste ändringarna av texttyperna, för att se vad som tömmer rutorna.
 const TYPE_NAMES = { opinion: "åsikt", analysis: "analys", review: "recension", feature: "reportage" };
 function showHideTypesLog(log = []) {
@@ -2408,11 +2408,11 @@ function aiDetailHtml(st) {
   if (sc && a.configured) {
     let t;
     if (sc.running) t = `<b>Granskar Stort nu:</b> ${sc.waiting ? `${sc.waiting} händelser kvar` : "pågår"}${sc.runningSince ? `, startade ${minutesAgo(sc.runningSince)}` : ""}.`;
-    else if (sc.lastRun) t = `<b>Stort nu</b> granskades senast ${minutesAgo(sc.lastRun)}: ${sc.lastCount ? `${sc.lastCount} händelser${sc.lastSplit ? `, varav ${sc.lastSplit} delades upp i flera` : ""}` : "inget nytt att granska"}.${sc.waiting ? ` ${sc.waiting} väntar på nästa omgång.` : ""}`;
+    else if (sc.lastRun) t = `<b>Stort nu</b> granskades senast ${minutesAgo(sc.lastRun)}: ${sc.lastCount ? `${sc.lastCount} händelser${sc.lastSplit ? `, varav ${sc.lastSplit} delades upp i flera` : ""}` : "inget nytt att granska"}.${sc.waiting ? ` ${sc.waiting} väntar: de granskas så fort AI:n har sorterat klart de nya artiklarna${sc.lastError ? " (eller försöks igen efter felet nedan)" : ""}.` : ""}`;
     else t = "<b>Stort nu</b> har inte granskats än sedan start.";
     lines.push(t);
     if (sc.lastError && !sc.running) lines.push("Senaste granskningsfelet: " + esc(sc.lastError));
-    lines.push('<span class="muted">När flödet är sorterat granskar AI:n händelserna i Stort nu från de senaste tolv timmarna, uppifrån och ned: att artiklarna gäller samma händelse, och hur högt nyhetsvärdet är. Händelser med lågt nyhetsvärde visas bara om minst fyra medier har egna texter.</span>');
+    lines.push('<span class="muted">Så fort det inte finns något kvar att sortera granskar AI:n händelserna i Stort nu från de senaste tolv timmarna, uppifrån och ned, tills allt är granskat: att artiklarna gäller samma händelse, och hur högt nyhetsvärdet är. Strömmar det hela tiden in nya artiklar granskas en omgång (sex händelser) varannan minut mellan sorteringarna. Händelser med lågt nyhetsvärde visas bara om minst fyra medier har egna texter.</span>');
   }
   if (a.limit || st.control?.aiPaused || !a.configured) lines.push('<button type="button" class="link-btn" data-open-settings>Öppna Inställningar</button>');
   lines.push('<span class="muted">Flödet uppdateras av sig självt när artiklar blir sorterade.</span>');
