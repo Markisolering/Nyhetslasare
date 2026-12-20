@@ -1,7 +1,7 @@
 // Logik som delas av serverversionen (Node) och den fristående webbläsarversionen.
 // Ingen kod här får använda Node- eller webbläsarspecifika API:er.
 import { buildStories, outletOf, acuteType } from "./stories.js";
-import { FOCUSES, DEFAULT_FOCUS, focusOf, itemFocus, profileFor, activeFocusList } from "./focus.js";
+import { FOCUSES, DEFAULT_FOCUS, focusOf, itemFocus, profileFor, activeFocusList, FOCUS_KEEP_MS } from "./focus.js";
 import { lateSeeds, seedSources, SUGGESTIONS } from "./suggestions.js";
 import { aiBlock } from "./limits.js";
 export { aiBlock, aiLimitStatus, inQuietHours, quietEndsIn } from "./limits.js";
@@ -84,7 +84,7 @@ function logHideTypes(s, from, to, client, ua) {
 
 // Appens version (samma som service workerns cache). Molnet rapporterar den,
 // så att appen kan se om Cloudflare kör en äldre version.
-export const APP_VERSION = 107;
+export const APP_VERSION = 108;
 
 // Uppgraderar sparade inställningar från äldre versioner.
 // Version 2: Haiku blev standardmodell i stället för Opus.
@@ -978,8 +978,19 @@ export function publicSettings(db, extra = {}) {
 export function updateSettings(db, b = {}, meta = {}) {
   const s = db.settings;
   // Byt område först, så att en profiltext i samma anrop sparas på rätt område.
-  if (b.focus && FOCUSES[b.focus]) s.focus = b.focus;
-  if (Array.isArray(b.extraFocuses)) s.extraFocuses = b.extraFocuses.filter((f) => FOCUSES[f]);
+  // Ämnena i kolumnerna: varje fönster och enhet skickar sina. De läggs ihop
+  // (i stället för att det senaste fönstret skriver över de andra), och ett
+  // ämne som ingen har skickat på FOCUS_KEEP_MS slutar hämtas och sorteras.
+  const now = new Date().toISOString();
+  const seen = { ...(s.focusSeen || {}) };
+  if (b.focus && FOCUSES[b.focus] && b.focus !== s.focus) {
+    if (FOCUSES[s.focus]) seen[s.focus] = now; // det förra ämnet kan synas i ett annat fönster
+    s.focus = b.focus;
+  }
+  if (Array.isArray(b.extraFocuses)) for (const f of b.extraFocuses) if (FOCUSES[f]) seen[f] = now;
+  for (const [f, t] of Object.entries(seen)) if (!FOCUSES[f] || Date.now() - new Date(t).getTime() >= FOCUS_KEEP_MS) delete seen[f];
+  s.focusSeen = seen;
+  s.extraFocuses = Object.keys(seen).sort((a, c) => new Date(seen[c]) - new Date(seen[a]));
   s.extraFocuses = activeFocusList(s).slice(1);
   if (typeof b.profile === "string") {
     // profileFocus: vilket ämnes profil texten gäller (annars första kolumnens ämne).

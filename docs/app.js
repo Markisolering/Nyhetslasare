@@ -613,10 +613,11 @@ function saveCol(k) {
 // Talar om för appen (och molnet) vilka extra ämnen som syns i kolumnerna,
 // så att de också hämtas och AI-sorteras. Bara i datorvyn.
 let serverExtraFocuses = [];
-async function syncExtraFocuses() {
+async function syncExtraFocuses(force = false) {
   updateFocusLabel();
   const want = [...new Set([...activeCols().map(colFocus), storyFocus(1), ...activeStoryCols().map(storyFocus)])].filter((f) => f && f !== state.focus).slice(0, 4);
-  if (want.join() === serverExtraFocuses.join()) return;
+  // Molnet lägger ihop alla fönsters ämnen; skicka bara när något av våra saknas.
+  if (!force && want.every((f) => serverExtraFocuses.includes(f))) return;
   const prev = serverExtraFocuses;
   serverExtraFocuses = want;
   try {
@@ -628,6 +629,12 @@ async function syncExtraFocuses() {
     toast("Kunde inte spara ämnena för kolumnerna: " + err.message);
   }
 }
+
+// Påminn molnet om kolumnernas ämnen då och då, så att de fortsätter hämtas
+// och sorteras även när andra fönster eller enheter visar andra ämnen.
+setInterval(() => {
+  if (isDesktop() && document.visibilityState === "visible") syncExtraFocuses(true);
+}, 20 * 60e3);
 
 function setOpen(el, open) {
   el.classList.toggle("open", open);
@@ -2257,7 +2264,7 @@ function progressText(p) {
 let pollTimer;
 let lastDone = null;
 // Appens version (samma som service workerns cache och core.APP_VERSION).
-const APP_VERSION = 107;
+const APP_VERSION = 108;
 // Senaste ändringarna av texttyperna, för att se vad som tömmer rutorna.
 const TYPE_NAMES = { opinion: "åsikt", analysis: "analys", review: "recension", feature: "reportage" };
 function showHideTypesLog(log = []) {

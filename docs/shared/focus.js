@@ -133,9 +133,16 @@ export function focusOf(id) {
 
 // Områdena som hämtas och sorteras: det valda (focus) plus de som visas i
 // extra flöden bredvid (extraFocuses, högst tre).
+// Ett ämne i en kolumn räknas som aktivt så länge något fönster eller någon
+// enhet har meddelat det inom FOCUS_KEEP_MS (fönstren skickar om var 20:e minut).
+export const FOCUS_KEEP_MS = 3 * 3600e3;
+const focusFresh = (settings, f, now = Date.now()) => {
+  const seen = settings.focusSeen?.[f];
+  return !seen || now - new Date(seen).getTime() < FOCUS_KEEP_MS;
+};
 export function activeFocusList(settings) {
   const main = FOCUSES[settings.focus] ? settings.focus : DEFAULT_FOCUS;
-  const extra = (Array.isArray(settings.extraFocuses) ? settings.extraFocuses : []).filter((f) => FOCUSES[f] && f !== main);
+  const extra = (Array.isArray(settings.extraFocuses) ? settings.extraFocuses : []).filter((f) => FOCUSES[f] && f !== main && focusFresh(settings, f));
   return [main, ...new Set(extra)].slice(0, 5);
 }
 
