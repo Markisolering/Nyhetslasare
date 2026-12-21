@@ -486,7 +486,10 @@ body.desktop[data-cols="4"] #tab-feed .item-actions button { padding: 4px 8px; }
 body.desktop[data-cols="4"] .sort-pre { display: none; }
 /* Smala kolumner (fyra flöden på en vanlig skärm, tre på en liten): menyerna
    läggs i två rader, likadant i alla kolumner så att de fortsätter linjera. */
-body.desktop[data-cols="4"] .layout:not(:has(.side-panel.hidden)) { grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); }
+/* Tre eller fler kolumner: sammanfattningen tar 70 % av den vanliga bredden. */
+body.desktop:is([data-pcols="3"], [data-pcols="4"]) .layout:not(:has(.side-panel.hidden)) { grid-template-columns: minmax(0, 1fr) minmax(252px, 308px); gap: 16px; }
+/* Ingen sammanfattning öppen och flera kolumner: kolumnerna får hela bredden. */
+body.desktop:not([data-pcols="1"]) .layout:has(.side-panel.hidden) { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 1799px) {
   body.desktop[data-cols="4"] #tab-feed .filter-bar, body.desktop[data-cols="4"] #tab-feed .filter-bar.f2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

@@ -782,13 +782,13 @@ let panel = null; // { id, ctx, title, sourceName, link }
 
 function renderPanel() {
   const el = $("#side-panel");
-  const showPanel = isDesktop() && Boolean(TAB_CTX[state.tab]);
+  // Panelen syns först när man tryckt Sammanfatta; dessförinnan får
+  // kolumnerna hela bredden. Antalet kolumner styr panelens bredd.
+  const cols = state.tab === "feed" ? extraCount() + 1 : state.tab === "stories" ? Number($("#story-cols").dataset.n) || 1 : 1;
+  document.body.dataset.pcols = String(cols);
+  const showPanel = isDesktop() && Boolean(TAB_CTX[state.tab]) && Boolean(panel) && panel.ctx === TAB_CTX[state.tab];
   el.classList.toggle("hidden", !showPanel);
   if (!showPanel) return;
-  if (!panel || panel.ctx !== TAB_CTX[state.tab]) {
-    el.innerHTML = `<div class="panel-empty">Tryck på <strong>Sammanfatta</strong> på en nyhet för att få ingress, varför den är viktig och bakgrund här.</div>`;
-    return;
-  }
   el.innerHTML = `<div class="panel-card" data-id="${panel.id}">
     <div class="panel-head">
       <div>
@@ -1136,6 +1136,7 @@ function applySplit() {
   document.body.classList.toggle("split-feed", n > 0);
   queueColScroll();
   document.body.dataset.cols = String(n + 1);
+  renderPanel();
   for (const k of EXTRA_COLS) $(`#feed${k}-col`).classList.toggle("hidden", k > n + 1);
   updateSeToggle();
   const b = $("#split-toggle");
@@ -1442,6 +1443,7 @@ function applyStoryCols() {
   const n = cols.length;
   $("#story-cols").dataset.n = String(n + 1);
   document.body.classList.toggle("story-wide", n >= 2 && state.tab === "stories");
+  renderPanel();
   queueColScroll();
   for (const k of EXTRA_COLS) $(`#story${k}-col`).classList.toggle("hidden", !cols.includes(k));
   const b = $("#story-col-add");
@@ -2264,7 +2266,7 @@ function progressText(p) {
 let pollTimer;
 let lastDone = null;
 // Appens version (samma som service workerns cache och core.APP_VERSION).
-const APP_VERSION = 108;
+const APP_VERSION = 109;
 // Senaste ändringarna av texttyperna, för att se vad som tömmer rutorna.
 const TYPE_NAMES = { opinion: "åsikt", analysis: "analys", review: "recension", feature: "reportage" };
 function showHideTypesLog(log = []) {
