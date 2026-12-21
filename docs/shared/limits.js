@@ -70,13 +70,31 @@ export function ageCutoff(settings) {
   return t > 0 ? new Date(t) : null;
 }
 
+// Ska artikeln sorteras med hänsyn till åldersgränserna? Gränsen från när
+// AI:n startades igen gäller bara det som hann samlas medan den var avstängd:
+// artiklar som hämtats efter starten sorteras oavsett hur gamla de är, t.ex.
+// när ett ämne läggs till som kolumn och dess flöden hämtas första gången.
+export function aiEligible(settings, now = Date.now()) {
+  const h = Number(settings.aiMaxAgeHours) || 0;
+  const maxAge = h > 0 ? now - h * 3600e3 : 0;
+  const resumeCut = settings.aiResumeCutoff ? new Date(settings.aiResumeCutoff).getTime() : 0;
+  const resumedAt = settings.aiResumedAt ? new Date(settings.aiResumedAt).getTime()
+    : resumeCut ? resumeCut + (Number(settings.resumeAiHours) || 0) * 3600e3 : 0;
+  return (i) => {
+    const p = new Date(i.published).getTime();
+    if (maxAge && !(p >= maxAge)) return false;
+    if (resumeCut && !(p >= resumeCut) && !(new Date(i.fetchedAt).getTime() >= resumedAt)) return false;
+    return true;
+  };
+}
+
 // Artiklar i valt område som AI:n ska sortera (inom åldersgränserna).
 export function pendingCount(db, items) {
   return pendingList(db, items).length;
 }
 export function pendingList(db, items) {
-  const cutoff = ageCutoff(db.settings);
-  return items.filter((i) => !i.ai && (!cutoff || new Date(i.published) >= cutoff));
+  const ok = aiEligible(db.settings);
+  return items.filter((i) => !i.ai && ok(i));
 }
 
 // Är AI:n spärrad just nu? Gäller både sortering och sammanfattningar.

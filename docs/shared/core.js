@@ -55,6 +55,7 @@ export const DEFAULT_SETTINGS = {
   resumeAiHours: 6, // när AI:n startas igen: sortera så här många timmar bakåt
   feedResumeCutoff: null, // satt tills första hämtningen efter start är klar
   aiResumeCutoff: null, // artiklar äldre än så sorteras inte efter start
+  aiResumedAt: null, // när AI:n slogs på; det som hämtats efter det sorteras alltid
   // Gränser för AI:n (0 = ingen gräns) och nödstopp.
   aiPaused: false,
   dailyBudgetSek: 0,
@@ -84,7 +85,7 @@ function logHideTypes(s, from, to, client, ua) {
 
 // Appens version (samma som service workerns cache). Molnet rapporterar den,
 // så att appen kan se om Cloudflare kör en äldre version.
-export const APP_VERSION = 109;
+export const APP_VERSION = 110;
 
 // Uppgraderar sparade inställningar från äldre versioner.
 // Version 2: Haiku blev standardmodell i stället för Opus.
@@ -1020,7 +1021,10 @@ export function updateSettings(db, b = {}, meta = {}) {
   if (typeof b.aiPaused === "boolean" && b.aiPaused !== Boolean(s.aiPaused)) {
     s.aiPaused = b.aiPaused;
     s.aiPausedAt = b.aiPaused ? new Date().toISOString() : null;
-    if (!b.aiPaused) s.aiResumeCutoff = since(s.resumeAiHours);
+    if (!b.aiPaused) {
+      s.aiResumeCutoff = since(s.resumeAiHours);
+      s.aiResumedAt = new Date().toISOString();
+    }
   }
   if (b.dailyMaxItems !== undefined) s.dailyMaxItems = whole(b.dailyMaxItems, 0, 100000);
   if (b.aiMaxAgeHours !== undefined) s.aiMaxAgeHours = whole(b.aiMaxAgeHours, 0, 720);

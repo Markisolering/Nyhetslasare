@@ -1,7 +1,7 @@
 // AI-sortering av flödet med Claude. Delas av server- och webbläsarversionen:
 // SDK-klassen, lagringen och nyckeln skickas in utifrån.
 import { activeFocusList, focusOf, itemFocus, profileFor } from "./focus.js";
-import { aiBlock, ageCutoff, itemsLeftToday } from "./limits.js";
+import { aiBlock, aiEligible, itemsLeftToday } from "./limits.js";
 import { buildStories, storyKey } from "./stories.js";
 // Varje artikel får ett omdöme (relevant / kanske / ointressant), en poäng,
 // en kategori, en kort motivering och en "story"-etikett som används för att
@@ -458,7 +458,7 @@ export function createClassifier({ Anthropic, getDb, save, getApiKey, clientOpti
       return 0;
     }
     status.idle = null;
-    const cutoff = ageCutoff(settings);
+    const eligible = aiEligible(settings);
     running = true;
     runningSince = Date.now();
     status.runningSince = new Date(runningSince).toISOString();
@@ -469,7 +469,7 @@ export function createClassifier({ Anthropic, getDb, save, getApiKey, clientOpti
       const client = new Anthropic({ apiKey: apiKey(), timeout: CALL_TIMEOUT_MS, maxRetries: 1, ...clientOptions });
       const active = new Set(activeFocusList(settings));
       const pending = db.items
-        .filter((i) => !i.ai && active.has(itemFocus(i)) && (!cutoff || new Date(i.published) >= cutoff))
+        .filter((i) => !i.ai && active.has(itemFocus(i)) && eligible(i))
         // Nyast först, men artiklar som misslyckats förut sist så att de inte
         // blockerar resten.
         .sort((a, b) => (a.aiTries || 0) - (b.aiTries || 0) || new Date(b.published) - new Date(a.published))
@@ -561,7 +561,7 @@ export function createClassifier({ Anthropic, getDb, save, getApiKey, clientOpti
       status.lastClassified = done;
     }
     const more = !status.lastError && !status.blocked && done > 0 && itemsLeftToday(db) > 0 &&
-      db.items.some((i) => !i.ai && activeFocusList(settings).includes(itemFocus(i)) && (!cutoff || new Date(i.published) >= cutoff));
+      db.items.some((i) => !i.ai && activeFocusList(settings).includes(itemFocus(i)) && eligible(i));
     // Granska Stort nu: när det inte finns något kvar att sortera granskas allt
     // som väntar, varje gång (även när den här körningen inte sorterade något).
     // Kommer det hela tiden in nya artiklar granskas en omgång högst varannan minut.
