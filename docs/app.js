@@ -1153,7 +1153,7 @@ $("#split-toggle").addEventListener("click", () => {
   syncExtraFocuses();
 });
 // Stänger ett extra flöde. Flödena till höger om det flyttar ett steg åt vänster.
-$$(".col-close").forEach((btn) => btn.addEventListener("click", () => {
+$$(".col-close:not(.story-close)").forEach((btn) => btn.addEventListener("click", () => {
   const n = savedExtra();
   const k = Number(btn.dataset.col);
   for (let j = k; j < n + 1; j++) {
@@ -1162,7 +1162,8 @@ $$(".col-close").forEach((btn) => btn.addEventListener("click", () => {
   // Den sista kolumnen som stängs får standardvalen igen.
   for (const f of COL_FIELDS) state[f + (n + 1)] = DEFAULTS[f + (n + 1)];
   for (const k2 of EXTRA_COLS) {
-    for (const f of COL_FIELDS) renderDropdown(f + k2);
+    // Svenskkopplingen är en knapp, inte en meny.
+    for (const f of COL_FIELDS) if (FILTERS[f + k2]) renderDropdown(f + k2);
     saveCol(k2);
   }
   localStorage.setItem("nyhetslasare-cols", String(Math.max(0, n - 1)));
@@ -2266,7 +2267,7 @@ function progressText(p) {
 let pollTimer;
 let lastDone = null;
 // Appens version (samma som service workerns cache och core.APP_VERSION).
-const APP_VERSION = 110;
+const APP_VERSION = 111;
 // Senaste ändringarna av texttyperna, för att se vad som tömmer rutorna.
 const TYPE_NAMES = { opinion: "åsikt", analysis: "analys", review: "recension", feature: "reportage" };
 function showHideTypesLog(log = []) {
