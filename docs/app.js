@@ -1955,6 +1955,7 @@ async function loadSettings() {
   $("#s-quietEnabled").checked = Boolean(s.quietEnabled);
   $("#s-quietFrom").value = String(s.quietFrom ?? 23);
   $("#s-quietTo").value = String(s.quietTo ?? 6);
+  updateQuietNote();
   $("#s-dailyBudgetSek").value = s.dailyBudgetSek ? String(s.dailyBudgetSek).replace(".", ",") : "";
   $("#s-dailyMaxItems").value = s.dailyMaxItems || "";
   $("#s-aiMaxAgeHours").value = s.aiMaxAgeHours || "";
@@ -1975,6 +1976,18 @@ async function loadSettings() {
       (st.lastRefresh ? ` Senaste hämtning: ${ago(st.lastRefresh) === "nyss" ? "nyss" : ago(st.lastRefresh) + " sedan"}.` : "");
   }
 }
+
+// Säger i klartext när nattpausen gäller med de valda tiderna.
+function updateQuietNote() {
+  const from = $("#s-quietFrom").value, to = $("#s-quietTo").value;
+  const t = (h) => h.padStart(2, "0") + ":00";
+  $("#quiet-note").textContent = !$("#s-quietEnabled").checked
+    ? "Nattpausen är avstängd, så tiderna ovan används inte."
+    : from === to
+      ? "Ingen paus: start och slut är samma tid. Välj två olika tider."
+      : `Pausat ${t(from)}–${t(to)}. Övrig tid hämtas nyheter automatiskt.`;
+}
+for (const id of ["s-quietEnabled", "s-quietFrom", "s-quietTo"]) $("#" + id).addEventListener("change", updateQuietNote);
 
 // Inställningarna sparas direkt när något ändras (ingen spara-knapp).
 const AUTO_SAVE_IDS = ["s-briefWebSearch", "s-apiKey", "s-model", "s-effort", "s-refreshMinutes",
@@ -2267,7 +2280,7 @@ function progressText(p) {
 let pollTimer;
 let lastDone = null;
 // Appens version (samma som service workerns cache och core.APP_VERSION).
-const APP_VERSION = 111;
+const APP_VERSION = 112;
 // Senaste ändringarna av texttyperna, för att se vad som tömmer rutorna.
 const TYPE_NAMES = { opinion: "åsikt", analysis: "analys", review: "recension", feature: "reportage" };
 function showHideTypesLog(log = []) {
