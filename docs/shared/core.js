@@ -68,7 +68,7 @@ export const DEFAULT_SETTINGS = {
   quietTo: 6,
   timeZone: "",
   alerts: null, // larmregler, se alertSettings()
-  settingsVersion: 6,
+  settingsVersion: 7,
 };
 
 // Logg över ändringar av bortsorterade texttyper: när, från vad till vad och
@@ -85,7 +85,16 @@ function logHideTypes(s, from, to, client, ua) {
 
 // Appens version (samma som service workerns cache). Molnet rapporterar den,
 // så att appen kan se om Cloudflare kör en äldre version.
-export const APP_VERSION = 112;
+export const APP_VERSION = 113;
+
+// Så började standardprofilerna före version 7 av inställningarna.
+const OLD_PROFILE_INTROS = {
+  kultur: "Jag är kultur- och nöjesjournalist i Sverige.",
+  sport: "Jag är sportjournalist i Sverige.",
+  ekonomi: "Jag är ekonomijournalist i Sverige.",
+  inrikes: "Jag är inrikesreporter i Sverige.",
+  utrikes: "Jag är utrikesreporter på en svensk redaktion.",
+};
 
 // Uppgraderar sparade inställningar från äldre versioner.
 // Version 2: Haiku blev standardmodell i stället för Opus.
@@ -120,6 +129,18 @@ export function migrateSettings(saved = {}) {
       s.hideTypes = [...DEFAULT_SETTINGS.hideTypes];
     }
     s.settingsVersion = 6;
+  }
+  // Version 7: profilerna inleds med "Jag är intresserad av ..." i stället för
+  // ett yrke. Egna profiler behåller allt utom den gamla inledningen.
+  if (s.settingsVersion < 7) {
+    s.profiles = { ...(s.profiles || {}) };
+    for (const [f, text] of Object.entries(s.profiles)) {
+      if (!FOCUSES[f] || !OLD_PROFILE_INTROS[f] || typeof text !== "string") continue;
+      const next = text.replace(OLD_PROFILE_INTROS[f], FOCUSES[f].profile.split("\n")[0]);
+      if (next.trim() === FOCUSES[f].profile.trim()) delete s.profiles[f];
+      else s.profiles[f] = next;
+    }
+    s.settingsVersion = 7;
   }
   s.aiEnabled = true;
   delete s.profile;

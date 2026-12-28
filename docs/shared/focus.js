@@ -13,7 +13,7 @@ export const FOCUSES = {
     guidance: `- Nyheter om mediebranschen, reklambranschen och mediebyråer (personal, ägare, affärer, etableringar) är "relevant" eller "maybe", aldrig "irrelevant", eftersom journalisten bevakar mediefrågor.
 - Influencers och kändisar är nöje, även när nyheten handlar om brott, rättegångar eller pengar.
 - Priser, galor och utmärkelser är nyheter (type "news"), även när rubriken säger "årets bästa".`,
-    profile: `Jag är kultur- och nöjesjournalist i Sverige.
+    profile: `Jag är intresserad av kultur och nöje i Sverige.
 
 Intressant för mig:
 - Kultur och nöje i Sverige: film, tv, serier, musik, scen, litteratur, konst, design, spel, populärkultur, kändisar och medieindustrin.
@@ -43,7 +43,7 @@ Ointressant:
 - Skador på spelare är viktiga nyheter: skador, operationer, rehabilitering, comebacks och spelare som missar matcher eller mästerskap ska vara "relevant" när det gäller elitspelare, och särskilt svenska spelare eller ishockeyspelare.
 - Baseball, cricket, rugby och amerikansk fotboll är nästan alltid "irrelevant", även med svensk koppling i periferin. Undantag: Super Bowl och riktigt stora nyheter inom de sporterna som når bred publik i Sverige (t.ex. en världsstjärnas död, en historisk skandal eller en svensk som slår igenom på toppnivå) – de kan vara "maybe" eller "relevant".
 - Skilj på amerikansk fotboll och fotboll i USA: amerikansk fotboll (NFL, college football) är ointressant enligt regeln ovan, men vanlig fotboll (soccer) i USA – MLS, NWSL, USA:s landslag, VM 2026 och svenska spelare där – är fotboll och bedöms som all annan fotboll.`,
-    profile: `Jag är sportjournalist i Sverige.
+    profile: `Jag är intresserad av sport i Sverige.
 
 Intressant för mig:
 - Ishockey är ett av mina viktigaste områden: SHL, HockeyAllsvenskan, Tre Kronor, Damkronorna, NHL (särskilt svenska spelare), VM och OS.
@@ -66,7 +66,7 @@ Ointressant:
     desk: "ekonomiredaktion",
     audience: "en svensk ekonomipublik",
     categories: "Makro, Räntor & centralbanker, Börs & marknad, Bostad, Företag, Rapporter, Uppköp & affärer, Arbetsmarknad, Handel & tullar, Energi, Bank & finans, Tech & startup, Privatekonomi, Konkurser, Näringspolitik, Övrigt",
-    profile: `Jag är ekonomijournalist i Sverige.
+    profile: `Jag är intresserad av ekonomi i Sverige.
 
 Intressant för mig:
 - Svensk ekonomi: Riksbanken, räntor, inflation, BNP, arbetslöshet, bostadsmarknaden, statsbudgeten och näringspolitik.
@@ -84,7 +84,7 @@ Ointressant:
     desk: "inrikesredaktion",
     audience: "en bred svensk nyhetspublik",
     categories: "Politik, Regeringen, Riksdagen, Brott, Rättsväsende, Polis, Olyckor, Väder & kris, Vård, Skola, Migration, Försvar, Klimat & miljö, Infrastruktur, Kommuner & regioner, Samhälle, Övrigt",
-    profile: `Jag är inrikesreporter i Sverige.
+    profile: `Jag är intresserad av inrikesnyheter i Sverige.
 
 Intressant för mig:
 - Svensk politik: regeringen, riksdagen, partierna, utspel, opinionsmätningar, utredningar och nya lagar.
@@ -109,7 +109,7 @@ Ointressant:
     desk: "utrikesredaktion",
     audience: "en bred svensk nyhetspublik",
     categories: "Krig & konflikt, Ukraina, Mellanöstern, USA, EU, Norden, Asien, Afrika, Latinamerika, Val, Diplomati, Terror, Katastrofer, Klimat, Migration, Mänskliga rättigheter, Övrigt",
-    profile: `Jag är utrikesreporter på en svensk redaktion.
+    profile: `Jag är intresserad av utrikesnyheter ur ett svenskt perspektiv.
 
 Intressant för mig:
 - Krig och konflikter, t.ex. Ukraina och Mellanöstern, och stora säkerhetspolitiska skeenden (Nato, försvar, sanktioner).
