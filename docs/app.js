@@ -613,28 +613,47 @@ function saveCol(k) {
 // Talar om för appen (och molnet) vilka extra ämnen som syns i kolumnerna,
 // så att de också hämtas och AI-sorteras. Bara i datorvyn.
 let serverExtraFocuses = [];
-async function syncExtraFocuses(force = false) {
+let shownFocuses = []; // ämnena som fönstret visade senast de skickades
+let focusesSentAt = 0;
+const FOCUS_RESEND_MS = 10 * 60e3;
+async function syncExtraFocuses() {
   updateFocusLabel();
+  if (!isDesktop()) return;
   const want = [...new Set([...activeCols().map(colFocus), storyFocus(1), ...activeStoryCols().map(storyFocus)])].filter((f) => f && f !== state.focus).slice(0, 4);
-  // Molnet lägger ihop alla fönsters ämnen; skicka bara när något av våra saknas.
-  if (!force && want.every((f) => serverExtraFocuses.includes(f))) return;
-  const prev = serverExtraFocuses;
-  serverExtraFocuses = want;
+  const shown = [state.focus, ...want];
+  const drop = shownFocuses.filter((f) => !shown.includes(f));
+  // Molnet lägger ihop alla fönsters ämnen. Skicka när något av våra saknas,
+  // när en kolumn stängts och annars då och då, så att ämnena hålls vid liv.
+  const missing = want.some((f) => !serverExtraFocuses.includes(f));
+  if (!missing && !drop.length && Date.now() - focusesSentAt < FOCUS_RESEND_MS) return;
+  const prev = { serverExtraFocuses, shownFocuses, focusesSentAt };
+  serverExtraFocuses = [...new Set([...want, ...serverExtraFocuses.filter((f) => !drop.includes(f))])];
+  shownFocuses = shown;
+  focusesSentAt = Date.now();
   try {
-    const s = await api("/api/settings", { method: "PUT", body: { extraFocuses: want } });
-    serverExtraFocuses = s?.extraFocuses || want;
-    if (want.length > prev.length) pollStatus();
+    await api("/api/settings", { method: "PUT", body: { extraFocuses: want, dropFocuses: drop } });
+    if (missing) pollStatus();
   } catch (err) {
-    serverExtraFocuses = prev;
+    ({ serverExtraFocuses, shownFocuses, focusesSentAt } = prev);
     toast("Kunde inte spara ämnena för kolumnerna: " + err.message);
   }
 }
 
 // Påminn molnet om kolumnernas ämnen då och då, så att de fortsätter hämtas
 // och sorteras även när andra fönster eller enheter visar andra ämnen.
-setInterval(() => {
-  if (isDesktop() && document.visibilityState === "visible") syncExtraFocuses(true);
-}, 20 * 60e3);
+// Hämtar först vad molnet har, så att ämnen som fallit bort skickas direkt.
+async function refreshFocuses() {
+  if (!isDesktop() || document.visibilityState !== "visible") return;
+  try {
+    const before = state.focus;
+    showFocus(await api("/api/settings"));
+    if (state.focus !== before) render(); // ämnet byttes i ett annat fönster
+  } catch {
+    // Nästa gång fönstret visas eller om 5 minuter.
+  }
+}
+setInterval(refreshFocuses, 5 * 60e3);
+document.addEventListener("visibilitychange", refreshFocuses);
 
 function setOpen(el, open) {
   el.classList.toggle("open", open);
@@ -2280,7 +2299,7 @@ function progressText(p) {
 let pollTimer;
 let lastDone = null;
 // Appens version (samma som service workerns cache och core.APP_VERSION).
-const APP_VERSION = 113;
+const APP_VERSION = 114;
 // Senaste ändringarna av texttyperna, för att se vad som tömmer rutorna.
 const TYPE_NAMES = { opinion: "åsikt", analysis: "analys", review: "recension", feature: "reportage" };
 function showHideTypesLog(log = []) {

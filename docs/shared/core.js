@@ -1,7 +1,7 @@
 // Logik som delas av serverversionen (Node) och den fristående webbläsarversionen.
 // Ingen kod här får använda Node- eller webbläsarspecifika API:er.
 import { buildStories, outletOf, acuteType } from "./stories.js";
-import { FOCUSES, DEFAULT_FOCUS, focusOf, itemFocus, profileFor, activeFocusList, FOCUS_KEEP_MS } from "./focus.js";
+import { FOCUSES, DEFAULT_FOCUS, focusOf, itemFocus, profileFor, activeFocusList, FOCUS_KEEP_MS, OLD_MAIN_KEEP_MS } from "./focus.js";
 import { lateSeeds, seedSources, SUGGESTIONS } from "./suggestions.js";
 import { aiBlock } from "./limits.js";
 export { aiBlock, aiLimitStatus, inQuietHours, quietEndsIn } from "./limits.js";
@@ -85,7 +85,7 @@ function logHideTypes(s, from, to, client, ua) {
 
 // Appens version (samma som service workerns cache). Molnet rapporterar den,
 // så att appen kan se om Cloudflare kör en äldre version.
-export const APP_VERSION = 113;
+export const APP_VERSION = 114;
 
 // Så började standardprofilerna före version 7 av inställningarna.
 const OLD_PROFILE_INTROS = {
@@ -985,6 +985,8 @@ export function publicSettings(db, extra = {}) {
   const focuses = Object.entries(FOCUSES).map(([id, f]) => ({ id, label: f.label }));
   return {
     ...rest,
+    // Bara de ämnen som verkligen hämtas, så att appen märker om något saknas.
+    extraFocuses: activeFocusList(db.settings).slice(1),
     alerts: alertSettings(db.settings),
     profile: profileFor(db.settings),
     profileIsDefault: !profiles?.[db.settings.focus],
@@ -1006,9 +1008,13 @@ export function updateSettings(db, b = {}, meta = {}) {
   const now = new Date().toISOString();
   const seen = { ...(s.focusSeen || {}) };
   if (b.focus && FOCUSES[b.focus] && b.focus !== s.focus) {
-    if (FOCUSES[s.focus]) seen[s.focus] = now; // det förra ämnet kan synas i ett annat fönster
+    // Det förra ämnet kan synas i ett annat fönster: behåll det en stund.
+    const brief = new Date(Date.now() - FOCUS_KEEP_MS + OLD_MAIN_KEEP_MS).toISOString();
+    if (FOCUSES[s.focus] && !(seen[s.focus] > brief)) seen[s.focus] = brief;
     s.focus = b.focus;
   }
+  // Stängda kolumner. Visar ett annat fönster ämnet skickar det sina igen.
+  if (Array.isArray(b.dropFocuses)) for (const f of b.dropFocuses) delete seen[f];
   if (Array.isArray(b.extraFocuses)) for (const f of b.extraFocuses) if (FOCUSES[f]) seen[f] = now;
   for (const [f, t] of Object.entries(seen)) if (!FOCUSES[f] || Date.now() - new Date(t).getTime() >= FOCUS_KEEP_MS) delete seen[f];
   s.focusSeen = seen;

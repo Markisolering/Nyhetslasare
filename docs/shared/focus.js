@@ -134,8 +134,11 @@ export function focusOf(id) {
 // Områdena som hämtas och sorteras: det valda (focus) plus de som visas i
 // extra flöden bredvid (extraFocuses, högst tre).
 // Ett ämne i en kolumn räknas som aktivt så länge något fönster eller någon
-// enhet har meddelat det inom FOCUS_KEEP_MS (fönstren skickar om var 20:e minut).
-export const FOCUS_KEEP_MS = 3 * 3600e3;
+// enhet har meddelat det inom FOCUS_KEEP_MS. Tiden är lång så att molnet
+// fortsätter när appen är stängd (nätter, helger); stängs en kolumn säger
+// fönstret till direkt (dropFocuses). Ett tidigare huvudämne vilar snabbare.
+export const FOCUS_KEEP_MS = 7 * 864e5;
+export const OLD_MAIN_KEEP_MS = 3 * 3600e3;
 const focusFresh = (settings, f, now = Date.now()) => {
   const seen = settings.focusSeen?.[f];
   return !seen || now - new Date(seen).getTime() < FOCUS_KEEP_MS;
