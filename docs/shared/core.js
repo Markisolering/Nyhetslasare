@@ -85,7 +85,7 @@ function logHideTypes(s, from, to, client, ua) {
 
 // Appens version (samma som service workerns cache). Molnet rapporterar den,
 // så att appen kan se om Cloudflare kör en äldre version.
-export const APP_VERSION = 114;
+export const APP_VERSION = 115;
 
 // Så började standardprofilerna före version 7 av inställningarna.
 const OLD_PROFILE_INTROS = {

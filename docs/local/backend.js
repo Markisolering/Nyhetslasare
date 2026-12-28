@@ -5,6 +5,7 @@
 import Anthropic from "../vendor/anthropic-sdk.js";
 import * as core from "../shared/core.js";
 import { createClassifier } from "../shared/classify.js";
+import { createFocusRefresher } from "../shared/focusrefresh.js";
 import { createBriefer } from "../shared/brief.js";
 import { createAgendaMaker } from "../shared/agenda.js";
 import * as usage from "../shared/usage.js";
@@ -281,6 +282,11 @@ const agendaMaker = createAgendaMaker({
   onUsage,
 });
 
+// Ett ämne i taget med ämnets egen knapp. En källa åt gången, som i den vanliga kön.
+const focusRefresher = createFocusRefresher({
+  getDb: () => db, refreshSource, save, after: () => ai.classifyPending(), concurrency: 1, pauseMs: PAUSE_MS,
+});
+
 let refreshing = false;
 let progress = null; // { total, done, index, current, failed, pass, waiting }
 let queue = []; // källor som väntar i pågående omgång
@@ -523,6 +529,10 @@ const routes = [
     return withSave({ ok: true });
   }],
   ["POST", /^\/api\/refresh$/, () => ({ ok: true, started: refreshAll(), background: true })],
+  ["POST", /^\/api\/refresh\/focus$/, (m, q, b) => {
+    const { job, ...r } = focusRefresher.start(b?.focus);
+    return r;
+  }],
   ["POST", /^\/api\/refresh\/pause$/, () => ({ ok: setPaused(true) })],
   ["POST", /^\/api\/refresh\/resume$/, () => ({ ok: setPaused(false) })],
   ["POST", /^\/api\/refresh\/stop$/, () => ({ ok: stopRefresh() })],
@@ -549,6 +559,7 @@ const routes = [
     refreshing,
     paused,
     progress,
+    focusRuns: focusRefresher.runs,
     control: core.controlStatus(db),
     items: db.items.length,
     sources: db.sources.length,

@@ -16,6 +16,7 @@ import { parseFeedText } from "../../../docs/shared/feedparse.js";
 import { createClassifier } from "../../../docs/shared/classify.js";
 import { createBriefer } from "../../../docs/shared/brief.js";
 import { createAgendaMaker } from "../../../docs/shared/agenda.js";
+import { createFocusRefresher } from "../../../docs/shared/focusrefresh.js";
 import * as usage from "../../../docs/shared/usage.js";
 import { createVapidKeys, sendPush } from "../../../docs/shared/webpush.js";
 import { seedSources, SUGGESTIONS_BY_FOCUS } from "../../../docs/shared/suggestions.js";
@@ -555,6 +556,20 @@ export class NewsDB extends DurableObject {
         return withSave({ ok: true });
       }],
       ["POST", /^\/api\/refresh$/, async () => ({ ok: true, started: await this.requestRefresh(true), background: true })],
+      ["POST", /^\/api\/refresh\/focus$/, () => {
+        this.focusRefresher ||= createFocusRefresher({
+          getDb: () => this.db,
+          refreshSource: (s) => this.refreshSource(s),
+          save: () => this.save(),
+          after: async () => {
+            await this.flush();
+            await this.classifyRounds();
+          },
+        });
+        const { job, ...r } = this.focusRefresher.start(b?.focus);
+        if (job) this.ctx.waitUntil(job);
+        return r;
+      }],
       ["POST", /^\/api\/refresh\/pause$/, () => ({ ok: this.setPaused(true) })],
       ["POST", /^\/api\/refresh\/resume$/, () => ({ ok: this.setPaused(false) })],
       ["POST", /^\/api\/refresh\/stop$/, () => {
@@ -598,6 +613,7 @@ export class NewsDB extends DurableObject {
         prio: { running: this.prioRunning, current: this.prioCurrent },
         paused: this.paused,
         progress: this.progress,
+        focusRuns: this.focusRefresher?.runs || {},
         items: db.items.length,
         sources: db.sources.length,
         lastRefresh: db.lastRefresh || null,

@@ -618,6 +618,7 @@ let focusesSentAt = 0;
 const FOCUS_RESEND_MS = 10 * 60e3;
 async function syncExtraFocuses() {
   updateFocusLabel();
+  updateFocusButtons();
   if (!isDesktop()) return;
   const want = [...new Set([...activeCols().map(colFocus), storyFocus(1), ...activeStoryCols().map(storyFocus)])].filter((f) => f && f !== state.focus).slice(0, 4);
   const shown = [state.focus, ...want];
@@ -1877,6 +1878,7 @@ function showFocus(s) {
   if (isDesktop()) syncExtraFocuses();
   if (state.tab === "agenda") renderAgendaForm();
   updateFocusLabel();
+  updateFocusButtons();
 }
 
 // Uppe till vänster: ämnena som visas just nu, t.ex. "Kultur och nöje + Sport"
@@ -2277,6 +2279,50 @@ async function startRefresh() {
 $("#refresh-btn").addEventListener("click", startRefresh);
 $("#refresh-all-btn").addEventListener("click", startRefresh);
 
+// Uppdateringsknappen i varje kolumn hämtar bara kolumnens ämne.
+const buttonFocus = (b) => (b.dataset.scol ? storyFocus(Number(b.dataset.scol)) : colFocus(Number(b.dataset.col)));
+const focusName = (f) => FILTERS.focus.options.find((o) => o.value === f)?.label || f;
+let focusRuns = {}; // ämne -> förlopp, från status
+const awaitedRuns = new Map(); // ämne -> id på körningen som startats härifrån
+function updateFocusButtons() {
+  for (const b of $$(".focus-refresh")) {
+    const f = buttonFocus(b);
+    const run = focusRuns[f];
+    const label = run?.running ? `Hämtar ${focusName(f)}: ${run.done} av ${run.total} källor` : `Uppdatera ${focusName(f)}`;
+    b.disabled = Boolean(run?.running);
+    $(".focus-refresh-text", b).textContent = run?.running ? `${run.done}/${run.total}` : "";
+    b.title = label;
+    b.setAttribute("aria-label", label);
+  }
+}
+function showFocusRuns(runs) {
+  focusRuns = runs || {};
+  updateFocusButtons();
+  for (const [f, id] of awaitedRuns) {
+    const run = focusRuns[f];
+    if (run?.id === id && run.running) continue;
+    awaitedRuns.delete(f);
+    if (run?.id !== id) continue; // tjänsten har startat om under tiden
+    const failed = run.failed ? ` ${run.failed} av ${run.total} källor svarade inte.` : "";
+    toast(run.added ? `${focusName(f)}: ${run.added} ${run.added === 1 ? "ny artikel" : "nya artiklar"}.${failed}` : `${focusName(f)}: inget nytt.${failed}`, 4500);
+    if (state.tab === "stories") loadStories();
+  }
+}
+$$(".focus-refresh").forEach((b) => b.addEventListener("click", async () => {
+  const f = buttonFocus(b);
+  b.disabled = true;
+  try {
+    const { focus, run } = await api("/api/refresh/focus", { method: "POST", body: { focus: f } });
+    if (!run.total) toast(`${focusName(f)} har inga påslagna källor.`);
+    else awaitedRuns.set(focus, run.id);
+    focusRuns = { ...focusRuns, [focus]: run };
+  } catch (err) {
+    toast(`Kunde inte uppdatera ${focusName(f)}: ${err.message}`, 4500);
+  }
+  updateFocusButtons();
+  pollStatus();
+}));
+
 async function refreshControl(action) {
   try {
     await api(`/api/refresh/${action}`, { method: "POST" });
@@ -2299,7 +2345,7 @@ function progressText(p) {
 let pollTimer;
 let lastDone = null;
 // Appens version (samma som service workerns cache och core.APP_VERSION).
-const APP_VERSION = 114;
+const APP_VERSION = 115;
 // Senaste ändringarna av texttyperna, för att se vad som tömmer rutorna.
 const TYPE_NAMES = { opinion: "åsikt", analysis: "analys", review: "recension", feature: "reportage" };
 function showHideTypesLog(log = []) {
@@ -2330,6 +2376,8 @@ async function pollStatus() {
   if (health && health !== cloudWarned) toast(health, 9000);
   cloudWarned = health;
   const busy = st.refreshing;
+  showFocusRuns(st.focusRuns);
+  const focusBusy = Object.values(focusRuns).some((r) => r.running);
   $("#refresh-btn").classList.toggle("spin", busy && !st.paused);
   $("#refresh-all-btn").disabled = busy;
   $("#refresh-all-btn").textContent = st.paused ? "Pausad" : busy ? "Uppdaterar…" : "Uppdatera alla";
@@ -2382,7 +2430,7 @@ async function pollStatus() {
   if (state.tab === "settings") loadUsage();
   // Tätare koll medan något pågår eller väntar på AI, så att nysorterade
   // artiklar dyker upp i flödet av sig själva.
-  if (busy || st.ai.running || st.ai.storyCheck?.running || st.briefsRunning) pollTimer = setTimeout(pollStatus, 2000);
+  if (busy || focusBusy || st.ai.running || st.ai.storyCheck?.running || st.briefsRunning) pollTimer = setTimeout(pollStatus, 2000);
   else if (st.ai.pending && st.ai.configured && !st.ai.limit) pollTimer = setTimeout(pollStatus, 10000);
 }
 

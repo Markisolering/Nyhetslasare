@@ -5,6 +5,7 @@ import * as store from "./store.js";
 import * as fetcher from "./fetcher.js";
 import * as ai from "./ai.js";
 import * as core from "../docs/shared/core.js";
+import { createFocusRefresher } from "../docs/shared/focusrefresh.js";
 import * as usage from "../docs/shared/usage.js";
 import { SUGGESTIONS_BY_FOCUS } from "../docs/shared/suggestions.js";
 import { createVapidKeys, sendPush } from "../docs/shared/webpush.js";
@@ -140,6 +141,13 @@ async function refreshAndClassify(onlyStale = false) {
 }
 
 app.post("/api/refresh", handle(async () => ({ ok: true, added: await refreshAndClassify() })));
+const focusRefresher = createFocusRefresher({
+  getDb: () => db, refreshSource: fetcher.refreshSource, save: store.save, after: () => ai.classifyPending(),
+});
+app.post("/api/refresh/focus", handle((req) => {
+  const { job, ...r } = focusRefresher.start(req.body?.focus);
+  return r;
+}));
 app.post("/api/ai/run", handle(async () => {
   const done = await ai.classifyPending();
   return ({ done, pending: core.pendingForAi(db), error: ai.status.lastError, batchError: ai.status.batchError, idle: ai.status.idle });
@@ -216,6 +224,7 @@ app.get("/api/status", handle(() => ({
   ai: { ...ai.status, configured: ai.isConfigured(), pending: core.pendingForAi(db), oldestPending: core.oldestPending(db), enabled: db.settings.aiEnabled !== false, limit: core.aiLimitStatus(db), storyCheck: ai.storyCheckStatus },
   briefsRunning: core.briefsRunning(),
   refreshing: lanes.normal,
+  focusRuns: focusRefresher.runs,
   prio: { running: lanes.prio },
   control: core.controlStatus(db),
   items: db.items.length,
