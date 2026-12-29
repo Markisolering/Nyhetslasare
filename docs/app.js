@@ -136,9 +136,8 @@ function ago(iso) {
   if (min < 1) return "nyss";
   if (min < 60) return `${min} min`;
   const h = Math.round(min / 60);
-  if (h < 24) return `${h} tim`;
-  const d = Math.round(h / 24);
-  return d === 1 ? "1 dag" : `${d} dagar`;
+  if (h <= 48) return `${h} tim`;
+  return `${Math.round(h / 24)} dagar`;
 }
 
 // ---------- Inloggning ----------
@@ -2345,7 +2344,7 @@ function progressText(p) {
 let pollTimer;
 let lastDone = null;
 // Appens version (samma som service workerns cache och core.APP_VERSION).
-const APP_VERSION = 115;
+const APP_VERSION = 116;
 // Senaste ändringarna av texttyperna, för att se vad som tömmer rutorna.
 const TYPE_NAMES = { opinion: "åsikt", analysis: "analys", review: "recension", feature: "reportage" };
 function showHideTypesLog(log = []) {
